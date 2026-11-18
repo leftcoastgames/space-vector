@@ -459,7 +459,7 @@ export class Debris {
 // edge it exited — attacking from the opposite direction.
 export const DRONE_SCORE = 150;
 const DRONE_SPEED = 230;                 // on-screen crossing speed
-const BOMB_GRAV = 420;
+const BOMB_GRAV = 300;
 const DRONE_BLAST = 22;
 
 export class Bomb {
@@ -487,15 +487,23 @@ export class Bomb {
         const sx = this.x - this.scene.camX;
         const c = Math.cos(Math.atan2(this.vy, this.vx));
         const s = Math.sin(Math.atan2(this.vy, this.vx));
-        const pts = [{ x: -6, y: -2.5 }, { x: 2, y: -2.5 }, { x: 6, y: 0 }, { x: 2, y: 2.5 }, { x: -6, y: 2.5 }]
+        const pts = [{ x: -9, y: -3.75 }, { x: 3, y: -3.75 }, { x: 9, y: 0 }, { x: 3, y: 3.75 }, { x: -9, y: 3.75 }]
             .map(p => ({ x: sx + p.x * c - p.y * s, y: this.y + p.x * s + p.y * c }));
+        // body: solid dark, always drawn (a bomb you can lose mid-blink is worse)
         g.fillStyle(0x14141c, 1);
         g.fillPoints(pts, true);
-        g.fillStyle(0xff4444, 1);
-        g.fillRect(sx + c * 6 - 1.5, this.y + s * 6 - 1.5, 3, 3);
+        // strobing outline + nose beacon (~9 Hz hard blink — read it early, dodge it)
+        const on = Math.floor(this.scene.t * 9) % 2 === 0;
+        g.lineStyle(on ? 1.5 : 0.5, 0xff4444, on ? 0.95 : 0.35);
+        for (let i = 0; i < pts.length; i++) {
+            const a = pts[i], b = pts[(i + 1) % pts.length];
+            g.lineBetween(a.x, a.y, b.x, b.y);
+        }
+        g.fillStyle(0xff4444, on ? 1 : 0.4);
+        g.fillRect(sx + c * 9 - 2, this.y + s * 9 - 2, 4, 4);
         if (Math.random() < 0.5) {
             g.fillStyle(0xff5533, 0.5);
-            g.fillRect(sx - c * 8 - 1, this.y - s * 8 - 1, 2, 2);
+            g.fillRect(sx - c * 12 - 1.5, this.y - s * 12 - 1.5, 3, 3);
         }
     }
 }

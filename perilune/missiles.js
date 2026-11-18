@@ -14,7 +14,10 @@ export const BLAST_R = 52;               // core blast; shockwave is twice this
 
 // Target position resolver shared by the live missile and the shot solver.
 // Writes lastKnown onto `holder` for after-death fallback.
-function resolveTarget(scene, t, holder) {
+// `elapsed` lets the shot solver run the clock forward: the preview chases
+// where the target WILL be (drone crossing, spot riding the camera), which
+// is what the live missile actually pursues — not where it stood at aim time.
+function resolveTarget(scene, t, holder, elapsed = 0) {
     if (t.type === 'bird') {
         if (t.bird.dead || t.bird.gone) {
             if (!holder.lastKnown) return null;
@@ -34,7 +37,7 @@ function resolveTarget(scene, t, holder) {
     }
     if (t.type === 'drone') {
         if (t.drone.dead || t.drone.state === 'offscreen') return holder.lastKnown;
-        let p = { x: t.drone.wx, y: t.drone.wy };
+        let p = { x: t.drone.wx + (t.drone.wvx || 0) * elapsed, y: t.drone.wy };
         holder.lastKnown = p;
         return p;
     }
@@ -44,8 +47,9 @@ function resolveTarget(scene, t, holder) {
         holder.lastKnown = p;
         return p;
     }
-    // Spot: screen-space point that rides with the camera
-    return { x: scene.camX + t.sx, y: t.sy };
+    // Spot: screen-space point that rides with the camera (which advances
+    // at baseScroll, so the solver advances the spot with it)
+    return { x: scene.camX + t.sx + (scene.baseScroll || 0) * elapsed, y: t.sy };
 }
 
 const TURN_RATE = 7.0;
@@ -142,12 +146,13 @@ export function simulateMissilePath(scene, ox, oy, target) {
     const holder = { lastKnown: null };
     const pts = [];
     let end = null;
-    const dt = 1 / 60;
-    for (let steps = 0; steps < 240; steps++) {
-        const tp = resolveTarget(scene, target, holder);
+    const dt = 1 / 120;                    // finer than a live 60 Hz frame, so the
+    for (let steps = 0; steps < 480; steps++) {   // proximity fuses can't be skipped
+        const tp = resolveTarget(scene, target, holder, steps * dt);
         if (!tp) break;
+        const prevX = s.x, prevY = s.y;
         stepMissile(s, dt, tp);
-        if (steps % 2 === 0) pts.push({ x: s.x, y: s.y });
+        if (steps % 4 === 0) pts.push({ x: s.x, y: s.y });
         // Mirror update()'s detonation rules
         if (s.traveled > 90 && scene.road.valid(s.x) &&
             s.y >= scene.road.surfaceY(s.x) - 3) { end = { x: s.x, y: s.y }; break; }
@@ -155,7 +160,21 @@ export function simulateMissilePath(scene, ox, oy, target) {
         if (target.type === 'spot' && s.traveled > 90 && d < 8) { end = { x: s.x, y: s.y }; break; }
         if (target.type === 'bird' && !target.bird.dead && d < 16) { end = { x: s.x, y: s.y }; break; }
         if (target.type === 'captor' && target.captor && !target.captor.dead && d < 16) { end = { x: s.x, y: s.y }; break; }
+        if (target.type === 'drone' && !target.drone.dead && d < 16) { end = { x: s.x, y: s.y }; break; }
         if (target.type === 'rock' && !target.rock.dead && d < (target.rock.hitR || target.rock.r + 6)) { end = { x: s.x, y: s.y }; break; }
+        // Incidental contacts: the live missile detonates on the first thing
+        // it touches, target or not — the preview must end the same way or it
+        // draws orbits past reality
+        for (let rock of scene.rocks || []) {
+            if (!rock.dead && rock.hitTest(s.x, s.y, 4)) { end = { x: s.x, y: s.y }; break; }
+        }
+        if (!end && scene.flock) {
+            for (let b of scene.flock.birds) {
+                if (b.dead) continue;
+                if (segDist(scene.camX + b.x, b.y, prevX, prevY, s.x, s.y) < 9) { end = { x: s.x, y: s.y }; break; }
+            }
+        }
+        if (end) break;
         if (s.y < -140 || s.x < scene.camX - 120 || s.x > scene.camX + scene.W + 400) { end = { x: s.x, y: s.y }; break; }
     }
     if (!end) end = { x: s.x, y: s.y };
