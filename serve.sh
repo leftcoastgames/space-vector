@@ -23,14 +23,14 @@ echo "  Portal:                 http://localhost:${PORT}/"
 # Update this map (and deploy.sh GAMES) when a new game ships.
 public_url() {
   case "$1" in
-    lunarpatrol)  echo 'lunp.dunaway.io' ;;
+    perilune)     echo 'lunp.dunaway.io' ;;
     platinumbelt) echo 'cola.dunaway.io' ;;
     regolith)     echo 'rego.dunaway.io' ;;
     hivestrike)   echo 'hist.dunaway.io' ;;
     *)            echo '' ;;
   esac
 }
-for g in phix pointdefense lunarpatrol platinumbelt regolith hivestrike; do
+for g in phix pointdefense perilune platinumbelt regolith hivestrike; do
   if [ -d "$g" ]; then
     printf '  %-23s http://localhost:%s/%s/\n' "${g}" "${PORT}" "${g}"
     pub="$(public_url "$g")"

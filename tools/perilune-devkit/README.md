@@ -1,7 +1,8 @@
-# Lunar Patrol dev kit (archived iteration artifacts)
+# PeriLune dev kit (archived iteration artifacts)
 
-Everything here is historical output from the Lunar Patrol development
-sessions (B2–B26, art swap → suspension → terrain ramps → weapons →
+Everything here is historical output from the PeriLune development
+sessions — the game shipped as "Lunar Patrol" during these builds
+(B2–B26, art swap → suspension → terrain ramps → weapons →
 ProNav missiles → enemy overhaul → 1-hit-kill ship candidate).
 Nothing in this folder is imported or executed by the game or the deploy.
 

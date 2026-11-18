@@ -1,4 +1,4 @@
-// Lunar Patrol - Core Scene
+// PeriLune - Core Scene
 // Endless moon-runner: boid flocks overhead, lock-on missiles on cooldown,
 // a road that remembers every explosion. Final score = combat + max distance.
 
@@ -24,9 +24,9 @@ const SHOT_FLOOR_H = 107;         // missiles work only above surfaceY - this
 const CANNON_CD = 0.22;           // autocannon refire
 const CANNON_SPEED = 900;         // flat, straight, honest
 
-export class LunarPatrolScene extends Phaser.Scene {
+export class PeriluneScene extends Phaser.Scene {
     constructor() {
-        super('lunarpatrol');
+        super('perilune');
     }
 
     preload() {
@@ -177,7 +177,7 @@ export class LunarPatrolScene extends Phaser.Scene {
             });
 
             // --- Texts ---
-            this.titleText = this.add.text(W / 2, 190, 'LUNAR PATROL', {
+            this.titleText = this.add.text(W / 2, 190, 'PeriLune', {
                 fontFamily: 'Courier New', fontSize: '52px', color: '#00ffcc'
             }).setOrigin(0.5).setDepth(20);
             this.subtitleText = this.add.text(W / 2, 248,
@@ -856,7 +856,7 @@ const config = {
     parent: 'game-container',
     width: 960, height: 540,
     backgroundColor: '#000000',
-    scene: LunarPatrolScene,
+    scene: PeriluneScene,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
 };
 

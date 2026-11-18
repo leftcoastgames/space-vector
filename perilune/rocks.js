@@ -1,4 +1,4 @@
-// Lunar Patrol - Rocks Module (world space)
+// PeriLune - Rocks Module (world space)
 // Static asteroid-style obstacles seeded onto the regolith. They are NOT part
 // of the sand CA — they sit on top of it as solid props: ramming one costs a
 // wheel, and missiles shatter them for points. Jagged by construction: 7-10

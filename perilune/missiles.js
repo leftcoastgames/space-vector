@@ -1,4 +1,4 @@
-// Lunar Patrol - Missiles & Explosions Module (world space)
+// PeriLune - Missiles & Explosions Module (world space)
 import { ROCK_SCORE } from './rocks.js';
 // Tap an enemy to lock on, or tap empty space: the spot rides with the view.
 // Missiles curve to their target and detonate. Core blast vitrifies the road;

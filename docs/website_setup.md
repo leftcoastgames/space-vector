@@ -62,7 +62,7 @@ config also has `unlock-server` (pre-boot Dropbear) and `gitea`
 | `rebuild.txt` | legacy deploy note (`docker exec site nginx -s reload` — superseded, see below) |
 | `site/` | landing page: `index.html` + `motd.txt` + `Dockerfile`, volume-mounted read-only into the container |
 | `phix/` `pointdefense/` `bj21/` | game files, bind-mounted into their `-web` containers |
-| `lunarpatrol/` `platinumbelt/` `regolith/` `hivestrike/` | created on first deploy of the staged games |
+| `perilune/` `platinumbelt/` `regolith/` `hivestrike/` | created on first deploy of the staged games |
 | `box/` `otis/` `knkn/` | non-arcade projects (otis and box have their own compose files) |
 
 **Game containers are *not* in the compose file** — they were started by hand:
@@ -93,7 +93,7 @@ Admin UI: https://admin.dunaway.io (Portainer).
 |---|---|---|---|---|
 | `phix/` | `~/opt/web/phix` | `phix-web` | https://phix.dunaway.io | live |
 | `pointdefense/` | `~/opt/web/pointdefense` | `pointdefense-web` | https://pdef.dunaway.io | live |
-| `lunarpatrol/` | `~/opt/web/lunarpatrol` | `lunp-web` | https://lunp.dunaway.io | live (unlisted) |
+| `perilune/` | `~/opt/web/lunarpatrol` | `lunp-web` | https://lunp.dunaway.io | live (unlisted) |
 | `platinumbelt/` | `~/opt/web/platinumbelt` | `cola-web` | https://cola.dunaway.io | live (unlisted) |
 | `regolith/` | `~/opt/web/regolith` | `rego-web` | https://rego.dunaway.io | live (unlisted) |
 | `hivestrike/` | `~/opt/web/hivestrike` | `hist-web` | https://hist.dunaway.io | live (unlisted) |
@@ -105,7 +105,7 @@ into `deploy.sh`'s `GAMES=()` table:
 | folder | container | hostname |
 |---|---|---|
 | `pointdefense` | `pointdefense-web` | `pdef` |
-| `lunarpatrol` | `lunp-web` | `lunp` |
+| `perilune` | `lunp-web` | `lunp` |
 | `platinumbelt` | `cola-web` | `cola` |
 | `regolith` | `rego-web` | `rego` |
 | `hivestrike` | `hist-web` | `hist` |
@@ -131,7 +131,7 @@ lives on Cloudflare's side, not on the server). Snapshot:
 | 6 | `phix.dunaway.io` | `http://phix-web:80` | Phix |
 | 7 | `pdef.dunaway.io` | `http://pointdefense-web:80` | Point Defense |
 | 8 | `bj21.dunaway.io` | `http://bj21-web:80` | blackjack (server-side only, not in this folder) |
-| 9 | `lunp.dunaway.io` | `http://lunp-web:80` | Lunar Patrol (deployed) |
+| 9 | `lunp.dunaway.io` | `http://lunp-web:80` | PeriLune (deployed) |
 | 10 | `cola.dunaway.io` | `http://cola-web:80` | Platinum Belt (deployed) |
 | 11 | `rego.dunaway.io` | `http://rego-web:80` | Regolith (deployed) |
 | 12 | `hist.dunaway.io` | `http://hist-web:80` | Hive Strike (deployed) |
@@ -145,7 +145,7 @@ public hostname → service `http://<container>:80`.
 
 ```sh
 ./deploy.sh list                   # the deployment map
-./deploy.sh <game>                 # one game: phix pointdefense lunarpatrol platinumbelt regolith hivestrike
+./deploy.sh <game>                 # one game: phix pointdefense perilune platinumbelt regolith hivestrike
 ./deploy.sh site                   # landing page + force-recreate the site container
 ./deploy.sh all                    # every game, then the site
 ./deploy.sh --dry-run <target>     # rsync preview; changes nothing anywhere
@@ -226,3 +226,8 @@ just runs.
   GitHub (`github.com:leftcoastgames/SPACE_VECTOR.git`) — `origin` carries two push
   URLs, so a single `git push` lands on both. Fetches come from Gitea.
   First push: 2026-11-17.
+- **PeriLune was Lunar Patrol** (renamed 2026-11-17): the local folder is
+  `perilune/`, but the subdomain, the `lunp-web` container, the remote dir
+  `~/opt/web/lunarpatrol`, the tile badges, the `.icon.lunp` CSS classes, and
+  the `lp*` localStorage keys all keep their lunp/lp letters on purpose —
+  the rename went skin-deep by design.

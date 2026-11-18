@@ -1,4 +1,4 @@
-// Lunar Patrol - Road / Terrain Module (world space)
+// PeriLune - Road / Terrain Module (world space)
 // Column heightmap ring buffer. Sand slumps to its repose angle; glass holds
 // steep faces. Blasts vitrify what they touch, shockwaves only scatter sand.
 

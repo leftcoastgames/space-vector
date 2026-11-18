@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..');
-const GAMES = ['platinumbelt', 'lunarpatrol', 'phix', 'pointdefense', 'regolith', 'hivestrike'];
+const GAMES = ['platinumbelt', 'perilune', 'phix', 'pointdefense', 'regolith', 'hivestrike'];
 
 let bundle = 'phaser4.min.js';
 let games = GAMES.slice();

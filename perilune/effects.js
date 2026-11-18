@@ -1,4 +1,4 @@
-// Lunar Patrol - Effects Module
+// PeriLune - Effects Module
 // Starfield, parallax ridge lines, floating text, runaway wheel props,
 // laser sights and strafe beam flashes.
 

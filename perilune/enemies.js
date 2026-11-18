@@ -1,4 +1,4 @@
-// Lunar Patrol - Enemy Module
+// PeriLune - Enemy Module
 // Bird: entry swoop (45 deg descending bezier) -> boids station keeping
 // (emergent breathing) -> climb -> dive with laser sight telegraph -> pull out.
 // Captor: tractor-beam ship that steals the lead lander; kill it to rescue.

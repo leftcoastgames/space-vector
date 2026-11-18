@@ -1,0 +1,19 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "peri-first",
+  "seconds": 10,
+  "results": [
+    {
+      "game": "perilune",
+      "bundle": "phaser4.min.js",
+      "label": "peri-first",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    }
+  ]
+}

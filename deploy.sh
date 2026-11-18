@@ -16,7 +16,7 @@
 #   ./deploy.sh all                     # every game, then the site
 #   ./deploy.sh --dry-run <target>      # rsync preview only; changes nothing
 #
-# Games: phix pointdefense lunarpatrol platinumbelt regolith hivestrike
+# Games: phix pointdefense perilune platinumbelt regolith hivestrike
 
 set -euo pipefail
 
@@ -66,7 +66,7 @@ git_announce() {
 GAMES=(
   "phix|phix|phix-web|https://phix.dunaway.io"
   "pointdefense|pointdefense|pointdefense-web|https://pdef.dunaway.io"
-  "lunarpatrol|lunarpatrol|lunp-web|https://lunp.dunaway.io"
+  "perilune|lunarpatrol|lunp-web|https://lunp.dunaway.io"
   "platinumbelt|platinumbelt|cola-web|https://cola.dunaway.io"
   "regolith|regolith|rego-web|https://rego.dunaway.io"
   "hivestrike|hivestrike|hist-web|https://hist.dunaway.io"
@@ -151,7 +151,7 @@ Deploy macros for the SPACE_VECTOR arcade -> home lab (ssh alias: server).
   ./deploy.sh all                    every game, then the site
   ./deploy.sh --dry-run <target>     rsync preview only; changes nothing
 
-Games: phix pointdefense lunarpatrol platinumbelt regolith hivestrike
+Games: phix pointdefense perilune platinumbelt regolith hivestrike
 
 Target: deploy.local.json (git-ignored, per machine) overrides the built-in
 server defaults — copy deploy.local.example.json beside it to customize.
@@ -172,7 +172,7 @@ case "${1:-}" in
     done
     deploy_site
     ;;
-  phix|pointdefense|lunarpatrol|platinumbelt|regolith|hivestrike)
+  phix|pointdefense|perilune|platinumbelt|regolith|hivestrike)
     for spec in "${GAMES[@]}"; do
       IFS='|' read -r d r c u <<< "$spec"
       if [ "$d" = "$1" ]; then

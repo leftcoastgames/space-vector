@@ -1,4 +1,4 @@
-// Lunar Patrol - Boids Flock Module (screen space)
+// PeriLune - Boids Flock Module (screen space)
 // Birds seek formation slots with real acceleration and drag, so the classic
 // Galaga "breathing" emerges for free: overshoot out (exhale), overshoot in
 // (inhale). The whole formation anchor also sways slowly.
