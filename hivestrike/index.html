@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Hive Strike</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #050a10; overflow: hidden;
+               font-family: 'Courier New', Courier, monospace; touch-action: none; }
+  :root { --fieldw: min(92vw, calc((100vh - 130px) * 1.333), 800px); }
+  #page { height: 100%; display: flex; flex-direction: column; align-items: center;
+          justify-content: center; gap: 6px; }
+  #stats { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; gap: 18px;
+           flex-wrap: wrap; justify-content: center; width: var(--fieldw); box-sizing: border-box; }
+  #stats b { color: #ffffff; font-weight: normal; }
+  #game-outer { position: relative; width: var(--fieldw); max-height: calc(100vh - 130px); }
+  #game-container { width: 100%; aspect-ratio: 4 / 3; position: relative; cursor: crosshair; }
+  #loading-screen { position: absolute; inset: 0; background: #050a10; z-index: 50;
+                    display: flex; flex-direction: column; justify-content: center;
+                    align-items: center; }
+  #loadbar-container { width: 60%; height: 16px; border: 2px solid #00ffcc; }
+  #loadbar { width: 0%; height: 100%; background: #00ffcc; transition: width 0.2s; }
+  #loadtext { color: #00ffcc; font-size: 13px; margin-top: 10px; }
+  #fatal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.92);
+           color: #ff3333; font-size: 16px; padding: 40px; z-index: 99; text-align: center; }
+
+  /* touch controls — canvas top, controls below (portrait); canvas center,
+     controls either side (landscape). House style from the siblings. */
+  #touch-controls { display: none; align-items: center; justify-content: center;
+                    gap: 26px; padding: 4px 10px 10px; }
+  body.coarse #touch-controls { display: flex; }
+  .tbtn { background: #111; color: #00ffcc; border: 1px solid #00ffcc; border-radius: 8px;
+          font-family: inherit; font-size: 15px; letter-spacing: 1px; padding: 16px 22px;
+          user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  .tbtn:active, .tbtn.held { background: #00ffcc; color: #111; }
+  #btn-fire { border-color: #ff8800; color: #ff8800; font-size: 18px; padding: 20px 30px; }
+  #btn-fire:active, #btn-fire.held { background: #ff8800; color: #111; }
+  #btn-ping { padding: 10px 14px; font-size: 12px; }
+
+  /* virtual joystick overlay */
+  #joy-base, #joy-knob { position: absolute; border-radius: 50%; pointer-events: none;
+                         display: none; z-index: 40; }
+  #joy-base { width: 104px; height: 104px; border: 2px solid #00ffcc; opacity: 0.35;
+              box-sizing: border-box; }
+  #joy-knob { width: 42px; height: 42px; background: #00ffcc; opacity: 0.5; }
+
+  @media (orientation: landscape) and (pointer: coarse) {
+    :root { --fieldw: min(60vw, calc((100vh - 90px) * 1.333), 800px); }
+    #page { flex-direction: row; flex-wrap: wrap; }
+    #leftcol { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    #touch-controls { flex-direction: column; align-self: stretch; justify-content: center; }
+  }
+  @media (orientation: portrait) and (pointer: coarse) {
+    :root { --fieldw: min(94vw, calc((100vh - 230px) * 1.333), 800px); }
+  }
+</style>
+<script src="phaser4.min.js"></script>
+</head>
+<body>
+<div id="page">
+  <div id="leftcol">
+    <div id="stats">
+      <span>SCORE <b id="score">0</b></span>
+      <span>HI <b id="high">0</b></span>
+      <span>SHIELDS <b id="ships">3</b></span>
+      <span>WAVE <b id="wave">1</b></span>
+      <span>DIST <b id="dist">0</b>hm</span>
+      <span id="fps-wrap">FPS <b id="fps">--</b></span>
+    </div>
+    <div id="game-outer">
+      <div id="game-container">
+        <div id="loading-screen">
+          <div id="loadbar-container"><div id="loadbar"></div></div>
+                  <div id="loadtext">ARMING WEAPONS...</div>
+
+        </div>
+      </div>
+      <div id="joy-base"></div>
+      <div id="joy-knob"></div>
+    </div>
+    <div id="touch-controls">
+      <button class="tbtn" id="btn-ping">PING (R)</button>
+      <button class="tbtn" id="btn-fire">FIRE</button>
+    </div>
+  </div>
+</div>
+<div id="fatal"></div>
+<script>
+  // detect real touch devices; ?touch forces controls on desktop (house style)
+  if (window.matchMedia('(pointer: coarse)').matches || /[?&]touch/.test(location.search)) {
+    document.body.classList.add('coarse');
+  }
+  window.gameLoaded = false;
+  window.showFatalError = function (msg) {
+    let el = document.getElementById('fatal');
+    el.style.display = 'block';
+    el.textContent = 'FATAL: ' + msg;
+  };
+  window.updateStats = function (score, high, ships, wave, dist, fps, lines) {
+    let set = function (id, v) { let e = document.getElementById(id); if (e) e.textContent = v; };
+    set('score', score); set('high', high); set('ships', ships);
+    set('wave', wave); set('dist', dist);
+    if (fps) set('fps', fps);
+  };
+  // fake loading progress capped at 90% (house style)
+  let bar = document.getElementById('loadbar');
+  let pct = 0;
+  let loadTick = setInterval(function () {
+    if (window.gameLoaded) { clearInterval(loadTick); bar.style.width = '100%';
+      setTimeout(function () { let l = document.getElementById('loading-screen'); if (l) l.style.display = 'none'; }, 150);
+      return; }
+    pct = Math.min(90, pct + 7); bar.style.width = pct + '%';
+  }, 60);
+  setTimeout(function () { if (!window.gameLoaded) window.showFatalError('Game failed to load (timeout).'); }, 10000);
+</script>
+<script type="module" src="hivestrike.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "hive-first",
+  "seconds": 10,
+  "results": [
+    {
+      "game": "hivestrike",
+      "bundle": "phaser4.min.js",
+      "label": "hive-first",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    }
+  ]
+}

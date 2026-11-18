@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Corey Dunaway</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    /* --- Base Styles --- */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font: 16px/1.6 -apple-system, system-ui, sans-serif;
+      max-width: 48rem;
+      margin: 4rem auto;
+      padding: 0 1rem;
+      color: #e6edf3;
+      background-color: #0d1117;
+      background-image: radial-gradient(circle at 50% 0%, rgba(88, 166, 255, 0.1), transparent 60%);
+      background-repeat: no-repeat;
+    }
+
+    header {
+      margin-bottom: 2.5rem;
+    }
+
+    h1 {
+      font-weight: 700;
+      font-size: 2.5rem;
+      background: linear-gradient(90deg, #58a6ff, #bc8cff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 0.5rem;
+    }
+
+    p {
+      color: #8b949e;
+      font-style: italic;
+      min-height: 1.6em; /* Prevents layout shift while loading */
+    }
+
+    /* --- Grid Layout --- */
+    .grid {
+      display: grid;
+      gap: 1rem;
+      /* Default to 1 column for portrait/mobile screens */
+      grid-template-columns: 1fr;
+    }
+
+    /* When the screen is wider than 480px (landscape phones, tablets, desktops) */
+    @media (min-width: 480px) {
+      .grid {
+        /* Switch to auto-fit so it scales up if you add more buttons later */
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      }
+    }
+
+    /* --- Cell Styles --- */
+    .cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem 1rem;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      text-decoration: none;
+      color: #c9d1d9;
+      font-weight: 500;
+      transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    .cell:hover {
+      transform: translateY(-4px);
+      border-color: #58a6ff;
+      box-shadow: 0 8px 24px rgba(88, 166, 255, 0.2);
+    }
+
+    .cell span {
+      margin-top: 0.75rem;
+    }
+
+    .cell .icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      font-weight: bold;
+      color: #0d1117;
+    }
+
+    .icon.phix {
+      background: linear-gradient(135deg, #00ffcc, #0088aa);
+      box-shadow: 0 0 12px rgba(0, 255, 204, 0.4);
+    }
+    
+    .icon.pdef {
+      background: linear-gradient(135deg, #00ffcc, #0088aa);
+      box-shadow: 0 0 12px rgba(0, 255, 204, 0.4);
+    }
+
+    .icon.bj21 {
+      background: linear-gradient(135deg, #34d399, #0b5d3b);
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.4);
+    }
+
+    /* SPACE_VECTOR arcade family (staged games go live on first deploy) */
+    .icon.lunp {
+      background: linear-gradient(135deg, #00ffcc, #0088aa);
+      box-shadow: 0 0 12px rgba(0, 255, 204, 0.4);
+    }
+
+    .icon.cola {
+      background: linear-gradient(135deg, #00ffcc, #0088aa);
+      box-shadow: 0 0 12px rgba(0, 255, 204, 0.4);
+    }
+
+    .icon.rego {
+      background: linear-gradient(135deg, #00ffcc, #0088aa);
+      box-shadow: 0 0 12px rgba(0, 255, 204, 0.4);
+    }
+
+    .icon.hive {
+      background: linear-gradient(135deg, #00ffcc, #0088aa);
+      box-shadow: 0 0 12px rgba(0, 255, 204, 0.4);
+    }
+
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Corey Dunaway</h1>
+    <!-- The ID is where the JS will inject the message -->
+    <p id="motd">Loading message...</p>
+  </header>
+
+  <div class="grid">
+    <a href="https://lunp.dunaway.io" class="cell">
+      <div class="icon lunp">lunp</div>
+      <span>Lunar Patrol</span>
+    </a>
+
+    <a href="https://cola.dunaway.io" class="cell">
+      <div class="icon cola">cola</div>
+      <span>Platinum Belt</span>
+    </a>
+
+    <a href="https://bj21.dunaway.io" class="cell">
+      <div class="icon bj21">bj21</div>
+      <span>Numero</span>
+    </a>
+
+    <a href="https://pdef.dunaway.io" class="cell">
+      <div class="icon pdef">pdef</div>
+      <span>Point Defense</span>
+    </a>
+
+
+    <a href="https://phix.dunaway.io" class="cell">
+      <div class="icon phix">phix</div>
+      <span>Phix</span>
+    </a>
+
+    <!-- Staged tiles: deployed but unlisted. Uncomment a cell when its game is
+         code-locked, then run ./deploy.sh site. (Newest game goes at the top
+         of the list.) -->
+    <!--
+    <a href="https://hist.dunaway.io" class="cell">
+      <div class="icon hive">hive</div>
+      <span>Hive Strike</span>
+    </a>
+    -->
+    <!--
+    <a href="https://rego.dunaway.io" class="cell">
+      <div class="icon rego">rego</div>
+      <span>Regolith</span>
+    </a>
+    -->
+  </div>
+
+  <!-- Tiny script to fetch and display a random MOTD -->
+  <script>
+    async function loadMOTD() {
+      try {
+        // We append a timestamp so the browser never caches the text file
+        const response = await fetch('motd.txt?t=' + Date.now());
+        const text = await response.text();
+
+        // Split by new lines and filter out any empty lines
+        const lines = text.split('\n').filter(line => line.trim() !== '');
+
+        if (lines.length > 0) {
+          const randomLine = lines[Math.floor(Math.random() * lines.length)];
+          document.getElementById('motd').textContent = randomLine;
+        } else {
+          document.getElementById('motd').textContent = "MOTD file is empty.";
+        }
+      } catch (e) {
+        document.getElementById('motd').textContent = "Error loading MOTD.";
+      }
+    }
+
+    // Run the function when the script loads
+    loadMOTD();
+  </script>
+</body>
+</html>

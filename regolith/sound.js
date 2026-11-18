@@ -1,0 +1,284 @@
+// Regolith - Sound Module (Web Audio, procedural, arcade priorities)
+// The engine is a persistent filtered-noise rumble whose cutoff and gain
+// track throttle -- same idea as Phix tying rumble to enemy scale.
+export class SoundManager {
+    constructor(scene) {
+        this.scene = scene;
+        this.disabled = false;
+
+        try {
+            this.ctx = scene.sound.context;
+            if (!this.ctx) throw new Error("No Audio Context");
+
+            this.masterGain = this.ctx.createGain();
+            let slider = document.getElementById('vol-slider');
+            this.masterGain.gain.value = slider ? (slider.value / 100) : 0.7;
+            this.masterGain.connect(this.ctx.destination);
+
+            this.slider = slider;
+            this.sliderListener = null;
+            if (slider) {
+                this.sliderListener = (e) => {
+                    if (this.masterGain) this.masterGain.gain.value = e.target.value / 100;
+                };
+                slider.addEventListener('input', this.sliderListener);
+            }
+
+            this.activeSFX = null;
+            this.currentSound = null;
+            this.lastPlayTime = {};
+
+            this.priorities = {
+                engine: 0,      // lowest: always interruptible
+                touchdown: 2,
+                yield: 3,
+                crash: 4,
+                damage: 5,
+                victory: 6,
+                gameover: 7,
+                click: 8
+            };
+
+            this.buildEngineRumble();
+            this.touchdownBuffer = this.generateTouchdownBuffer();
+            this.crashBuffer = this.generateCrashBuffer();
+            this.clearBuffer = this.generateClearBuffer();
+            this.gameOverBuffer = this.generateGameOverBuffer();
+            this.warnBuffer = this.generateWarnBuffer();
+            this.clickBuffer = this.generateClickBuffer();
+        } catch (err) {
+            console.error("SoundManager failed to initialize. Running mute.", err);
+            this.disabled = true;
+        }
+    }
+
+    // ----- persistent engine loop -----
+    buildEngineRumble() {
+        let sr = this.ctx.sampleRate;
+        let dur = 1.0;
+        let n = Math.floor(sr * dur);
+        this.engineBuffer = this.ctx.createBuffer(1, n, sr);
+        let data = this.engineBuffer.getChannelData(0);
+        // deep rocket rumble: brown-ish noise + sub harmonics
+        let lp = 0;
+        for (let i = 0; i < n; i++) {
+            let t = i / sr;
+            lp = lp * 0.985 + (Math.random() * 2 - 1) * 0.015;
+            let sub = Math.sin(2 * Math.PI * 43 * t) * 0.4;
+            let sub2 = Math.sin(2 * Math.PI * 87 * t) * 0.18;
+            data[i] = Math.tanh((lp * 22 + sub + sub2) * 1.6) * 0.6;
+        }
+
+        this.engineSrc = null;
+        this.engineGain = this.ctx.createGain();
+        this.engineGain.gain.value = 0;
+        this.engineFilter = this.ctx.createBiquadFilter();
+        this.engineFilter.type = 'lowpass';
+        this.engineFilter.frequency.value = 400;
+        this.engineGain.connect(this.engineFilter);
+        this.engineFilter.connect(this.masterGain);
+    }
+
+    startEngine() {
+        if (this.disabled || this.engineSrc) return;
+        let src = this.ctx.createBufferSource();
+        src.buffer = this.engineBuffer;
+        src.loop = true;
+        src.connect(this.engineGain);
+        src.start();
+        this.engineSrc = src;
+    }
+
+    stopEngine() {
+        if (!this.engineSrc) return;
+        try { this.engineSrc.stop(); } catch (e) {}
+        this.engineSrc.disconnect();
+        this.engineSrc = null;
+        this.engineGain.gain.value = 0;
+    }
+
+    // throttle 0..1, fuel-out silences
+    updateEngine(throttle, alive) {
+        if (this.disabled) return;
+        if (!alive || throttle <= 0.05) {
+            if (this.engineGain) this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
+            return;
+        }
+        if (!this.engineSrc) this.startEngine();
+        let g = 0.12 + 0.5 * throttle;
+        this.engineGain.gain.setTargetAtTime(g, this.ctx.currentTime, 0.05);
+        this.engineFilter.frequency.setTargetAtTime(240 + 900 * throttle, this.ctx.currentTime, 0.08);
+    }
+
+    resume() {
+        if (!this.disabled && this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    }
+
+    hardStopCurrent() {
+        if (this.activeSFX) {
+            this.activeSFX.onended = null;
+            try { this.activeSFX.stop(); } catch (e) {}
+            this.activeSFX.disconnect();
+            this.activeSFX = null;
+        }
+        this.currentSound = null;
+    }
+
+    playSFX(buffer, name, rate = 1) {
+        if (this.disabled) return;
+        if (this.currentSound && this.priorities[name] < this.priorities[this.currentSound]) return;
+
+        let now = this.ctx.currentTime;
+        if (this.lastPlayTime[name] && now - this.lastPlayTime[name] < 0.08) return;
+        this.lastPlayTime[name] = now;
+
+        this.hardStopCurrent();
+
+        let src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+        src.playbackRate.value = rate;
+        src.connect(this.masterGain);
+
+        this.activeSFX = src;
+        this.currentSound = name;
+
+        src.onended = () => {
+            if (this.activeSFX === src) { this.activeSFX = null; this.currentSound = null; }
+        };
+        src.start();
+    }
+
+    playTouchdown() { this.playSFX(this.touchdownBuffer, "touchdown", 1); }
+    playCrash() { this.playSFX(this.crashBuffer, "crash", 1); }
+    playLegYield() { this.playSFX(this.warnBuffer, "yield", 0.8); }
+    playDamage() { this.playSFX(this.crashBuffer, "damage", 0.7); }
+    playLevelClear() { this.playSFX(this.clearBuffer, "victory"); }
+    playGameOver() { this.playSFX(this.gameOverBuffer, "gameover"); }
+    playWarn() { this.playSFX(this.warnBuffer, "click", 1.2); }
+    playClick() { this.playSFX(this.clickBuffer, "click", 1); }
+
+    stopAll() {
+        if (this.disabled) return;
+        this.hardStopCurrent();
+        this.stopEngine();
+    }
+
+    destroy() {
+        this.stopAll();
+        if (this.slider && this.sliderListener) {
+            this.slider.removeEventListener('input', this.sliderListener);
+            this.sliderListener = null;
+        }
+        if (this.masterGain) {
+            try { this.masterGain.disconnect(); } catch (e) {}
+            this.masterGain = null;
+        }
+    }
+
+    // ----- buffers -----
+    generateTouchdownBuffer() {
+        let sr = this.ctx.sampleRate;
+        let dur = 0.5;
+        let n = Math.floor(sr * dur);
+        let buffer = this.ctx.createBuffer(1, n, sr);
+        let data = buffer.getChannelData(0);
+        let lp = 0;
+        for (let i = 0; i < n; i++) {
+            let t = i / sr;
+            let env = Math.min(1, t * 600) * Math.exp(-t * 12);
+            lp = lp * 0.9 + (Math.random() * 2 - 1) * 0.1;
+            let thump = Math.sin(2 * Math.PI * 70 * t) * Math.exp(-t * 16) * 0.8;
+            let creak = Math.sin(2 * Math.PI * 900 * t * (1 + 0.02 * Math.sin(t * 60))) * Math.exp(-t * 9) * 0.12;
+            data[i] = Math.tanh((lp * 2.4 * env + thump + creak) * 1.8) * 0.55;
+        }
+        return buffer;
+    }
+
+    generateCrashBuffer() {
+        let sr = this.ctx.sampleRate;
+        let dur = 1.1;
+        let n = Math.floor(sr * dur);
+        let buffer = this.ctx.createBuffer(1, n, sr);
+        let data = buffer.getChannelData(0);
+        let lp = 0;
+        for (let i = 0; i < n; i++) {
+            let t = i / sr;
+            let env = Math.min(1, t * 500) * Math.exp(-t * 4);
+            let white = Math.random() * 2 - 1;
+            lp = lp * 0.93 + white * 0.07;
+            let crack = white * Math.exp(-t * 30) * 0.7;
+            let boom = Math.sin(2 * Math.PI * 46 * t) * Math.exp(-t * 4.5) * 1.0;
+            let debris = (Math.random() < 0.004) ? (Math.random() * 2 - 1) * 0.5 : 0;
+            data[i] = Math.tanh((lp * 2.4 * env + crack + boom) * 1.9 + debris) * 0.65;
+        }
+        return buffer;
+    }
+
+    generateClearBuffer() {
+        let sr = this.ctx.sampleRate;
+        let n = sr;
+        let buffer = this.ctx.createBuffer(1, n, sr);
+        let data = buffer.getChannelData(0);
+        let notes = [262, 330, 392, 523, 659, 784];
+        let noteLen = Math.floor(n / notes.length);
+        for (let i = 0; i < n; i++) {
+            let noteIdx = Math.floor(i / noteLen);
+            let freq = notes[noteIdx];
+            let tn = i % noteLen;
+            let phase = (i % (sr / freq)) / (sr / freq);
+            let sample = phase < 0.5 ? 1 : -1;
+            let env = Math.min(1, tn / 200) * Math.max(0, Math.min(1, (noteLen - tn) / 300));
+            data[i] = Math.tanh(sample * 3) * env * 0.35;
+        }
+        return buffer;
+    }
+
+    generateGameOverBuffer() {
+        let sr = this.ctx.sampleRate;
+        let dur = 2.0;
+        let n = Math.floor(sr * dur);
+        let buffer = this.ctx.createBuffer(1, n, sr);
+        let data = buffer.getChannelData(0);
+        let notes = [330, 262, 220, 165];
+        let noteLen = Math.floor(n / notes.length);
+        for (let i = 0; i < n; i++) {
+            let noteIdx = Math.min(Math.floor(i / noteLen), notes.length - 1);
+            let freq = notes[noteIdx];
+            let tn = i % noteLen;
+            let phase = (i % (sr / freq)) / (sr / freq);
+            let sample = phase < 0.5 ? 1 : -1;
+            let env = Math.min(1, tn / 400) * Math.max(0, Math.min(1, (noteLen - tn) / 600));
+            data[i] = sample * env * 0.4;
+        }
+        return buffer;
+    }
+
+    generateWarnBuffer() {
+        let sr = this.ctx.sampleRate;
+        let dur = 0.22;
+        let n = Math.floor(sr * dur);
+        let buffer = this.ctx.createBuffer(1, n, sr);
+        let data = buffer.getChannelData(0);
+        for (let i = 0; i < n; i++) {
+            let t = i / sr;
+            let beep = Math.sin(2 * Math.PI * 880 * t) * 0.4;
+            let env = Math.min(1, t * 800) * Math.exp(-t * 14);
+            data[i] = beep * env;
+        }
+        return buffer;
+    }
+
+    generateClickBuffer() {
+        let sr = this.ctx.sampleRate;
+        let dur = 0.05;
+        let n = Math.floor(sr * dur);
+        let buffer = this.ctx.createBuffer(1, n, sr);
+        let data = buffer.getChannelData(0);
+        for (let i = 0; i < n; i++) {
+            let t = i / sr;
+            let env = Math.exp(-t * 80);
+            data[i] = (Math.random() * 2 - 1) * env * 0.3;
+        }
+        return buffer;
+    }
+}

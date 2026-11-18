@@ -1,0 +1,19 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "predeploy",
+  "seconds": 12,
+  "results": [
+    {
+      "game": "platinumbelt",
+      "bundle": "phaser4.min.js",
+      "label": "predeploy",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    }
+  ]
+}

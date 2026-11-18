@@ -1,0 +1,216 @@
+# Website & Deployment Setup
+
+Reference for how the SPACE_VECTOR arcade folder reaches the public internet.
+Last verified: 2026-11-14.
+
+Related: [SPACE_VECTOR_design_doc.md](./SPACE_VECTOR_design_doc.md) — the design
+bible. That doc covers the games; this doc covers the plumbing around them.
+
+---
+
+## 1. The big picture
+
+```
+Browser
+  │  HTTPS — Cloudflare edge cert for *.dunaway.io
+  ▼
+Cloudflare edge           Always Use HTTPS: any http:// request 301s to https://
+  │                       HSTS (max-age=15552000; includeSubDomains; preload)
+  ▼
+cloudflared tunnel        encrypted outbound connection from the server;
+  │                       ingress rules live in the Cloudflare dashboard (token auth)
+  ▼
+Docker network "web"      plain HTTP between containers, private to the server
+  │
+  ▼
+<name>-web containers     nginx:alpine, game folder bind-mounted at /usr/share/nginx/html:ro
+```
+
+### The two HTTP/HTTPS layers (and why this is correct)
+
+**Public layer — HTTPS only.** The zone has **Always Use HTTPS** enabled
+(verified live: `curl http://phix.dunaway.io` → `301` → `https://`) plus
+**HSTS with `includeSubDomains; preload`** — browsers refuse plain HTTP for
+any `dunaway.io` subdomain for 180 days, even if a URL is typed with `http://`.
+
+**Private layer — plain HTTP, by design.** The nginx containers only
+`listen 80`, have no TLS certs, and publish **no ports** to the host or the
+internet. The plain-HTTP hop is inside the private `web` Docker network —
+unreachable from outside.
+
+**Rules of thumb:**
+- Tunnel "public hostname" service URLs **must** be `http://<container>:80`.
+  - `https://<container>` → 502: the container has no TLS listener on 443.
+  - Pointing a service URL at the public hostname loops back through Cloudflare.
+- The one exception in the current config: `admin.dunaway.io → https://portainer:9443`
+  — Portainer serves its own TLS, so it uses `https://`.
+- Visitors always get HTTPS regardless — nothing to add on the containers.
+
+---
+
+## 2. The server
+
+`ssh server` → `corey@lab-host` (Debian 13, kernel 6.12). The ssh
+config also has `unlock-server` (pre-boot Dropbear) and `gitea`
+(`lab-host:2222`). Docker works without sudo (user is in the docker group).
+
+`~/opt/web/` layout:
+
+| Path | What |
+|---|---|
+| `docker-compose.yml` | only `site` (landing page nginx) + `tunnel` (cloudflared, token auth), both on network `web` |
+| `rebuild.txt` | legacy deploy note (`docker exec site nginx -s reload` — superseded, see below) |
+| `site/` | landing page: `index.html` + `motd.txt` + `Dockerfile`, volume-mounted read-only into the container |
+| `phix/` `pointdefense/` `bj21/` | game files, bind-mounted into their `-web` containers |
+| `lunarpatrol/` `platinumbelt/` `regolith/` | created on first deploy of the staged games |
+| `box/` `otis/` `knkn/` | non-arcade projects (otis and box have their own compose files) |
+
+**Game containers are *not* in the compose file** — they were started by hand:
+
+```sh
+docker run -d --name <name>-web --restart unless-stopped --network web \
+  -v ~/opt/web/<dir>:/usr/share/nginx/html:ro nginx:alpine
+```
+
+`deploy.sh` recreates exactly this pattern when a game's container is missing.
+Game containers mount their **directory**, so rsynced static files go live
+instantly — no reload. **`site` is the exception**: its `index.html` is a
+SINGLE-FILE bind mount, and rsync replaces the file via rename (new inode) —
+the container keeps pinning the old inode, so `deploy.sh` must
+`docker compose up -d --force-recreate site` after every site rsync
+(`nginx -s reload` and container restarts do not re-resolve single-file mounts).
+
+Container inventory (2026-11-14): `site`, `cloudflared`, `phix-web`,
+`pointdefense-web`, `bj21-web`, `lunp-web`, `cola-web`, `rego-web`, `box`,
+`gitea`, `portainer`, `roundcube`, `dovecot`.
+Admin UI: https://admin.dunaway.io (Portainer).
+
+---
+
+## 3. Deployment map
+
+| Local dir | Remote dir | Container | Public URL | Status |
+|---|---|---|---|---|
+| `phix/` | `~/opt/web/phix` | `phix-web` | https://phix.dunaway.io | live |
+| `pointdefense/` | `~/opt/web/pointdefense` | `pointdefense-web` | https://pdef.dunaway.io | live |
+| `lunarpatrol/` | `~/opt/web/lunarpatrol` | `lunp-web` | https://lunp.dunaway.io | live (unlisted) |
+| `platinumbelt/` | `~/opt/web/platinumbelt` | `cola-web` | https://cola.dunaway.io | live (unlisted) |
+| `regolith/` | `~/opt/web/regolith` | `rego-web` | https://rego.dunaway.io | live (unlisted) |
+| `site/` | `~/opt/web/site` | `site` | https://dunaway.io | live |
+
+Note the **naming asymmetry** — folder ≠ container ≠ hostname. This is baked
+into `deploy.sh`'s `GAMES=()` table:
+
+| folder | container | hostname |
+|---|---|---|
+| `pointdefense` | `pointdefense-web` | `pdef` |
+| `lunarpatrol` | `lunp-web` | `lunp` |
+| `platinumbelt` | `cola-web` | `cola` |
+| `regolith` | `rego-web` | `rego` |
+
+"Live (unlisted)" = deployed at its public URL (all five games were, on
+2026-11-14) but not listed on the landing page. Tiles are added one at a time
+as games get code-locked — see §6 step 5.
+
+---
+
+## 4. Cloudflare tunnel public hostnames
+
+Managed in the Zero Trust dashboard (the tunnel uses a token, so its config
+lives on Cloudflare's side, not on the server). Snapshot:
+
+| # | Hostname | Destination | Notes |
+|---|---|---|---|
+| 1 | `dunaway.io` | `http://site` | landing page |
+| 2 | `git.dunaway.io` | `http://gitea:3000` | Gitea (git hosting) |
+| 3 | `admin.dunaway.io` | `https://portainer:9443` | Portainer — speaks its own TLS |
+| 4 | `box.dunaway.io` | `http://box:8000` | box project |
+| 5 | `mail.dunaway.io` | `http://roundcube` | webmail |
+| 6 | `phix.dunaway.io` | `http://phix-web:80` | Phix |
+| 7 | `pdef.dunaway.io` | `http://pointdefense-web:80` | Point Defense |
+| 8 | `bj21.dunaway.io` | `http://bj21-web:80` | blackjack (server-side only, not in this folder) |
+| 9 | `lunp.dunaway.io` | `http://lunp-web:80` | Lunar Patrol (deployed) |
+| 10 | `cola.dunaway.io` | `http://cola-web:80` | Platinum Belt (deployed) |
+| 11 | `rego.dunaway.io` | `http://rego-web:80` | Regolith (deployed) |
+
+To point a hostname at a new game: Zero Trust → Networks → Tunnels →
+public hostname → service `http://<container>:80`.
+
+---
+
+## 5. Deploy workflow (`./deploy.sh`)
+
+```sh
+./deploy.sh list                   # the deployment map
+./deploy.sh <game>                 # one game: phix pointdefense lunarpatrol platinumbelt regolith
+./deploy.sh site                   # landing page + force-recreate the site container
+./deploy.sh all                    # every game, then the site
+./deploy.sh --dry-run <target>     # rsync preview; changes nothing anywhere
+```
+
+What a game deploy does:
+1. `rsync -av --delete` of the local folder → `server:~/opt/web/<dir>/`
+   (local folder is the source of truth; `--delete` mirrors it exactly).
+2. Creates the game's nginx:alpine container on the `web` network if missing.
+3. Smoke check: the container must see `index.html`, or the script fails.
+   This guards against a silent no-op rsync leaving a container over an empty
+   dir (that happened once — nginx answers 403, not 404, for a directory
+   with no index file).
+4. Prints the public URL.
+
+Before deploying something you're unsure about, run `--dry-run` first.
+
+---
+
+## 6. Adding a new game — checklist
+
+1. **Create the folder** `./<name>/` with `index.html`, JS modules, and a
+   local `phaser.min.js`. Bundle Phaser locally (all games here do) — no CDNs,
+   works offline, consistent with the rest.
+2. **Register it** in `deploy.sh`: add
+   `"local|remote|<container>-web|https://<sub>.dunaway.io"` to `GAMES=()`.
+3. **Deploy:** `./deploy.sh --dry-run <name>`, then `./deploy.sh <name>`
+   (creates the container).
+4. **Tunnel rule:** Cloudflare dashboard → public hostname
+   `<sub>.dunaway.io` → `http://<container>:80`.
+5. **Landing page (only when code-locked):** the tile is pre-staged, commented
+   out, in `site/index.html` — uncomment it, then `./deploy.sh site`. For a
+   brand-new game, add the cell + icon CSS first.
+6. **Docs:** update the maps in this doc, the root portal `index.html`,
+   and `README.md`.
+
+Tiles stay commented out in `site/index.html` until their game is deployed
+and code-locked — the landing page can never point visitors at a 403/404.
+
+---
+
+## 7. Local testing
+
+The games are built from ES modules (`<script type="module">`), and browsers
+block module loading over `file://`. So:
+
+```sh
+./serve.sh        # python3 -m http.server 8000, portal at http://localhost:8000/
+```
+
+No build step, no package manager — each game folder is dropped in and it
+just runs.
+
+---
+
+## 8. Gotchas & notes
+
+- **HSTS is `includeSubDomains; preload`** — plain HTTP will never work on any
+  `dunaway.io` subdomain. Don't bother trying; it's a feature.
+- **Static deploys are instant for games** — game containers mount their whole
+  directory. `site` is the exception (single-file mount → must force-recreate;
+  `deploy.sh site` does this automatically).
+- **`motd.txt`** is fetched with cache-busting; the page shows a random line.
+- **`bj21/` lives only on the server** — per the design doc it becomes the
+  first shared cabinet; consider checking it into this folder someday.
+- **Phaser bundles per game folder** — since 2026-11-14 every game loads
+  `phaser4.min.js` (Phaser 4.2.1, UMD global build, byte-identical copies),
+  with the old 3.70.0 `phaser.min.js` kept alongside as instant rollback.
+  See `docs/phaser4_upgrade_notes.md`.
+- **Git:** this folder is not a git repo yet (Gitea is available at
+  `git.dunaway.io` if a remote home is wanted).

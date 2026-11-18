@@ -1,0 +1,235 @@
+{
+  "label": "after",
+  "seconds": 14,
+  "rates": [
+    1,
+    4,
+    6
+  ],
+  "still": false,
+  "stats": [
+    {
+      "rate": 1,
+      "states": {
+        "READY": {
+          "frames": 20,
+          "fpsAvg": 60,
+          "fpsMed": 59.9,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8,
+          "max": 16.8,
+          "over25": 0,
+          "over33": 0,
+          "over50": 0
+        },
+        "PLAYING": {
+          "frames": 821,
+          "fpsAvg": 59.8,
+          "fpsMed": 59.9,
+          "p50": 16.7,
+          "p95": 16.7,
+          "p99": 16.8,
+          "max": 33.4,
+          "over25": 3,
+          "over33": 3,
+          "over50": 0
+        }
+      },
+      "playing": {
+        "frames": 821,
+        "fpsAvg": 59.8,
+        "fpsMed": 59.9,
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 33.4,
+        "over25": 3,
+        "over33": 3,
+        "over50": 0
+      }
+    },
+    {
+      "rate": 4,
+      "states": {
+        "PLAYING": {
+          "frames": 721,
+          "fpsAvg": 50.8,
+          "fpsMed": 59.9,
+          "p50": 16.7,
+          "p95": 33.4,
+          "p99": 83.3,
+          "max": 200,
+          "over25": 75,
+          "over33": 75,
+          "over50": 8
+        }
+      },
+      "playing": {
+        "frames": 721,
+        "fpsAvg": 50.8,
+        "fpsMed": 59.9,
+        "p50": 16.7,
+        "p95": 33.4,
+        "p99": 83.3,
+        "max": 200,
+        "over25": 75,
+        "over33": 75,
+        "over50": 8
+      }
+    },
+    {
+      "rate": 6,
+      "states": {
+        "PLAYING": {
+          "frames": 530,
+          "fpsAvg": 41,
+          "fpsMed": 59.9,
+          "p50": 16.7,
+          "p95": 33.4,
+          "p99": 66.6,
+          "max": 300,
+          "over25": 209,
+          "over33": 209,
+          "over50": 9
+        },
+        "DYING": {
+          "frames": 81,
+          "fpsAvg": 50.6,
+          "fpsMed": 59.9,
+          "p50": 16.7,
+          "p95": 33.4,
+          "p99": 33.4,
+          "max": 33.4,
+          "over25": 15,
+          "over33": 15,
+          "over50": 0
+        }
+      },
+      "playing": {
+        "frames": 530,
+        "fpsAvg": 41,
+        "fpsMed": 59.9,
+        "p50": 16.7,
+        "p95": 33.4,
+        "p99": 66.6,
+        "max": 300,
+        "over25": 209,
+        "over33": 209,
+        "over50": 9
+      }
+    }
+  ],
+  "gfxProbe": [
+    {
+      "depth": 2,
+      "cmds": 8256
+    },
+    {
+      "depth": 6,
+      "cmds": 288
+    },
+    {
+      "depth": 5,
+      "cmds": 57
+    },
+    {
+      "depth": 7,
+      "cmds": 48
+    },
+    {
+      "depth": 12,
+      "cmds": 44
+    },
+    {
+      "depth": 6,
+      "cmds": 23
+    },
+    {
+      "depth": 8,
+      "cmds": 8
+    },
+    {
+      "depth": 8,
+      "cmds": 7
+    },
+    {
+      "depth": 8,
+      "cmds": 0
+    },
+    {
+      "depth": 11,
+      "cmds": 0
+    },
+    {
+      "depth": 9,
+      "cmds": 0
+    },
+    {
+      "depth": 9,
+      "cmds": 0
+    }
+  ],
+  "gfxProbe2": [
+    {
+      "depth": 2,
+      "cmds": 8144
+    },
+    {
+      "depth": 6,
+      "cmds": 324
+    },
+    {
+      "depth": 5,
+      "cmds": 57
+    },
+    {
+      "depth": 7,
+      "cmds": 48
+    },
+    {
+      "depth": 12,
+      "cmds": 44
+    },
+    {
+      "depth": 6,
+      "cmds": 23
+    },
+    {
+      "depth": 8,
+      "cmds": 8
+    },
+    {
+      "depth": 8,
+      "cmds": 7
+    },
+    {
+      "depth": 8,
+      "cmds": 0
+    },
+    {
+      "depth": 11,
+      "cmds": 0
+    },
+    {
+      "depth": 9,
+      "cmds": 0
+    },
+    {
+      "depth": 9,
+      "cmds": 0
+    }
+  ],
+  "gfxStale": 0,
+  "vitals": {
+    "bodies": 12,
+    "gravel": 1012,
+    "bullets": 0,
+    "loops": 11,
+    "verts": 1548,
+    "offsets": 15
+  },
+  "cmdHist": null,
+  "errors": [],
+  "loaded": true
+}

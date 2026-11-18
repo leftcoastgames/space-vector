@@ -1,0 +1,5 @@
+{
+  "host": "your-ssh-alias",
+  "remoteWeb": "~/opt/web",
+  "remoteWebAbs": "/home/you/opt/web"
+}

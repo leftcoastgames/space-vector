@@ -1,0 +1,23 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "lp-b6",
+  "seconds": 15,
+  "results": [
+    {
+      "game": "lunarpatrol",
+      "bundle": "phaser4.min.js",
+      "label": "lp-b6",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [
+        "this.scene.road.mill is not a function"
+      ],
+      "consoleErrors": [],
+      "ok": false,
+      "allErrors": [
+        "this.scene.road.mill is not a function"
+      ]
+    }
+  ]
+}

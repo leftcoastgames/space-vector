@@ -1,0 +1,23 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "lp-b20b",
+  "seconds": 20,
+  "results": [
+    {
+      "game": "lunarpatrol",
+      "bundle": "phaser4.min.js",
+      "label": "lp-b20b",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [
+        "TypeError: Cannot read properties of undefined (reading 'wx')\n    at LunarPatrolScene.drawCursor (http://127.0.0.1:8000/lunarpatrol/lunarpatrol.js:685:41)\n    at LunarPatrolScene.update (http://127.0.0.1:8000/lunarpatrol/lunarpatrol.js:852:14)\n    at initialize.step (http://127.0.0.1:8000/lunarpatrol/phaser4.min.js:1:1149002)\n    at initialize.update (http://127.0.0.1:8000/lunarpatrol/phaser4.min.js:1:1136232)\n    at initialize.step (http://127.0.0.1:8000/lunarpatrol/phaser4.min.js:1:80629)\n    at initialize.step (http://127.0.0.1:8000/lunarpatrol/phaser4.min.js:1:84940)\n    at e (http://127.0.0.1:8000/lunarpatrol/phaser4.min.js:1:147171)"
+      ],
+      "consoleErrors": [],
+      "ok": false,
+      "allErrors": [
+        "TypeError: Cannot read properties of undefined (reading 'wx')\n    at LunarPatrolScene.drawCursor (http://127.0.0.1:8000/lunarpatrol/lunarpatrol.js:685:41)\n    at LunarPatrolScene.update (http://127.0.0.1:8000/lunarpatrol/lunarpatrol.js:852:14)\n    at initialize.step (http://127.0.0.1:8000/lunarpatrol/phaser4.min.js:1:1149002)\n    at initialize.update (http://127.0.0.1:8000/lunarpatrol/phaser4.min.js:1:1136232)\n    at initialize.step (http://127.0.0.1:8000/lunarpatrol/phaser4.min.js:1:80629)\n    at initialize.step (http://127.0.0.1:8000/lunarpatrol/phaser4.min.js:1:84940)\n    at e (http://127.0.0.1:8000/lunarpatrol/phaser4.min.js:1:147171)"
+      ]
+    }
+  ]
+}

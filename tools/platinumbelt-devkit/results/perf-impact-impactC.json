@@ -1,0 +1,31 @@
+{
+  "label": "impactC",
+  "impacts": 10,
+  "hitches": [
+    {
+      "t": 182,
+      "frameMs": 15,
+      "sim": 27.4,
+      "bakeCreate": 2,
+      "contours": 2.6,
+      "bakeDraw": 2.9,
+      "bakeUpload": 1.1,
+      "bakeCount": 6,
+      "bake": 6.1,
+      "stepBodies": 6.7
+    }
+  ],
+  "agg": {
+    "stepBodies": 6.7,
+    "bake": 6.1,
+    "bakeCount": 6,
+    "bakeDraw": 2.9,
+    "contours": 2.6,
+    "bakeCreate": 2,
+    "bakeUpload": 1.1
+  },
+  "perfLines": [
+    "[perf] hitch {\"t\":182,\"frameMs\":15,\"sim\":27.4,\"bakeCreate\":2,\"contours\":2.6,\"bakeDraw\":2.9,\"bakeUpload\":1.1,\"bakeCount\":6,\"bake\":6.1,\"stepBodies\":6.7}"
+  ],
+  "errors": []
+}

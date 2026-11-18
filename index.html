@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SPACE_VECTOR — local arcade</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    /* Same palette as the published landing page (site/index.html) */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font: 16px/1.6 -apple-system, system-ui, sans-serif;
+      max-width: 48rem;
+      margin: 4rem auto;
+      padding: 0 1rem;
+      color: #e6edf3;
+      background-color: #0d1117;
+      background-image: radial-gradient(circle at 50% 0%, rgba(88, 166, 255, 0.1), transparent 60%);
+      background-repeat: no-repeat;
+    }
+
+    header { margin-bottom: 2.5rem; }
+    h1 {
+      font-weight: 700;
+      font-size: 2.5rem;
+      background: linear-gradient(90deg, #58a6ff, #bc8cff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 0.5rem;
+    }
+    p.sub { color: #8b949e; font-style: italic; }
+    p.sub code { color: #8b949e; }
+
+    .grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+    @media (min-width: 480px) {
+      .grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+    }
+
+    .cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem 1rem;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      text-decoration: none;
+      color: #c9d1d9;
+      font-weight: 500;
+      transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .cell:hover {
+      transform: translateY(-4px);
+      border-color: #58a6ff;
+      box-shadow: 0 8px 24px rgba(88, 166, 255, 0.2);
+    }
+    .cell .icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      font-weight: bold;
+      color: #0d1117;
+    }
+    .cell .status {
+      margin-top: 0.5rem;
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .icon.phix { background: linear-gradient(135deg, #00ffcc, #0088aa); box-shadow: 0 0 12px rgba(0, 255, 204, 0.4); }
+    .icon.pdef { background: linear-gradient(135deg, #00ffcc, #0088aa); box-shadow: 0 0 12px rgba(0, 255, 204, 0.4); }
+    .icon.lunp { background: linear-gradient(135deg, #00ffcc, #0088aa); box-shadow: 0 0 12px rgba(0, 255, 204, 0.4); }
+    .icon.cola { background: linear-gradient(135deg, #00ffcc, #0088aa); box-shadow: 0 0 12px rgba(0, 255, 204, 0.4); }
+    .icon.rego { background: linear-gradient(135deg, #00ffcc, #0088aa); box-shadow: 0 0 12px rgba(0, 255, 204, 0.4); }
+    .icon.hive { background: linear-gradient(135deg, #00ffcc, #0088aa); box-shadow: 0 0 12px rgba(0, 255, 204, 0.4); }
+
+    .live   { color: #3fb950; }
+    .staged { color: #d29922; }
+
+    footer { margin-top: 2.5rem; color: #8b949e; font-size: 0.85rem; }
+    footer a { color: #8b949e; }
+    footer p { margin-bottom: 0.4rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>SPACE_VECTOR</h1>
+    <p class="sub">local arcade — served by <code>./serve.sh</code>, zero assets, one folder</p>
+  </header>
+
+  <div class="grid">
+    <a href="./phix/" class="cell">
+      <div class="icon phix">phix</div>
+      <span>Phix</span>
+      <span class="status live">● deployed</span>
+    </a>
+
+    <a href="./pointdefense/" class="cell">
+      <div class="icon pdef">pdef</div>
+      <span>Point Defense</span>
+      <span class="status live">● deployed</span>
+    </a>
+
+    <a href="./lunarpatrol/" class="cell">
+      <div class="icon lunp">lunp</div>
+      <span>Lunar Patrol</span>
+      <span class="status live">● deployed</span>
+    </a>
+
+    <a href="./platinumbelt/" class="cell">
+      <div class="icon cola">cola</div>
+      <span>Platinum Belt</span>
+      <span class="status live">● deployed</span>
+    </a>
+
+    <a href="./regolith/" class="cell">
+      <div class="icon rego">rego</div>
+      <span>Regolith</span>
+      <span class="status live">● deployed</span>
+    </a>
+
+    <a href="./hivestrike/" class="cell">
+      <div class="icon hive">hive</div>
+      <span>Hive Strike</span>
+      <span class="status live">● deployed</span>
+    </a>
+  </div>
+
+  <footer>
+    <p>Deployed twins:
+      <a href="https://phix.dunaway.io">phix</a> ·
+      <a href="https://pdef.dunaway.io">pdef</a> ·
+      <a href="https://lunp.dunaway.io">lunp</a> ·
+      <a href="https://cola.dunaway.io">cola</a> ·
+      <a href="https://dunaway.io">landing page</a>
+    </p>
+    <p>Deploy: <code>./deploy.sh</code> · Web infra: <code>docs/website_setup.md</code> · Design bible: <code>docs/SPACE_VECTOR_design_doc.md</code></p>
+  </footer>
+</body>
+</html>

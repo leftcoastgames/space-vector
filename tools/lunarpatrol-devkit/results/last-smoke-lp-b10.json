@@ -1,0 +1,23 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "lp-b10",
+  "seconds": 15,
+  "results": [
+    {
+      "game": "lunarpatrol",
+      "bundle": "phaser4.min.js",
+      "label": "lp-b10",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [
+        "tAim is not defined"
+      ],
+      "consoleErrors": [],
+      "ok": false,
+      "allErrors": [
+        "tAim is not defined"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Point Defense</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; font-family: 'Courier New', monospace; }
+  #page { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 6px; }
+  #stats { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; gap: 24px; }
+  #stats b { color: #ffffff; }
+  #game-container { width: 800px; height: 600px; max-width: 100vw; max-height: calc(100vh - 40px); }
+  #fatal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.92); color: #ff3333; font-size: 18px; padding: 40px; z-index: 99; text-align: center; }
+  #volume-control { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; align-items: center; gap: 8px; }
+  #vol-slider { vertical-align: middle; accent-color: #00ffcc; }
+</style>
+</head>
+<body>
+<div id="page">
+  <div id="stats">
+    <span>SCORE <b id="score">0</b></span>
+    <span>HIGH <b id="high">0</b></span>
+    <span>WAVE <b id="wave">1</b></span>
+    <span>BUILDINGS <b id="cities">24</b></span>
+  </div>
+  <div id="game-container"></div>
+  <div id="volume-control">
+    <label for="vol-slider">VOL</label>
+    <input type="range" id="vol-slider" min="0" max="100" value="70">
+  </div>
+</div>
+<div id="fatal"></div>
+<!-- Phaser bundled locally, same copy the other games use — works offline -->
+<script src="phaser4.min.js"></script>
+<script>
+  window.gameLoaded = false;
+  window.showFatalError = function (msg) {
+    let el = document.getElementById('fatal');
+    el.style.display = 'block';
+    el.textContent = 'FATAL: ' + msg;
+  };
+  window.updateStats = function (score, high, cities, wave) {
+    let set = function (id, v) { let e = document.getElementById(id); if (e) e.textContent = v; };
+    set('score', score); set('high', high); set('cities', cities); set('wave', wave);
+  };
+  setTimeout(function () { if (!window.gameLoaded) window.showFatalError('Game failed to load (timeout).'); }, 10000);
+</script>
+<script type="module" src="pointdefense.js"></script>
+</body>
+</html>

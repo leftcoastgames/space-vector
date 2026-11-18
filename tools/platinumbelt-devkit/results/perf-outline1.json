@@ -1,0 +1,586 @@
+{
+  "label": "outline1",
+  "seconds": 12,
+  "rates": [
+    1,
+    4,
+    6
+  ],
+  "still": false,
+  "stats": [
+    {
+      "rate": 1,
+      "states": {
+        "READY": {
+          "frames": 20,
+          "fpsAvg": 60,
+          "fpsMed": 59.9,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8,
+          "max": 16.8,
+          "over25": 0,
+          "over33": 0,
+          "over50": 0
+        },
+        "PLAYING": {
+          "frames": 698,
+          "fpsAvg": 59.7,
+          "fpsMed": 59.9,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8,
+          "max": 33.4,
+          "over25": 4,
+          "over33": 4,
+          "over50": 0
+        }
+      },
+      "playing": {
+        "frames": 698,
+        "fpsAvg": 59.7,
+        "fpsMed": 59.9,
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 33.4,
+        "over25": 4,
+        "over33": 4,
+        "over50": 0
+      }
+    },
+    {
+      "rate": 4,
+      "states": {
+        "PLAYING": {
+          "frames": 596,
+          "fpsAvg": 49.3,
+          "fpsMed": 59.9,
+          "p50": 16.7,
+          "p95": 33.4,
+          "p99": 33.4,
+          "max": 50,
+          "over25": 128,
+          "over33": 128,
+          "over50": 0
+        }
+      },
+      "playing": {
+        "frames": 596,
+        "fpsAvg": 49.3,
+        "fpsMed": 59.9,
+        "p50": 16.7,
+        "p95": 33.4,
+        "p99": 33.4,
+        "max": 50,
+        "over25": 128,
+        "over33": 128,
+        "over50": 0
+      }
+    },
+    {
+      "rate": 6,
+      "states": {
+        "PLAYING": {
+          "frames": 427,
+          "fpsAvg": 35.3,
+          "fpsMed": 30,
+          "p50": 33.3,
+          "p95": 33.4,
+          "p99": 50,
+          "max": 50.1,
+          "over25": 292,
+          "over33": 292,
+          "over50": 1
+        }
+      },
+      "playing": {
+        "frames": 427,
+        "fpsAvg": 35.3,
+        "fpsMed": 30,
+        "p50": 33.3,
+        "p95": 33.4,
+        "p99": 50,
+        "max": 50.1,
+        "over25": 292,
+        "over33": 292,
+        "over50": 1
+      }
+    }
+  ],
+  "gfxProbe": [
+    {
+      "depth": 2,
+      "cmds": 5188
+    },
+    {
+      "depth": 4,
+      "cmds": 3722
+    },
+    {
+      "depth": 4,
+      "cmds": 3722
+    },
+    {
+      "depth": 4,
+      "cmds": 644
+    },
+    {
+      "depth": 4,
+      "cmds": 644
+    },
+    {
+      "depth": 4,
+      "cmds": 644
+    },
+    {
+      "depth": 4,
+      "cmds": 644
+    },
+    {
+      "depth": 4,
+      "cmds": 568
+    },
+    {
+      "depth": 4,
+      "cmds": 568
+    },
+    {
+      "depth": 4,
+      "cmds": 529
+    },
+    {
+      "depth": 4,
+      "cmds": 529
+    },
+    {
+      "depth": 4,
+      "cmds": 529
+    },
+    {
+      "depth": 4,
+      "cmds": 529
+    },
+    {
+      "depth": 4,
+      "cmds": 521
+    },
+    {
+      "depth": 4,
+      "cmds": 521
+    },
+    {
+      "depth": 4,
+      "cmds": 490
+    },
+    {
+      "depth": 4,
+      "cmds": 490
+    },
+    {
+      "depth": 9,
+      "cmds": 446
+    },
+    {
+      "depth": 4,
+      "cmds": 386
+    },
+    {
+      "depth": 4,
+      "cmds": 386
+    },
+    {
+      "depth": 4,
+      "cmds": 386
+    },
+    {
+      "depth": 4,
+      "cmds": 386
+    },
+    {
+      "depth": 4,
+      "cmds": 309
+    },
+    {
+      "depth": 4,
+      "cmds": 309
+    },
+    {
+      "depth": 4,
+      "cmds": 309
+    },
+    {
+      "depth": 4,
+      "cmds": 309
+    },
+    {
+      "depth": 4,
+      "cmds": 254
+    },
+    {
+      "depth": 4,
+      "cmds": 199
+    },
+    {
+      "depth": 4,
+      "cmds": 199
+    },
+    {
+      "depth": 4,
+      "cmds": 199
+    },
+    {
+      "depth": 4,
+      "cmds": 199
+    },
+    {
+      "depth": 4,
+      "cmds": 127
+    },
+    {
+      "depth": 4,
+      "cmds": 127
+    },
+    {
+      "depth": 4,
+      "cmds": 122
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 78
+    },
+    {
+      "depth": 4,
+      "cmds": 78
+    },
+    {
+      "depth": 5,
+      "cmds": 57
+    },
+    {
+      "depth": 7,
+      "cmds": 48
+    },
+    {
+      "depth": 12,
+      "cmds": 44
+    },
+    {
+      "depth": 9,
+      "cmds": 28
+    },
+    {
+      "depth": 6,
+      "cmds": 24
+    },
+    {
+      "depth": 6,
+      "cmds": 23
+    },
+    {
+      "depth": 8,
+      "cmds": 20
+    },
+    {
+      "depth": 8,
+      "cmds": 8
+    },
+    {
+      "depth": 8,
+      "cmds": 7
+    },
+    {
+      "depth": 4,
+      "cmds": 7
+    },
+    {
+      "depth": 11,
+      "cmds": 0
+    }
+  ],
+  "gfxProbe2": [
+    {
+      "depth": 2,
+      "cmds": 5146
+    },
+    {
+      "depth": 4,
+      "cmds": 3722
+    },
+    {
+      "depth": 4,
+      "cmds": 3722
+    },
+    {
+      "depth": 4,
+      "cmds": 644
+    },
+    {
+      "depth": 4,
+      "cmds": 644
+    },
+    {
+      "depth": 4,
+      "cmds": 644
+    },
+    {
+      "depth": 4,
+      "cmds": 644
+    },
+    {
+      "depth": 4,
+      "cmds": 568
+    },
+    {
+      "depth": 4,
+      "cmds": 568
+    },
+    {
+      "depth": 4,
+      "cmds": 529
+    },
+    {
+      "depth": 4,
+      "cmds": 529
+    },
+    {
+      "depth": 4,
+      "cmds": 529
+    },
+    {
+      "depth": 4,
+      "cmds": 529
+    },
+    {
+      "depth": 4,
+      "cmds": 521
+    },
+    {
+      "depth": 4,
+      "cmds": 521
+    },
+    {
+      "depth": 4,
+      "cmds": 490
+    },
+    {
+      "depth": 4,
+      "cmds": 490
+    },
+    {
+      "depth": 4,
+      "cmds": 386
+    },
+    {
+      "depth": 4,
+      "cmds": 386
+    },
+    {
+      "depth": 4,
+      "cmds": 386
+    },
+    {
+      "depth": 4,
+      "cmds": 386
+    },
+    {
+      "depth": 4,
+      "cmds": 309
+    },
+    {
+      "depth": 4,
+      "cmds": 309
+    },
+    {
+      "depth": 4,
+      "cmds": 309
+    },
+    {
+      "depth": 4,
+      "cmds": 309
+    },
+    {
+      "depth": 4,
+      "cmds": 254
+    },
+    {
+      "depth": 4,
+      "cmds": 199
+    },
+    {
+      "depth": 4,
+      "cmds": 199
+    },
+    {
+      "depth": 4,
+      "cmds": 199
+    },
+    {
+      "depth": 4,
+      "cmds": 199
+    },
+    {
+      "depth": 4,
+      "cmds": 127
+    },
+    {
+      "depth": 4,
+      "cmds": 127
+    },
+    {
+      "depth": 4,
+      "cmds": 122
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 100
+    },
+    {
+      "depth": 4,
+      "cmds": 78
+    },
+    {
+      "depth": 4,
+      "cmds": 78
+    },
+    {
+      "depth": 5,
+      "cmds": 57
+    },
+    {
+      "depth": 7,
+      "cmds": 48
+    },
+    {
+      "depth": 12,
+      "cmds": 44
+    },
+    {
+      "depth": 9,
+      "cmds": 28
+    },
+    {
+      "depth": 6,
+      "cmds": 24
+    },
+    {
+      "depth": 6,
+      "cmds": 23
+    },
+    {
+      "depth": 8,
+      "cmds": 20
+    },
+    {
+      "depth": 8,
+      "cmds": 8
+    },
+    {
+      "depth": 8,
+      "cmds": 7
+    },
+    {
+      "depth": 11,
+      "cmds": 0
+    },
+    {
+      "depth": 9,
+      "cmds": 0
+    }
+  ],
+  "gfxStale": 49,
+  "vitals": {
+    "bodies": 22,
+    "gravel": 1165,
+    "bullets": 1,
+    "loops": 121,
+    "verts": 722,
+    "offsets": 23
+  },
+  "cmdHist": {
+    "byType": {},
+    "sample": []
+  },
+  "errors": [],
+  "loaded": true
+}

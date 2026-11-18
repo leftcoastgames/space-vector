@@ -1,0 +1,494 @@
+// Lunar Patrol - Missiles & Explosions Module (world space)
+import { ROCK_SCORE } from './rocks.js';
+// Tap an enemy to lock on, or tap empty space: the spot rides with the view.
+// Missiles curve to their target and detonate. Core blast vitrifies the road;
+// the shockwave (2x radius) only scatters sand. Kills inside the shockwave ring
+// are far more likely to shed burning debris.
+
+export const MISSILE_SPEED = 800;        // max speed (thrust clamps here)
+export const MISSILE_ACCEL = 1500;       // thrust along the nose, px/s²
+export const MISSILE_GRAV = 260;         // gravity, px/s² — no drag
+export const LAUNCH_SPEED = 800;         // launch already at max: no spool-up crawl
+export const LOCK_RADIUS = 64;           // fuzzy cursor lock / mid-flight acquire
+export const BLAST_R = 52;               // core blast; shockwave is twice this
+
+// Target position resolver shared by the live missile and the shot solver.
+// Writes lastKnown onto `holder` for after-death fallback.
+function resolveTarget(scene, t, holder) {
+    if (t.type === 'bird') {
+        if (t.bird.dead || t.bird.gone) {
+            if (!holder.lastKnown) return null;
+            return holder.lastKnown;
+        }
+        let p = { x: scene.camX + t.bird.x, y: t.bird.y };
+        holder.lastKnown = p;
+        return p;
+    }
+    if (t.type === 'captor') {
+        if (!t.captor || t.captor.dead) {
+            return holder.lastKnown;   // never seen it: vanish quietly
+        }
+        let p = { x: scene.camX + t.captor.x, y: t.captor.y };
+        holder.lastKnown = p;
+        return p;
+    }
+    if (t.type === 'drone') {
+        if (t.drone.dead || t.drone.state === 'offscreen') return holder.lastKnown;
+        let p = { x: t.drone.wx, y: t.drone.wy };
+        holder.lastKnown = p;
+        return p;
+    }
+    if (t.type === 'rock') {
+        if (t.rock.dead) return holder.lastKnown;
+        let p = { x: t.rock.wx, y: t.rock.cy };
+        holder.lastKnown = p;
+        return p;
+    }
+    // Spot: screen-space point that rides with the camera
+    return { x: scene.camX + t.sx, y: t.sy };
+}
+
+const TURN_RATE = 7.0;
+const PRONAV_N = 4;                      // proportional-navigation gain
+const ALIGN_RATE = 8.0;                  // fin authority: velocity rotates toward nose (rad/s)
+const TURNAROUND_SPEED = 500;            // brake-to-turn cap while not on a collision course
+const VC_MIN = 60;                       // below this closing rate, guidance re-seeks
+const ALIGNED_ERR = 0.5;                 // nose error (rad) within which ProNav flies terminal
+const MISSILE_LIFE = 4.5;
+const EXPL_LIFE = 0.85;
+
+function wrapPi(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+}
+
+// Shortest distance from point (px,py) to the segment (ax,ay)-(bx,by) —
+// swept collision so a fast missile can't step over a thin target in one frame
+function segDist(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+}
+
+// One integration step — THE missile physics+guidance, shared by the live
+// missile and the shot solver so the preview can never drift from reality.
+// Guidance: proportional navigation — command turn proportional to the
+// line-of-sight rotation rate, flying the collision triangle (no spirals).
+// Airframe: thrust along the nose, fins rotate the velocity toward the nose
+// (lift, no drag), gravity on vy, speed clamps at max.
+export function stepMissile(s, dt, tp) {
+    // Guidance: proportional navigation
+    const los = Math.atan2(tp.y - s.y, tp.x - s.x);
+    const dist = Math.hypot(tp.x - s.x, tp.y - s.y);
+    if (s.prevDist != null) {
+        const losRate = wrapPi(los - s.prevLos) / dt;
+        const Vc = -(dist - s.prevDist) / dt;               // closing velocity
+        const sp0 = Math.max(1, Math.hypot(s.vx, s.vy));
+        // ProNav nulls the LOS rate — but a receding target has losRate 0,
+        // so it would fly straight away forever. Turnaround mode: while NOT
+        // closing, drive the nose onto the LOS (pure pursuit) until the
+        // range starts shrinking, then let ProNav fly the collision course.
+        let turnCmd, braking;
+        const err = wrapPi(los - s.angle);
+        if (Vc > VC_MIN && Math.abs(err) < ALIGNED_ERR) {
+            // Terminal: ProNav flies the collision triangle (no spirals)
+            turnCmd = Phaser.Math.Clamp(PRONAV_N * Vc * losRate / sp0, -TURN_RATE, TURN_RATE);
+            braking = false;
+        } else {
+            // Midcourse / turnaround: pursuit the LOS with brake-to-turn.
+            // Covers receding targets AND low-closing orbits (where ProNav's
+            // Vc-scaled command collapses to zero and orbits self-perpetuate).
+            turnCmd = Phaser.Math.Clamp(err / dt, -TURN_RATE, TURN_RATE);
+            braking = true;
+        }
+        s.angle += turnCmd * dt;
+        // Bleed speed in max-G turns: pivots tighter when crisis-turning.
+        // (No drag in normal flight — this is energy going into the turn.)
+        if (Math.abs(turnCmd) > 0.85 * TURN_RATE) {
+            const bleed = Math.max(0.4, 1 - 1.8 * dt);
+            s.vx *= bleed; s.vy *= bleed;
+        }
+        s.braking = braking;
+    }
+    s.prevLos = los;
+    s.prevDist = dist;
+
+    // Airframe: thrust, fin alignment, gravity, clamp, integrate
+    s.vx += Math.cos(s.angle) * MISSILE_ACCEL * dt;
+    s.vy += Math.sin(s.angle) * MISSILE_ACCEL * dt;
+    let vAng = Math.atan2(s.vy, s.vx);
+    vAng += Phaser.Math.Clamp(wrapPi(s.angle - vAng), -ALIGN_RATE * dt, ALIGN_RATE * dt);
+    let sp = Math.hypot(s.vx, s.vy);
+    s.vx = Math.cos(vAng) * sp;
+    s.vy = Math.sin(vAng) * sp;
+    s.vy += MISSILE_GRAV * dt;
+    sp = Math.hypot(s.vx, s.vy);
+    const spCap = s.braking ? TURNAROUND_SPEED : MISSILE_SPEED;
+    if (sp > spCap) { s.vx *= spCap / sp; s.vy *= spCap / sp; }
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    s.traveled += Math.hypot(s.vx, s.vy) * dt;
+    return s;
+}
+
+// The shot solver: integrate the identical physics from the pod to the
+// predicted detonation. Returns { pts, end } — pts sampled along the curve
+// for the aim-dot preview, end = predicted detonation point.
+export function simulateMissilePath(scene, ox, oy, target) {
+    const s = { x: ox, y: oy, vx: 0, vy: -LAUNCH_SPEED, angle: -Math.PI / 2, traveled: 0, prevLos: null, prevDist: null };
+    const holder = { lastKnown: null };
+    const pts = [];
+    let end = null;
+    const dt = 1 / 60;
+    for (let steps = 0; steps < 240; steps++) {
+        const tp = resolveTarget(scene, target, holder);
+        if (!tp) break;
+        stepMissile(s, dt, tp);
+        if (steps % 2 === 0) pts.push({ x: s.x, y: s.y });
+        // Mirror update()'s detonation rules
+        if (s.traveled > 90 && scene.road.valid(s.x) &&
+            s.y >= scene.road.surfaceY(s.x) - 3) { end = { x: s.x, y: s.y }; break; }
+        const d = Math.hypot(tp.x - s.x, tp.y - s.y);
+        if (target.type === 'spot' && s.traveled > 90 && d < 8) { end = { x: s.x, y: s.y }; break; }
+        if (target.type === 'bird' && !target.bird.dead && d < 16) { end = { x: s.x, y: s.y }; break; }
+        if (target.type === 'captor' && target.captor && !target.captor.dead && d < 16) { end = { x: s.x, y: s.y }; break; }
+        if (target.type === 'rock' && !target.rock.dead && d < (target.rock.hitR || target.rock.r + 6)) { end = { x: s.x, y: s.y }; break; }
+        if (s.y < -140 || s.x < scene.camX - 120 || s.x > scene.camX + scene.W + 400) { end = { x: s.x, y: s.y }; break; }
+    }
+    if (!end) end = { x: s.x, y: s.y };
+    return { pts, end };
+}
+
+export class Missile {
+    constructor(scene, sx, sy, target) {
+        this.scene = scene;
+        this.x = sx;
+        this.y = sy;
+        this.vx = 0;
+        this.vy = -LAUNCH_SPEED;            // pops up, thrust + gravity take over
+        this.angle = -Math.PI / 2;          // nose starts vertical
+        this.vdir = -Math.PI / 2;           // velocity direction (render follows this)
+        this.target = target;               // {type:'bird'|'captor'|'rock'|'spot', ...}
+        this.dead = false;
+        this.life = MISSILE_LIFE;
+        this.trail = [{ x: sx, y: sy }];
+        this.lastKnown = null;
+        this.traveled = 0;
+        this.prevLos = null;                // ProNav LOS-rate memory
+        this.prevDist = null;
+        this.acquireT = 0;                  // spot-target seekers rescan on this timer
+    }
+
+    targetPos() { return resolveTarget(this.scene, this.target, this); }
+
+    // Spot-target missiles scan for the nearest valid enemy within lock
+    // radius of themselves and steal the lock mid-flight
+    tryAcquire() {
+        let scene = this.scene;
+        let best = null, bd = LOCK_RADIUS, bt = null;
+        if (scene.flock) {
+            for (let b of scene.flock.birds) {
+                if (b.dead || b.y > scene.shotFloorY(b.x)) continue;
+                let d = Math.hypot(scene.camX + b.x - this.x, b.y - this.y);
+                if (d < bd) { bd = d; best = b; bt = 'bird'; }
+            }
+        }
+        if (scene.captor && !scene.captor.dead && scene.captor.y <= scene.shotFloorY(scene.captor.x)) {
+            let d = Math.hypot(scene.camX + scene.captor.x - this.x, scene.captor.y - this.y);
+            if (d < bd) { bd = d; best = scene.captor; bt = 'captor'; }
+        }
+        if (best) this.target = bt === 'bird' ? { type: 'bird', bird: best } : { type: 'captor', captor: best };
+    }
+
+    update(dt) {
+        let scene = this.scene;
+        this.life -= dt;
+        if (this.life <= 0) { this.detonate(false); return; }
+
+        if (this.target.type === 'spot') {
+            this.acquireT -= dt;
+            if (this.acquireT <= 0) { this.acquireT = 0.1; this.tryAcquire(); }
+        }
+
+        let tp = this.targetPos();
+        if (!tp) { this.dead = true; return; }   // target gone before seen: quiet fizzle
+        const prevX = this.x, prevY = this.y;
+        stepMissile(this, dt, tp);
+        this.vdir = Math.atan2(this.vy, this.vx);
+
+        this.trail.push({ x: this.x, y: this.y });
+        if (this.trail.length > 14) this.trail.shift();
+        if (Math.random() < 0.5) scene.sparkAt(this.x, this.y, 0xff8800);
+
+        // Direct rock hit: shatter it and detonate on the spot
+        for (let rock of scene.rocks || []) {
+            if (!rock.dead && rock.hitTest(this.x, this.y, 4)) {
+                rock.shatter();
+                scene.addScore(ROCK_SCORE);
+                this.detonate(false);
+                return;
+            }
+        }
+
+        // Terrain contact (armed only: no detonating on the hill right
+        // in front of the launcher -- the warhead needs a running start)
+        if (this.traveled > 90 && scene.road.valid(this.x) &&
+            this.y >= scene.road.surfaceY(this.x) - 3) {
+            this.detonate(false);
+            return;
+        }
+
+        // Direct contact: target first, then any bird clipped in passing
+        let d = Math.hypot(tp.x - this.x, tp.y - this.y);
+        // Spot air-burst: proximity fuse at the aimed point (armed only)
+        if (this.target.type === 'spot' && this.traveled > 90 && d < 8) {
+            this.detonate(false);
+            return;
+        }
+        if (this.target.type === 'bird' && !this.target.bird.dead && d < 16) {
+            scene.killBird(this.target.bird, { direct: true });
+            this.detonate(true);
+            return;
+        }
+        if (this.target.type === 'captor' && this.target.captor && !this.target.captor.dead && d < 16) {
+            this.target.captor.hit();
+            this.detonate(false);
+            return;
+        }
+        if (this.target.type === 'drone' && !this.target.drone.dead && d < 16) {
+            scene.killDrone(this.target.drone, { direct: true });
+            this.detonate(true);
+            return;
+        }
+        if (scene.flock) {
+            for (let b of scene.flock.birds) {
+                if (b.dead) continue;
+                let bx = scene.camX + b.x;
+                // Swept check: the missile's per-frame step is longer than the
+                // old 9px box at max speed — test the traversed segment instead
+                if (segDist(bx, b.y, prevX, prevY, this.x, this.y) < 9) {
+                    scene.killBird(b, { direct: true });
+                    this.detonate(true);
+                    return;
+                }
+            }
+        }
+
+        // Off-screen fizzle
+        if (this.y < -140 || this.x < scene.camX - 120 || this.x > scene.camX + scene.W + 400) {
+            this.detonate(false);
+        }
+    }
+
+    detonate(direct) {
+        if (this.dead) return;
+        this.dead = true;
+        this.scene.spawnExplosion(this.x, this.y, { blastR: BLAST_R, direct: direct, noLanderDamage: true });
+    }
+
+    render(g) {
+        // Fading curve trail
+        for (let i = 1; i < this.trail.length; i++) {
+            let a = (i / this.trail.length) * 0.85;
+            g.lineStyle(2, 0xff8800, a);
+            g.lineBetween(this.trail[i - 1].x - this.scene.camX, this.trail[i - 1].y,
+                          this.trail[i].x - this.scene.camX, this.trail[i].y);
+        }
+        let sx = this.x - this.scene.camX;
+        g.fillStyle(0xffffff, 1);
+        g.fillRect(sx - 2, this.y - 2, 4, 4);
+        g.fillStyle(0xff8800, 0.5);
+        g.fillCircle(sx, this.y, 4);
+    }
+}
+
+// The autocannon shell: flat, straight, honest. Spawned at the barrel tip
+// along the gun's live aim; hits rocks, birds, the captor and terrain, and
+// unloads silently once it passes the simulated horizon.
+export class Shell {
+    constructor(scene, x, y, angle, speed) {
+        this.scene = scene;
+        this.x = x;
+        this.y = y;
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+        this.dead = false;
+        this.trail = [{ x, y }];
+    }
+
+    update(dt) {
+        const scene = this.scene;
+        const nx = this.x + this.vx * dt, ny = this.y + this.vy * dt;
+        // past the simulated horizon: the shell just ceases to exist
+        if (nx > scene.road.genX - 20) { this.dead = true; return; }
+        this.x = nx;
+        this.y = ny;
+        this.trail.push({ x: this.x, y: this.y });
+        if (this.trail.length > 10) this.trail.shift();
+
+        // terrain contact: small sand scatter, no fuse
+        if (this.y >= scene.road.surfaceY(this.x)) {
+            scene.road.carve(this.x, this.y, 6, false);
+            scene.dustAt(this.x, scene.road.surfaceY(this.x), 5);
+            this.dead = true;
+            return;
+        }
+        // rocks: embed, fuse briefly, then blow the rock apart
+        for (let rock of scene.rocks || []) {
+            if (!rock.dead && rock.hitTest(this.x, this.y, 4)) {
+                scene.embedShellBlast(rock, this.x, this.y);
+                this.dead = true;
+                return;
+            }
+        }
+        // birds (direct kill)
+        if (scene.flock) {
+            for (let b of scene.flock.birds) {
+                if (b.dead) continue;
+                if (Math.abs(scene.camX + b.x - this.x) < 9 && Math.abs(b.y - this.y) < 9) {
+                    scene.killBird(b, { direct: true });
+                    this.dead = true;
+                    return;
+                }
+            }
+        }
+        // drones (direct kill)
+        for (let dr of scene.drones || []) {
+            if (dr.dead || dr.state === 'offscreen') continue;
+            if (Math.abs(dr.wx - this.x) < 18 && Math.abs(dr.wy - this.y) < 12) {
+                scene.killDrone(dr, { direct: true });
+                this.dead = true;
+                return;
+            }
+        }
+        // captor
+        let c = scene.captor;
+        if (c && !c.dead && Math.hypot(scene.camX + c.x - this.x, c.y - this.y) < 16) {
+            c.hit();
+            this.dead = true;
+            return;
+        }
+        // out of the picture entirely
+        if (this.y < -80 || this.y > 560 || this.x < scene.camX - 80) this.dead = true;
+    }
+
+    render(g) {
+        const tx = this.x - this.scene.camX;
+        const t0 = this.trail[0];
+        g.lineStyle(2, 0xffaa33, 0.9);
+        g.lineBetween(t0.x - this.scene.camX, t0.y, tx, this.y);
+        g.fillStyle(0xffd580, 1);
+        g.fillRect(tx - 1.5, this.y - 1.5, 3, 3);
+    }
+}
+
+export class Explosion {
+    constructor(scene, wx, wy, blastR, direct) {
+        this.scene = scene;
+        this.x = wx;
+        this.y = wy;
+        this.blastR = blastR;
+        this.direct = direct;
+        this.t = 0;
+        this.life = EXPL_LIFE;
+        this.kills = 0;
+        this.hitSet = new Set();
+        this.dead = false;
+    }
+
+    lethalRadius() {
+        let tt = Math.min(1, this.t / this.life);
+        let core = Math.sin(Math.PI * tt) * this.blastR;
+        let sw = Math.min(1, this.t / 0.22) * this.blastR * 2;
+        let r = Math.max(core, this.t < 0.3 ? sw : 0);
+        return r + 4;
+    }
+
+    update(dt) {
+        this.t += dt;
+        let scene = this.scene;
+        let r = this.lethalRadius();
+
+        if (scene.flock) {
+            for (let b of scene.flock.birds) {
+                if (b.dead || this.hitSet.has(b)) continue;
+                let d = Math.hypot(scene.camX + b.x - this.x, b.y - this.y);
+                if (d <= r) {
+                    this.hitSet.add(b);
+                    this.kills++;
+                    scene.killBird(b, { direct: false, blastDist: d, explosion: this });
+                }
+            }
+        }
+        let captor = scene.captor;
+        if (captor && !captor.dead && !this.hitSet.has(captor)) {
+            let d = Math.hypot(scene.camX + captor.x - this.x, captor.y - this.y);
+            if (d <= r) {
+                this.hitSet.add(captor);
+                let edgeHit = d > this.blastR * 0.7;   // a clip, not a clean hit
+                captor.hit();
+                if (edgeHit && captor.captive) captor.damageCaptive();
+            }
+        }
+        // Blast kills loitering munitions too (combo fuel)
+        for (let dr of scene.drones || []) {
+            if (dr.dead || dr.state === 'offscreen' || this.hitSet.has(dr)) continue;
+            let d = Math.hypot(dr.wx - this.x, dr.wy - this.y);
+            if (d <= r) {
+                this.hitSet.add(dr);
+                this.kills++;
+                scene.killDrone(dr, { explosion: this, blastDist: d });
+            }
+        }
+
+        // Shatter rocks caught in the lethal radius
+        for (let rock of scene.rocks || []) {
+            if (rock.dead || this.hitSet.has(rock)) continue;
+            if (Math.hypot(rock.wx - this.x, rock.cy - this.y) <= rock.hitR * 0.7 + r) {
+                this.hitSet.add(rock);
+                rock.shatter();
+                scene.addScore(ROCK_SCORE);
+                scene.floatText('+10', rock.wx - scene.camX, rock.cy - 34, '#9fdcff', 12);
+            }
+        }
+
+        if (this.t >= this.life) {
+            this.dead = true;
+            this.finalizeCombo();
+        }
+    }
+
+    finalizeCombo() {
+        let scene = this.scene;
+        let n = this.kills + (this.direct ? 1 : 0);
+        if (n >= 2) {
+            let extra = 25 * n * (n - 1);
+            if (this.direct) extra *= 2;
+            scene.addScore(extra);
+            let label = n === 2 ? 'DOUBLE x2' : n === 3 ? 'TRIPLE x3' : 'CHAIN x' + n;
+            scene.floatText(label, this.x - scene.camX, this.y - 20, '#ffff66');
+            scene.soundManager.playChain();
+        }
+    }
+
+    render(g, time) {
+        let sx = this.x - this.scene.camX;
+        let tt = Math.min(1, this.t / this.life);
+        let r = Math.sin(Math.PI * tt) * this.blastR;
+        let flicker = Math.floor(time / 40) % 2 === 0;
+        if (r >= 1) {
+            g.fillStyle(flicker ? 0xff8800 : 0xffffff, 0.85);
+            g.fillCircle(sx, this.y, r);
+        }
+        // Shockwave ring
+        if (this.t < 0.28) {
+            let a = 1 - this.t / 0.28;
+            let rr = Math.min(1, this.t / 0.22) * this.blastR * 2;
+            g.lineStyle(2, 0xffffff, a);
+            g.strokeCircle(sx, this.y, rr);
+        }
+    }
+}

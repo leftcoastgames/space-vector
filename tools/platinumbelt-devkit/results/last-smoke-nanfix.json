@@ -1,0 +1,19 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "nanfix",
+  "seconds": 10,
+  "results": [
+    {
+      "game": "platinumbelt",
+      "bundle": "phaser4.min.js",
+      "label": "nanfix",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    }
+  ]
+}

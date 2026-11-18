@@ -1,0 +1,19 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "lp-susp",
+  "seconds": 10,
+  "results": [
+    {
+      "game": "lunarpatrol",
+      "bundle": "phaser4.min.js",
+      "label": "lp-susp",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    }
+  ]
+}

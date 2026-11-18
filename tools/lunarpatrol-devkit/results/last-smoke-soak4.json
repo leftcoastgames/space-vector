@@ -1,0 +1,19 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "soak4",
+  "seconds": 15,
+  "results": [
+    {
+      "game": "lunarpatrol",
+      "bundle": "phaser4.min.js",
+      "label": "soak4",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    }
+  ]
+}

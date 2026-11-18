@@ -1,0 +1,291 @@
+{
+  "label": "impactA",
+  "impacts": 8,
+  "hitches": [
+    {
+      "t": 5472,
+      "frameMs": 17,
+      "sim": 130.6,
+      "recompute": 2.8,
+      "erodeThin": 6.8,
+      "contours": 8.6,
+      "bake": 49.2,
+      "doSplit": 60.6,
+      "stepBodies": 1.4,
+      "updateGravel": 0.5,
+      "solver": 0.4
+    },
+    {
+      "t": 5530,
+      "frameMs": 23,
+      "sim": 48.1,
+      "recompute": 1.9,
+      "erodeThin": 9.1,
+      "contours": 1.5,
+      "bake": 4.5,
+      "doSplit": 6.4,
+      "fragmentation": 2.1,
+      "applyExplosion": 18,
+      "stepBodies": 2.6,
+      "collideBodies": 0.4,
+      "updateGravel": 1.1,
+      "solver": 0.5
+    },
+    {
+      "t": 6806,
+      "frameMs": 17,
+      "sim": 26.1,
+      "erodeThin": 8.8,
+      "fragmentation": 2.1,
+      "bake": 0.8,
+      "applyExplosion": 12.6,
+      "stepBodies": 0.7,
+      "updateGravel": 0.7
+    },
+    {
+      "t": 9886,
+      "frameMs": 17,
+      "sim": 22.5,
+      "erodeThin": 7.9,
+      "fragmentation": 2,
+      "applyExplosion": 10.6,
+      "bake": 0.5,
+      "stepBodies": 0.7
+    },
+    {
+      "t": 10588,
+      "frameMs": 17,
+      "sim": 34,
+      "erodeThin": 8.5,
+      "contours": 0.4,
+      "bake": 1.1,
+      "doSplit": 11.2,
+      "collideBodies": 11.6,
+      "updateGravel": 0.4,
+      "solver": 0.7
+    },
+    {
+      "t": 11566,
+      "frameMs": 17,
+      "sim": 287.4,
+      "erodeThin": 6.7,
+      "contours": 7.1,
+      "bake": 132.3,
+      "doSplit": 140.1,
+      "updateGravel": 0.4
+    },
+    {
+      "t": 11650,
+      "frameMs": 32,
+      "sim": 97.8,
+      "erodeThin": 9.2,
+      "fragmentation": 1.3,
+      "applyExplosion": 11.6,
+      "recompute": 0.3,
+      "contours": 2.5,
+      "bake": 35.9,
+      "stepBodies": 36.2,
+      "updateGravel": 0.4
+    },
+    {
+      "t": 11662,
+      "frameMs": 37,
+      "sim": 1.4,
+      "bake": 0.3,
+      "stepBodies": 0.4,
+      "updateGravel": 0.3
+    },
+    {
+      "t": 11676,
+      "frameMs": 37,
+      "sim": 0.8,
+      "updateGravel": 0.3,
+      "solver": 0.3
+    },
+    {
+      "t": 11693,
+      "frameMs": 37,
+      "sim": 1.3,
+      "updateGravel": 0.5,
+      "solver": 0.6
+    },
+    {
+      "t": 11709,
+      "frameMs": 37,
+      "sim": 0.8,
+      "updateGravel": 0.4
+    },
+    {
+      "t": 11726,
+      "frameMs": 37,
+      "sim": 0.6,
+      "updateGravel": 0.4
+    },
+    {
+      "t": 11742,
+      "frameMs": 37,
+      "sim": 0.5,
+      "updateGravel": 0.4
+    },
+    {
+      "t": 11759,
+      "frameMs": 37,
+      "sim": 0.7,
+      "updateGravel": 0.6
+    },
+    {
+      "t": 11776,
+      "frameMs": 37,
+      "sim": 0.6,
+      "updateGravel": 0.3
+    },
+    {
+      "t": 11792,
+      "frameMs": 37,
+      "sim": 0.5,
+      "updateGravel": 0.3
+    },
+    {
+      "t": 12928,
+      "frameMs": 18,
+      "sim": 24.8,
+      "erodeThin": 9.3,
+      "fragmentation": 0.8,
+      "applyExplosion": 11.2,
+      "contours": 0.5,
+      "bake": 0.9,
+      "stepBodies": 1.1,
+      "updateGravel": 0.7
+    },
+    {
+      "t": 15960,
+      "frameMs": 17,
+      "sim": 74,
+      "contours": 3.3,
+      "bake": 34.9,
+      "stepBodies": 35,
+      "updateGravel": 0.5
+    },
+    {
+      "t": 16009,
+      "frameMs": 18,
+      "sim": 78.9,
+      "contours": 4.7,
+      "bake": 36.6,
+      "stepBodies": 36.7,
+      "updateGravel": 0.5
+    },
+    {
+      "t": 16098,
+      "frameMs": 22,
+      "sim": 158.7,
+      "contours": 5,
+      "bake": 76.4,
+      "stepBodies": 76.6,
+      "updateGravel": 0.4
+    },
+    {
+      "t": 16148,
+      "frameMs": 30,
+      "sim": 33.9,
+      "erodeThin": 13.4,
+      "fragmentation": 0.8,
+      "contours": 0.5,
+      "bake": 1.1,
+      "applyExplosion": 15.6,
+      "stepBodies": 0.9,
+      "updateGravel": 0.9
+    },
+    {
+      "t": 16163,
+      "frameMs": 32,
+      "sim": 1.2,
+      "collideBodies": 0.3,
+      "updateGravel": 0.8
+    },
+    {
+      "t": 16177,
+      "frameMs": 32,
+      "sim": 1.1,
+      "updateGravel": 0.8
+    },
+    {
+      "t": 16192,
+      "frameMs": 32,
+      "sim": 1,
+      "updateGravel": 0.6
+    },
+    {
+      "t": 16209,
+      "frameMs": 32,
+      "sim": 1.2,
+      "updateGravel": 0.9
+    },
+    {
+      "t": 16226,
+      "frameMs": 32,
+      "sim": 0.9,
+      "updateGravel": 0.6
+    },
+    {
+      "t": 16242,
+      "frameMs": 32,
+      "sim": 1,
+      "updateGravel": 0.6
+    },
+    {
+      "t": 18152,
+      "frameMs": 17,
+      "sim": 20.1,
+      "erodeThin": 7.9,
+      "applyExplosion": 8.9,
+      "bake": 0.4,
+      "stepBodies": 0.6,
+      "updateGravel": 1.1
+    }
+  ],
+  "agg": {
+    "bake": 374.9,
+    "doSplit": 218.3,
+    "stepBodies": 192.9,
+    "applyExplosion": 88.5,
+    "erodeThin": 87.6,
+    "contours": 34.1,
+    "updateGravel": 15.4,
+    "collideBodies": 12.3,
+    "fragmentation": 9.1,
+    "recompute": 5,
+    "solver": 2.5
+  },
+  "perfLines": [
+    "[perf] hitch {\"t\":5472,\"frameMs\":17,\"sim\":130.6,\"recompute\":2.8,\"erodeThin\":6.8,\"contours\":8.6,\"bake\":49.2,\"doSplit\":60.6,\"stepBodies\":1.4,\"updateGravel\":0.5,\"solver\":0.4}",
+    "[perf] hitch {\"t\":5530,\"frameMs\":23,\"sim\":48.1,\"recompute\":1.9,\"erodeThin\":9.1,\"contours\":1.5,\"bake\":4.5,\"doSplit\":6.4,\"fragmentation\":2.1,\"applyExplosion\":18,\"stepBodies\":2.6,\"collideBodies\":0.4,\"updateGravel\":1.1,\"solver\":0.5}",
+    "[perf] hitch {\"t\":6806,\"frameMs\":17,\"sim\":26.1,\"erodeThin\":8.8,\"fragmentation\":2.1,\"bake\":0.8,\"applyExplosion\":12.6,\"stepBodies\":0.7,\"updateGravel\":0.7}",
+    "[perf] hitch {\"t\":9886,\"frameMs\":17,\"sim\":22.5,\"erodeThin\":7.9,\"fragmentation\":2,\"applyExplosion\":10.6,\"bake\":0.5,\"stepBodies\":0.7}",
+    "[perf] hitch {\"t\":10588,\"frameMs\":17,\"sim\":34,\"erodeThin\":8.5,\"contours\":0.4,\"bake\":1.1,\"doSplit\":11.2,\"collideBodies\":11.6,\"updateGravel\":0.4,\"solver\":0.7}",
+    "[perf] hitch {\"t\":11566,\"frameMs\":17,\"sim\":287.4,\"erodeThin\":6.7,\"contours\":7.1,\"bake\":132.3,\"doSplit\":140.1,\"updateGravel\":0.4}",
+    "[perf] hitch {\"t\":11650,\"frameMs\":32,\"sim\":97.8,\"erodeThin\":9.2,\"fragmentation\":1.3,\"applyExplosion\":11.6,\"recompute\":0.3,\"contours\":2.5,\"bake\":35.9,\"stepBodies\":36.2,\"updateGravel\":0.4}",
+    "[perf] hitch {\"t\":11662,\"frameMs\":37,\"sim\":1.4,\"bake\":0.3,\"stepBodies\":0.4,\"updateGravel\":0.3}",
+    "[perf] hitch {\"t\":11676,\"frameMs\":37,\"sim\":0.8,\"updateGravel\":0.3,\"solver\":0.3}",
+    "[perf] hitch {\"t\":11693,\"frameMs\":37,\"sim\":1.3,\"updateGravel\":0.5,\"solver\":0.6}",
+    "[perf] hitch {\"t\":11709,\"frameMs\":37,\"sim\":0.8,\"updateGravel\":0.4}",
+    "[perf] hitch {\"t\":11726,\"frameMs\":37,\"sim\":0.6,\"updateGravel\":0.4}",
+    "[perf] hitch {\"t\":11742,\"frameMs\":37,\"sim\":0.5,\"updateGravel\":0.4}",
+    "[perf] hitch {\"t\":11759,\"frameMs\":37,\"sim\":0.7,\"updateGravel\":0.6}",
+    "[perf] hitch {\"t\":11776,\"frameMs\":37,\"sim\":0.6,\"updateGravel\":0.3}",
+    "[perf] hitch {\"t\":11792,\"frameMs\":37,\"sim\":0.5,\"updateGravel\":0.3}",
+    "[perf] hitch {\"t\":12928,\"frameMs\":18,\"sim\":24.8,\"erodeThin\":9.3,\"fragmentation\":0.8,\"applyExplosion\":11.2,\"contours\":0.5,\"bake\":0.9,\"stepBodies\":1.1,\"updateGravel\":0.7}",
+    "[perf] hitch {\"t\":15960,\"frameMs\":17,\"sim\":74,\"contours\":3.3,\"bake\":34.9,\"stepBodies\":35,\"updateGravel\":0.5}",
+    "[perf] hitch {\"t\":16009,\"frameMs\":18,\"sim\":78.9,\"contours\":4.7,\"bake\":36.6,\"stepBodies\":36.7,\"updateGravel\":0.5}",
+    "[perf] hitch {\"t\":16098,\"frameMs\":22,\"sim\":158.7,\"contours\":5,\"bake\":76.4,\"stepBodies\":76.6,\"updateGravel\":0.4}",
+    "[perf] hitch {\"t\":16148,\"frameMs\":30,\"sim\":33.9,\"erodeThin\":13.4,\"fragmentation\":0.8,\"contours\":0.5,\"bake\":1.1,\"applyExplosion\":15.6,\"stepBodies\":0.9,\"updateGravel\":0.9}",
+    "[perf] hitch {\"t\":16163,\"frameMs\":32,\"sim\":1.2,\"collideBodies\":0.3,\"updateGravel\":0.8}",
+    "[perf] hitch {\"t\":16177,\"frameMs\":32,\"sim\":1.1,\"updateGravel\":0.8}",
+    "[perf] hitch {\"t\":16192,\"frameMs\":32,\"sim\":1,\"updateGravel\":0.6}",
+    "[perf] hitch {\"t\":16209,\"frameMs\":32,\"sim\":1.2,\"updateGravel\":0.9}",
+    "[perf] hitch {\"t\":16226,\"frameMs\":32,\"sim\":0.9,\"updateGravel\":0.6}",
+    "[perf] hitch {\"t\":16242,\"frameMs\":32,\"sim\":1,\"updateGravel\":0.6}",
+    "[perf] hitch {\"t\":18152,\"frameMs\":17,\"sim\":20.1,\"erodeThin\":7.9,\"applyExplosion\":8.9,\"bake\":0.4,\"stepBodies\":0.6,\"updateGravel\":1.1}"
+  ],
+  "errors": []
+}

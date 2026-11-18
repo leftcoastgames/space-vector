@@ -1,0 +1,18 @@
+{
+  "label": "impact-predeploy",
+  "impacts": 12,
+  "hitches": [
+    {
+      "t": 234,
+      "gap": 54,
+      "sim": 0
+    }
+  ],
+  "agg": {
+    "gap": 54
+  },
+  "perfLines": [
+    "[perf] hitch {\"t\":234,\"gap\":54,\"sim\":0}"
+  ],
+  "errors": []
+}

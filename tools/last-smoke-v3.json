@@ -1,0 +1,67 @@
+{
+  "bundle": "phaser.min.js",
+  "label": "v3",
+  "seconds": 10,
+  "results": [
+    {
+      "game": "collisteroids",
+      "bundle": "phaser.min.js",
+      "label": "v3",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    },
+    {
+      "game": "lunarpatrol",
+      "bundle": "phaser.min.js",
+      "label": "v3",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    },
+    {
+      "game": "phix",
+      "bundle": "phaser.min.js",
+      "label": "v3",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    },
+    {
+      "game": "pointdefense",
+      "bundle": "phaser.min.js",
+      "label": "v3",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    },
+    {
+      "game": "regolith",
+      "bundle": "phaser.min.js",
+      "label": "v3",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    }
+  ]
+}

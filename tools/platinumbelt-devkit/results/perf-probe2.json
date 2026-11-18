@@ -1,0 +1,154 @@
+{
+  "label": "probe2",
+  "seconds": 10,
+  "rates": [
+    1
+  ],
+  "still": false,
+  "stats": [
+    {
+      "rate": 1,
+      "frames": 597,
+      "fpsAvg": 59.6,
+      "fpsMed": 59.9,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 33.4,
+      "over25": 4,
+      "over33": 4,
+      "over50": 0
+    }
+  ],
+  "gfxProbe": [
+    {
+      "depth": 4,
+      "cmds": 13536
+    },
+    {
+      "depth": 5,
+      "cmds": 57
+    },
+    {
+      "depth": 7,
+      "cmds": 48
+    },
+    {
+      "depth": 12,
+      "cmds": 44
+    },
+    {
+      "depth": 8,
+      "cmds": 8
+    },
+    {
+      "depth": 8,
+      "cmds": 7
+    },
+    {
+      "depth": 9,
+      "cmds": 7
+    },
+    {
+      "depth": 8,
+      "cmds": 0
+    },
+    {
+      "depth": 6,
+      "cmds": 0
+    },
+    {
+      "depth": 6,
+      "cmds": 0
+    },
+    {
+      "depth": 2,
+      "cmds": 0
+    },
+    {
+      "depth": 11,
+      "cmds": 0
+    },
+    {
+      "depth": 9,
+      "cmds": 0
+    }
+  ],
+  "gfxProbe2": [
+    {
+      "depth": 4,
+      "cmds": 13536
+    },
+    {
+      "depth": 5,
+      "cmds": 57
+    },
+    {
+      "depth": 7,
+      "cmds": 48
+    },
+    {
+      "depth": 12,
+      "cmds": 44
+    },
+    {
+      "depth": 8,
+      "cmds": 8
+    },
+    {
+      "depth": 8,
+      "cmds": 7
+    },
+    {
+      "depth": 9,
+      "cmds": 7
+    },
+    {
+      "depth": 8,
+      "cmds": 0
+    },
+    {
+      "depth": 6,
+      "cmds": 0
+    },
+    {
+      "depth": 6,
+      "cmds": 0
+    },
+    {
+      "depth": 2,
+      "cmds": 0
+    },
+    {
+      "depth": 11,
+      "cmds": 0
+    },
+    {
+      "depth": 9,
+      "cmds": 0
+    }
+  ],
+  "vitals": {
+    "bodies": 7,
+    "gravel": 0,
+    "bullets": 0,
+    "loops": 6,
+    "verts": 1224,
+    "offsets": 6
+  },
+  "cmdHist": {
+    "byType": {
+      "obj": 13536
+    },
+    "sample": [
+      "number",
+      "number",
+      "number",
+      "number",
+      "number",
+      "number"
+    ]
+  },
+  "errors": [],
+  "loaded": true
+}

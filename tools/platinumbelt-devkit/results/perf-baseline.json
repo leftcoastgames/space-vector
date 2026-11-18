@@ -1,0 +1,255 @@
+{
+  "label": "run",
+  "seconds": 14,
+  "rates": [
+    1,
+    4,
+    6
+  ],
+  "still": false,
+  "stats": [
+    {
+      "rate": 1,
+      "states": {
+        "READY": {
+          "frames": 20,
+          "fpsAvg": 60,
+          "fpsMed": 59.9,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8,
+          "max": 16.8,
+          "over25": 0,
+          "over33": 0,
+          "over50": 0
+        },
+        "PLAYING": {
+          "frames": 820,
+          "fpsAvg": 59.6,
+          "fpsMed": 59.9,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8,
+          "max": 33.4,
+          "over25": 6,
+          "over33": 6,
+          "over50": 0
+        }
+      },
+      "playing": {
+        "frames": 820,
+        "fpsAvg": 59.6,
+        "fpsMed": 59.9,
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 33.4,
+        "over25": 6,
+        "over33": 6,
+        "over50": 0
+      }
+    },
+    {
+      "rate": 4,
+      "states": {
+        "PLAYING": {
+          "frames": 232,
+          "fpsAvg": 18.3,
+          "fpsMed": 59.9,
+          "p50": 16.7,
+          "p95": 133.4,
+          "p99": 183.4,
+          "max": 233.4,
+          "over25": 102,
+          "over33": 102,
+          "over50": 72
+        },
+        "DYING": {
+          "frames": 87,
+          "fpsAvg": 54.4,
+          "fpsMed": 59.9,
+          "p50": 16.7,
+          "p95": 33.4,
+          "p99": 33.4,
+          "max": 33.4,
+          "over25": 9,
+          "over33": 9,
+          "over50": 0
+        }
+      },
+      "playing": {
+        "frames": 232,
+        "fpsAvg": 18.3,
+        "fpsMed": 59.9,
+        "p50": 16.7,
+        "p95": 133.4,
+        "p99": 183.4,
+        "max": 233.4,
+        "over25": 102,
+        "over33": 102,
+        "over50": 72
+      }
+    },
+    {
+      "rate": 6,
+      "states": {
+        "PLAYING": {
+          "frames": 102,
+          "fpsAvg": 6.6,
+          "fpsMed": 6.7,
+          "p50": 150,
+          "p95": 266.6,
+          "p99": 299.9,
+          "max": 300.1,
+          "over25": 98,
+          "over33": 98,
+          "over50": 90
+        }
+      },
+      "playing": {
+        "frames": 102,
+        "fpsAvg": 6.6,
+        "fpsMed": 6.7,
+        "p50": 150,
+        "p95": 266.6,
+        "p99": 299.9,
+        "max": 300.1,
+        "over25": 98,
+        "over33": 98,
+        "over50": 90
+      }
+    }
+  ],
+  "gfxProbe": [
+    {
+      "depth": 4,
+      "cmds": 395572
+    },
+    {
+      "depth": 2,
+      "cmds": 15552
+    },
+    {
+      "depth": 6,
+      "cmds": 472
+    },
+    {
+      "depth": 11,
+      "cmds": 358
+    },
+    {
+      "depth": 5,
+      "cmds": 57
+    },
+    {
+      "depth": 7,
+      "cmds": 48
+    },
+    {
+      "depth": 6,
+      "cmds": 46
+    },
+    {
+      "depth": 12,
+      "cmds": 44
+    },
+    {
+      "depth": 9,
+      "cmds": 28
+    },
+    {
+      "depth": 8,
+      "cmds": 8
+    },
+    {
+      "depth": 8,
+      "cmds": 7
+    },
+    {
+      "depth": 8,
+      "cmds": 0
+    },
+    {
+      "depth": 9,
+      "cmds": 0
+    }
+  ],
+  "gfxProbe2": [
+    {
+      "depth": 4,
+      "cmds": 395572
+    },
+    {
+      "depth": 2,
+      "cmds": 15464
+    },
+    {
+      "depth": 6,
+      "cmds": 472
+    },
+    {
+      "depth": 5,
+      "cmds": 57
+    },
+    {
+      "depth": 7,
+      "cmds": 48
+    },
+    {
+      "depth": 6,
+      "cmds": 46
+    },
+    {
+      "depth": 12,
+      "cmds": 44
+    },
+    {
+      "depth": 9,
+      "cmds": 28
+    },
+    {
+      "depth": 8,
+      "cmds": 8
+    },
+    {
+      "depth": 8,
+      "cmds": 7
+    },
+    {
+      "depth": 8,
+      "cmds": 0
+    },
+    {
+      "depth": 11,
+      "cmds": 0
+    },
+    {
+      "depth": 9,
+      "cmds": 0
+    }
+  ],
+  "gfxStale": 0,
+  "vitals": {
+    "bodies": 16,
+    "gravel": 1917,
+    "bullets": 0,
+    "loops": 206,
+    "verts": 35721,
+    "offsets": 17
+  },
+  "cmdHist": {
+    "byType": {
+      "obj": 395572
+    },
+    "sample": [
+      "number",
+      "number",
+      "number",
+      "number",
+      "number",
+      "number"
+    ]
+  },
+  "errors": [],
+  "loaded": true
+}

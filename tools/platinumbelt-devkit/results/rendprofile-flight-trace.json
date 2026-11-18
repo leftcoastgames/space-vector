@@ -1,0 +1,94 @@
+{
+  "label": "flight-trace",
+  "soak": 0,
+  "soak4": 0,
+  "switches": 0,
+  "trace": 30,
+  "hooks": {
+    "renderHooked": true,
+    "rendererType": "initialize",
+    "loaf": true
+  },
+  "claimHitchFree1x": false,
+  "phases": [],
+  "tabReport": null,
+  "traceReport": {
+    "seconds": 30,
+    "gc": {
+      "MinorGC": {
+        "count": 241,
+        "totalMs": 60.5
+      },
+      "MajorGC": {
+        "count": 2,
+        "totalMs": 3.4
+      }
+    },
+    "gcTotalMs": 63.9,
+    "longTasks": [
+      {
+        "name": "FireAnimationFrame",
+        "cat": "devtools.timeline",
+        "durMs": 105.2
+      },
+      {
+        "name": "FunctionCall",
+        "cat": "devtools.timeline",
+        "durMs": 105.2
+      }
+    ],
+    "topFns": [
+      {
+        "fn": "(program) @ (native)",
+        "ms": 17730.9
+      },
+      {
+        "fn": "(idle) @ (native)",
+        "ms": 9670.1
+      },
+      {
+        "fn": "_updateGravel @ physics.js",
+        "ms": 303.3
+      },
+      {
+        "fn": "w2l @ bodies.js",
+        "ms": 271.8
+      },
+      {
+        "fn": "batch @ phaser4.min.js",
+        "ms": 162.5
+      },
+      {
+        "fn": "run @ phaser4.min.js",
+        "ms": 155.2
+      },
+      {
+        "fn": "(anon) @ (native)",
+        "ms": 133
+      },
+      {
+        "fn": "_computePrediction @ solver.js",
+        "ms": 120.4
+      },
+      {
+        "fn": "t.exports @ phaser4.min.js",
+        "ms": 119.9
+      },
+      {
+        "fn": "drawGravel @ physics.js",
+        "ms": 101.1
+      },
+      {
+        "fn": "(garbage collector) @ (native)",
+        "ms": 79
+      },
+      {
+        "fn": "cell @ bodies.js",
+        "ms": 53.2
+      }
+    ],
+    "profileSamples": 178353
+  },
+  "errors": [],
+  "loaded": true
+}

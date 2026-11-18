@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Regolith</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; font-family: 'Courier New', monospace; }
+  #page { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 6px; }
+  #stats { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; gap: 24px; }
+  #stats b { color: #ffffff; }
+  #game-container { width: 800px; height: 600px; max-width: 100vw; max-height: calc(100vh - 200px); }
+  #fatal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.92); color: #ff3333; font-size: 18px; padding: 40px; z-index: 99; text-align: center; }
+  #volume-control { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; align-items: center; gap: 8px; }
+  #vol-slider { vertical-align: middle; accent-color: #00ffcc; }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(3, clamp(52px, 15vw, 72px));
+    grid-template-rows: repeat(2, clamp(44px, 12vh, 60px));
+    gap: 6px; flex-shrink: 0; margin-top: 2px;
+  }
+  .controls button {
+    background: #111; color: #00ffcc; border: 1px solid #00ffcc;
+    font-size: 20px; cursor: pointer; border-radius: 5px; user-select: none;
+    -webkit-user-select: none; touch-action: manipulation;
+    font-family: 'Courier New', monospace;
+  }
+  .controls button:active { background: #00ffcc; color: #111; }
+  .btn-thrust { grid-column: 2; grid-row: 1; font-size: 16px; color: #ff8800; border-color: #ff8800; }
+  .btn-thrust:active { background: #ff8800; color: #111; }
+  .btn-left { grid-column: 1; grid-row: 2; }
+  .btn-right { grid-column: 3; grid-row: 2; }
+  #hint { color: #446; font-size: 12px; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<div id="page">
+  <div id="stats">
+    <span>SCORE <b id="score">0</b></span>
+    <span>HIGH <b id="high">0</b></span>
+    <span>SORTIE <b id="sortie">1</b></span>
+    <span>SECTOR <b id="level">1</b></span>
+  </div>
+  <div id="game-container"></div>
+  <div class="controls">
+    <button class="btn-thrust" data-dir="thrust">THRUST ▲</button>
+    <button class="btn-left" data-dir="left">◀</button>
+    <button class="btn-right" data-dir="right">▶</button>
+  </div>
+  <div id="volume-control">
+    <label for="vol-slider">VOL</label>
+    <input type="range" id="vol-slider" min="0" max="100" value="70">
+  </div>
+  <div id="hint">◀ ▶ ROTATE &nbsp;·&nbsp; THRUST &nbsp;·&nbsp; R RESTART</div>
+</div>
+<div id="fatal"></div>
+<script src="phaser4.min.js"></script>
+<script>
+  window.gameLoaded = false;
+  window.showFatalError = function (msg) {
+    let el = document.getElementById('fatal');
+    el.style.display = 'block';
+    el.textContent = 'FATAL: ' + msg;
+  };
+  window.updateStats = function (score, high, level, sortie) {
+    let set = function (id, v) { let e = document.getElementById(id); if (e) e.textContent = v; };
+    set('score', score); set('high', high); set('level', level); set('sortie', sortie);
+  };
+  setTimeout(function () { if (!window.gameLoaded) window.showFatalError('Game failed to load (timeout).'); }, 10000);
+
+  window.touchInput = { left: false, right: false, up: false, thrust: false };
+  document.querySelectorAll('.controls button').forEach(btn => {
+    const dir = btn.dataset.dir;
+    const press = (e) => { e.preventDefault(); window.touchInput[dir] = true; };
+    const release = (e) => { e.preventDefault(); window.touchInput[dir] = false; };
+    btn.addEventListener('touchstart', press, { passive: false });
+    btn.addEventListener('touchend', release);
+    btn.addEventListener('touchcancel', release);
+    btn.addEventListener('mousedown', press);
+    btn.addEventListener('mouseup', release);
+    btn.addEventListener('mouseleave', release);
+  });
+</script>
+<script type="module" src="regolith.js"></script>
+</body>
+</html>

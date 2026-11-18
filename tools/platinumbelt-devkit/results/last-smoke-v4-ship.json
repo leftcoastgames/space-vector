@@ -1,0 +1,19 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "v4-ship",
+  "seconds": 12,
+  "results": [
+    {
+      "game": "collisteroids",
+      "bundle": "phaser4.min.js",
+      "label": "v4-ship",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    }
+  ]
+}

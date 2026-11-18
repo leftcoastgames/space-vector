@@ -1,0 +1,46 @@
+# SPACE_VECTOR
+
+Development home for the free web arcade — and the future unified
+SPACE_VECTOR, a single game built from these arcade cabinets
+(see `docs/SPACE_VECTOR_design_doc.md` for the design bible).
+
+## The games
+
+| Folder | Game | Local (after `./serve.sh`) | Public |
+|---|---|---|---|
+| `phix/` | Phix | http://localhost:8000/phix/ | https://phix.dunaway.io |
+| `pointdefense/` | Point Defense | http://localhost:8000/pointdefense/ | https://pdef.dunaway.io |
+| `lunarpatrol/` | Lunar Patrol | http://localhost:8000/lunarpatrol/ | https://lunp.dunaway.io (live, unlisted) |
+| `platinumbelt/` | Platinum Belt | http://localhost:8000/platinumbelt/ | https://cola.dunaway.io (live, unlisted) |
+| `regolith/` | Regolith | http://localhost:8000/regolith/ | https://rego.dunaway.io (live, unlisted) |
+| `hivestrike/` | Hive Strike | http://localhost:8000/hivestrike/ | https://hist.dunaway.io (live, unlisted) |
+| `site/` | Landing page | http://localhost:8000/ | https://dunaway.io |
+
+"Live, unlisted" = deployed at its public URL but not on the landing page yet.
+Tiles are added one at a time as games get code-locked: uncomment its cell in
+`site/index.html`, then `./deploy.sh site`.
+
+## Quick start
+
+```sh
+./serve.sh              # local test server on :8000 (ES modules need HTTP)
+./deploy.sh list        # show the deployment map
+./deploy.sh <game>      # publish a game to the home lab
+./deploy.sh site        # publish the landing page + reload its nginx
+./deploy.sh --dry-run <target>   # preview an rsync without changing anything
+```
+
+## Credits
+
+- Lunar Patrol music: ["Lunar Joyride (8-Bit), v0.8"](https://opengameart.org/content/lunar-joyride-8-bit) by FoxSynergy, licensed [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
+## Conventions
+
+- Each game folder is fully self-contained: its own `index.html`, JS modules,
+  and a local `phaser.min.js` (no CDNs — everything works offline).
+- `./deploy.sh <game>` mirrors the folder to `server:~/opt/web/<dir>/` with
+  `rsync --delete`; static updates go live instantly. Local folder is the
+  source of truth — don't hand-edit files on the server.
+- New games: add an entry to `GAMES=()` in `deploy.sh`, deploy, then add the
+  public hostname in the Cloudflare dashboard. Full checklist in
+  `docs/website_setup.md`.

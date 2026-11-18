@@ -1,0 +1,240 @@
+{
+  "label": "probe",
+  "soak": 10,
+  "soak4": 6,
+  "switches": 3,
+  "trace": 0,
+  "hooks": {
+    "renderHooked": true,
+    "rendererType": "initialize",
+    "loaf": true
+  },
+  "phases": [
+    {
+      "name": "soak1x",
+      "stats": {
+        "frames": 598,
+        "fpsAvg": 59.7,
+        "fpsMed": 59.9,
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 33.3,
+        "over25": 3,
+        "over33": 3,
+        "over50": 0
+      },
+      "sections": {
+        "jsAvg": 1.13,
+        "updateAvg": 0.57,
+        "renderAvg": 0.47,
+        "engineAvg": 0.09
+      },
+      "worstFrame": {
+        "t": 241,
+        "gap": 33.3,
+        "js": 1.8,
+        "upd": 0.4,
+        "ren": 1.2,
+        "st": "PLAYING",
+        "vis": "visible"
+      },
+      "loopAlive": true,
+      "accums": {
+        "upd": 364.2,
+        "ren": 282.5,
+        "calls": 598
+      },
+      "loaf": [],
+      "gfx": {
+        "layerCount": 33,
+        "top": [
+          {
+            "depth": 2,
+            "cmds": 5108
+          },
+          {
+            "depth": 4,
+            "cmds": 1365
+          },
+          {
+            "depth": 4,
+            "cmds": 877
+          },
+          {
+            "depth": 4,
+            "cmds": 452
+          },
+          {
+            "depth": 4,
+            "cmds": 430
+          },
+          {
+            "depth": 4,
+            "cmds": 430
+          },
+          {
+            "depth": 4,
+            "cmds": 430
+          },
+          {
+            "depth": 4,
+            "cmds": 430
+          }
+        ],
+        "totalCmds": 12078
+      },
+      "vitals": {
+        "bodies": 12,
+        "gravel": 1015,
+        "bullets": 1,
+        "loops": 19,
+        "verts": 429
+      },
+      "visLog": []
+    },
+    {
+      "name": "soak4x",
+      "stats": {
+        "frames": 358,
+        "fpsAvg": 59.3,
+        "fpsMed": 59.9,
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 33.3,
+        "max": 33.4,
+        "over25": 4,
+        "over33": 4,
+        "over50": 0
+      },
+      "sections": {
+        "jsAvg": 2.54,
+        "updateAvg": 0.99,
+        "renderAvg": 1.31,
+        "engineAvg": 0.24
+      },
+      "worstFrame": {
+        "t": 1754,
+        "gap": 33.4,
+        "js": 2.4,
+        "upd": 0.8,
+        "ren": 1,
+        "st": "PLAYING",
+        "vis": "visible"
+      },
+      "loopAlive": true,
+      "accums": {
+        "upd": 459.9,
+        "ren": 533,
+        "calls": 358
+      },
+      "loaf": [],
+      "gfx": {
+        "layerCount": 20,
+        "top": [
+          {
+            "depth": 2,
+            "cmds": 2101
+          },
+          {
+            "depth": 4,
+            "cmds": 1145
+          },
+          {
+            "depth": 4,
+            "cmds": 1002
+          },
+          {
+            "depth": 4,
+            "cmds": 958
+          },
+          {
+            "depth": 4,
+            "cmds": 815
+          },
+          {
+            "depth": 4,
+            "cmds": 628
+          },
+          {
+            "depth": 11,
+            "cmds": 374
+          },
+          {
+            "depth": 4,
+            "cmds": 166
+          }
+        ],
+        "totalCmds": 7394
+      },
+      "vitals": {
+        "bodies": 7,
+        "gravel": 413,
+        "bullets": 1,
+        "loops": 6,
+        "verts": 422
+      },
+      "visLog": []
+    }
+  ],
+  "tabReport": {
+    "method": "rafGate",
+    "gapMs": 1500,
+    "resumes": [
+      {
+        "switch": 1,
+        "gapMs": 1500,
+        "preFreezeState": "PLAYING",
+        "resumeQueued": 0,
+        "resumeCbs": [
+          81,
+          79
+        ],
+        "resumedState": "PLAYING",
+        "rowsInWindow": 194,
+        "returnGap": 1513.2,
+        "resumeJs": 0.7,
+        "afterResumeMax": 16.8,
+        "afterResumeOver33": 0,
+        "simHitches": 4
+      },
+      {
+        "switch": 2,
+        "gapMs": 1500,
+        "preFreezeState": "PLAYING",
+        "resumeQueued": 0,
+        "resumeCbs": [
+          2,
+          2
+        ],
+        "resumedState": "PLAYING",
+        "rowsInWindow": 123,
+        "returnGap": 1517.8,
+        "resumeJs": 0.5,
+        "afterResumeMax": 16.8,
+        "afterResumeOver33": 0,
+        "simHitches": 5
+      },
+      {
+        "switch": 3,
+        "gapMs": 1500,
+        "preFreezeState": "PLAYING",
+        "resumeQueued": 0,
+        "resumeCbs": [
+          2,
+          2
+        ],
+        "resumedState": "PLAYING",
+        "rowsInWindow": 123,
+        "returnGap": 1514.7,
+        "resumeJs": 0.6,
+        "afterResumeMax": 16.8,
+        "afterResumeOver33": 0,
+        "simHitches": 5
+      }
+    ]
+  },
+  "traceReport": null,
+  "errors": [],
+  "loaded": true
+}

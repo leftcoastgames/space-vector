@@ -1,0 +1,23 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "lp-b11b",
+  "seconds": 15,
+  "results": [
+    {
+      "game": "lunarpatrol",
+      "bundle": "phaser4.min.js",
+      "label": "lp-b11b",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [
+        "Cannot read properties of null (reading 'wx')"
+      ],
+      "consoleErrors": [],
+      "ok": false,
+      "allErrors": [
+        "Cannot read properties of null (reading 'wx')"
+      ]
+    }
+  ]
+}

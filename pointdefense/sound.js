@@ -1,0 +1,254 @@
+// Sound Module - Web Audio API direct buffer writing, single-channel arcade priority system
+export class SoundManager {
+    constructor(scene) {
+        this.scene = scene;
+        this.disabled = false;
+
+        try {
+            this.ctx = scene.sound.context;
+            if (!this.ctx) throw new Error("No Audio Context");
+
+            this.masterGain = this.ctx.createGain();
+            let slider = document.getElementById('vol-slider');
+            this.masterGain.gain.value = slider ? (slider.value / 100) : 0.7;
+            this.masterGain.connect(this.ctx.destination);
+            
+            // Hook up HTML volume slider; keep handles so destroy() can unhook it
+            this.slider = slider;
+            this.sliderListener = null;
+            if (slider) {
+                this.sliderListener = (e) => {
+                    if (this.masterGain) {
+                        this.masterGain.gain.value = e.target.value / 100;
+                    }
+                };
+                slider.addEventListener('input', this.sliderListener);
+            }
+
+            this.activeSFX = null;
+            this.currentSound = null;
+            this.lastPlayTime = {};
+
+            this.priorities = {
+                launch: 1,
+                explosion: 2,
+                batteryHit: 3,
+                cityHit: 4,
+                victory: 5,
+                gameover: 6,
+                click: 7 // Highest priority to interrupt anything
+            };
+
+            this.launchBuffer = this.generateLaunchBuffer();
+            this.explosionBuffer = this.generateExplosionBuffer();
+            this.cityHitBuffer = this.generateCityHitBuffer();
+            this.clearBuffer = this.generateClearBuffer();
+            this.gameOverBuffer = this.generateGameOverBuffer();
+            this.clickBuffer = this.generateClickBuffer(); // New click sound
+        } catch (err) {
+            console.error("SoundManager failed to initialize. Running mute.", err);
+            this.disabled = true;
+        }
+    }
+
+    resume() {
+        if (!this.disabled && this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    }
+
+    hardStopCurrent() {
+        if (this.activeSFX) {
+            this.activeSFX.onended = null;
+            try { this.activeSFX.stop(); } catch (e) {}
+            this.activeSFX.disconnect();
+            this.activeSFX = null;
+        }
+        this.currentSound = null;
+    }
+
+    playSFX(buffer, name, rate = 1) {
+        if (this.disabled) return;
+        if (this.currentSound && this.priorities[name] < this.priorities[this.currentSound]) return;
+
+        // Debounce identical rapid retriggers (explosion spam protection)
+        let now = this.ctx.currentTime;
+        if (this.lastPlayTime[name] && now - this.lastPlayTime[name] < 0.08) return;
+        this.lastPlayTime[name] = now;
+
+        this.hardStopCurrent();
+
+        let src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+        src.playbackRate.value = rate;
+        src.connect(this.masterGain);
+
+        this.activeSFX = src;
+        this.currentSound = name;
+
+        src.onended = () => {
+            if (this.activeSFX === src) {
+                this.activeSFX = null;
+                this.currentSound = null;
+            }
+        };
+        src.start();
+    }
+
+    playLaunch() {
+        this.playSFX(this.launchBuffer, "launch", 1 + (Math.random() * 0.1 - 0.05));
+    }
+
+    playExplosion() {
+        this.playSFX(this.explosionBuffer, "explosion", 1 + (Math.random() * 0.25 - 0.125));
+    }
+
+    playBatteryHit() {
+        this.playSFX(this.cityHitBuffer, "batteryHit", 0.7);
+    }
+
+    playCityHit() {
+        this.playSFX(this.cityHitBuffer, "cityHit", 1);
+    }
+
+    playLevelClear() {
+        this.playSFX(this.clearBuffer, "victory");
+    }
+
+    playGameOver() {
+        this.playSFX(this.gameOverBuffer, "gameover");
+    }
+
+    playClick() {
+        this.playSFX(this.clickBuffer, "click", 1);
+    }
+
+    stopAll() {
+        if (this.disabled) return;
+        this.hardStopCurrent();
+    }
+
+    // Scene shutdown: unhook the slider listener and drop the gain node so a
+    // scene.restart() can never stack listeners or leak connected gains.
+    destroy() {
+        this.stopAll();
+        if (this.slider && this.sliderListener) {
+            this.slider.removeEventListener('input', this.sliderListener);
+            this.sliderListener = null;
+        }
+        if (this.masterGain) {
+            try { this.masterGain.disconnect(); } catch (e) {}
+            this.masterGain = null;
+        }
+    }
+
+    generateLaunchBuffer() {
+        let sr = this.ctx.sampleRate;
+        let dur = 0.35;
+        let n = Math.floor(sr * dur);
+        let buffer = this.ctx.createBuffer(1, n, sr);
+        let data = buffer.getChannelData(0);
+        let lp = 0;
+        for (let i = 0; i < n; i++) {
+            let t = i / sr;
+            let env = Math.min(1, t * 400) * Math.exp(-t * 9);
+            lp = lp * 0.75 + (Math.random() * 2 - 1) * 0.25;
+            let freq = 950 - 650 * (t / dur);          // descending whistle
+            let phase = (i % (sr / freq)) / (sr / freq);
+            let whistle = (phase * 2 - 1) * 0.35;
+            data[i] = Math.tanh((lp * 1.4 + whistle) * env * 2.5) * 0.5;
+        }
+        return buffer;
+    }
+
+    generateExplosionBuffer() {
+        let sr = this.ctx.sampleRate;
+        let dur = 0.7;
+        let n = Math.floor(sr * dur);
+        let buffer = this.ctx.createBuffer(1, n, sr);
+        let data = buffer.getChannelData(0);
+        let lp = 0;
+        for (let i = 0; i < n; i++) {
+            let t = i / sr;
+            let env = Math.min(1, t * 600) * Math.exp(-t * 5);
+            let white = Math.random() * 2 - 1;
+            lp = lp * 0.92 + white * 0.08;             // rumble body (one-pole lowpass)
+            let crack = white * Math.exp(-t * 45) * 0.6; // initial snap
+            let thump = Math.sin(2 * Math.PI * 52 * t) * Math.exp(-t * 7) * 0.9;
+            data[i] = Math.tanh((lp * 2.2 * env + crack + thump) * 1.8) * 0.6;
+        }
+        return buffer;
+    }
+
+    generateCityHitBuffer() {
+        let sr = this.ctx.sampleRate;
+        let dur = 1.3;
+        let n = Math.floor(sr * dur);
+        let buffer = this.ctx.createBuffer(1, n, sr);
+        let data = buffer.getChannelData(0);
+        let lp = 0;
+        for (let i = 0; i < n; i++) {
+            let t = i / sr;
+            let env = Math.min(1, t * 300) * Math.exp(-t * 2.2);
+            lp = lp * 0.96 + (Math.random() * 2 - 1) * 0.04;
+            let freq = 210 - 170 * (t / dur);          // falling detonation tone
+            let phase = (i % (sr / freq)) / (sr / freq);
+            let square = (phase < 0.5 ? 1 : -1) * 0.25 * Math.exp(-t * 3);
+            let sub = Math.sin(2 * Math.PI * 38 * t) * Math.exp(-t * 2.5) * 0.9;
+            data[i] = Math.tanh((lp * 2.5 * env + square + sub) * 2) * 0.6;
+        }
+        return buffer;
+    }
+
+    generateClearBuffer() {
+        let sr = this.ctx.sampleRate;
+        let n = sr;
+        let buffer = this.ctx.createBuffer(1, n, sr);
+        let data = buffer.getChannelData(0);
+        let notes = [262, 330, 392, 523, 392, 523, 659, 784];
+        let noteLen = Math.floor(n / notes.length);
+        for (let i = 0; i < n; i++) {
+            let noteIdx = Math.floor(i / noteLen);
+            let freq = notes[noteIdx];
+            let tn = i % noteLen;
+            let phase = (i % (sr / freq)) / (sr / freq);
+            let sample = phase < 0.5 ? 1 : -1;
+            let env = Math.min(1, tn / 200) * Math.max(0, Math.min(1, (noteLen - tn) / 300));
+            data[i] = Math.tanh(sample * 3) * env * 0.35;
+        }
+        return buffer;
+    }
+
+    generateGameOverBuffer() {
+        let sr = this.ctx.sampleRate;
+        let dur = 2.0;
+        let n = Math.floor(sr * dur);
+        let buffer = this.ctx.createBuffer(1, n, sr);
+        let data = buffer.getChannelData(0);
+        let notes = [330, 262, 220, 165];
+        let noteLen = Math.floor(n / notes.length);
+        for (let i = 0; i < n; i++) {
+            let noteIdx = Math.min(Math.floor(i / noteLen), notes.length - 1);
+            let freq = notes[noteIdx];
+            let tn = i % noteLen;
+            let phase = (i % (sr / freq)) / (sr / freq);
+            let sample = phase < 0.5 ? 1 : -1;
+            let env = Math.min(1, tn / 400) * Math.max(0, Math.min(1, (noteLen - tn) / 600));
+            data[i] = sample * env * 0.4;
+        }
+        return buffer;
+    }
+
+    generateClickBuffer() {
+        let sr = this.ctx.sampleRate;
+        let dur = 0.05;
+        let n = Math.floor(sr * dur);
+        let buffer = this.ctx.createBuffer(1, n, sr);
+        let data = buffer.getChannelData(0);
+        for (let i = 0; i < n; i++) {
+            let t = i / sr;
+            let env = Math.exp(-t * 80);
+            let click = (Math.random() * 2 - 1) * env;
+            data[i] = click * 0.3;
+        }
+        return buffer;
+    }
+}
