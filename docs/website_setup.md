@@ -1,7 +1,7 @@
 # Website & Deployment Setup
 
 Reference for how the SPACE_VECTOR arcade folder reaches the public internet.
-Last verified: 2026-11-14.
+Last verified: 2026-11-17.
 
 Related: [SPACE_VECTOR_design_doc.md](./SPACE_VECTOR_design_doc.md) — the design
 bible. That doc covers the games; this doc covers the plumbing around them.
@@ -62,7 +62,7 @@ config also has `unlock-server` (pre-boot Dropbear) and `gitea`
 | `rebuild.txt` | legacy deploy note (`docker exec site nginx -s reload` — superseded, see below) |
 | `site/` | landing page: `index.html` + `motd.txt` + `Dockerfile`, volume-mounted read-only into the container |
 | `phix/` `pointdefense/` `bj21/` | game files, bind-mounted into their `-web` containers |
-| `lunarpatrol/` `platinumbelt/` `regolith/` | created on first deploy of the staged games |
+| `lunarpatrol/` `platinumbelt/` `regolith/` `hivestrike/` | created on first deploy of the staged games |
 | `box/` `otis/` `knkn/` | non-arcade projects (otis and box have their own compose files) |
 
 **Game containers are *not* in the compose file** — they were started by hand:
@@ -80,9 +80,9 @@ the container keeps pinning the old inode, so `deploy.sh` must
 `docker compose up -d --force-recreate site` after every site rsync
 (`nginx -s reload` and container restarts do not re-resolve single-file mounts).
 
-Container inventory (2026-11-14): `site`, `cloudflared`, `phix-web`,
-`pointdefense-web`, `bj21-web`, `lunp-web`, `cola-web`, `rego-web`, `box`,
-`gitea`, `portainer`, `roundcube`, `dovecot`.
+Container inventory (2026-11-17): `site`, `cloudflared`, `phix-web`,
+`pointdefense-web`, `bj21-web`, `lunp-web`, `cola-web`, `rego-web`, `hist-web`,
+`box`, `gitea`, `portainer`, `roundcube`, `dovecot`.
 Admin UI: https://admin.dunaway.io (Portainer).
 
 ---
@@ -96,6 +96,7 @@ Admin UI: https://admin.dunaway.io (Portainer).
 | `lunarpatrol/` | `~/opt/web/lunarpatrol` | `lunp-web` | https://lunp.dunaway.io | live (unlisted) |
 | `platinumbelt/` | `~/opt/web/platinumbelt` | `cola-web` | https://cola.dunaway.io | live (unlisted) |
 | `regolith/` | `~/opt/web/regolith` | `rego-web` | https://rego.dunaway.io | live (unlisted) |
+| `hivestrike/` | `~/opt/web/hivestrike` | `hist-web` | https://hist.dunaway.io | live (unlisted) |
 | `site/` | `~/opt/web/site` | `site` | https://dunaway.io | live |
 
 Note the **naming asymmetry** — folder ≠ container ≠ hostname. This is baked
@@ -107,10 +108,11 @@ into `deploy.sh`'s `GAMES=()` table:
 | `lunarpatrol` | `lunp-web` | `lunp` |
 | `platinumbelt` | `cola-web` | `cola` |
 | `regolith` | `rego-web` | `rego` |
+| `hivestrike` | `hist-web` | `hist` |
 
-"Live (unlisted)" = deployed at its public URL (all five games were, on
-2026-11-14) but not listed on the landing page. Tiles are added one at a time
-as games get code-locked — see §6 step 5.
+"Live (unlisted)" = deployed at its public URL (five games on 2026-11-14,
+Hive Strike on 2026-11-17) but not listed on the landing page. Tiles are
+added one at a time as games get code-locked — see §6 step 5.
 
 ---
 
@@ -132,6 +134,7 @@ lives on Cloudflare's side, not on the server). Snapshot:
 | 9 | `lunp.dunaway.io` | `http://lunp-web:80` | Lunar Patrol (deployed) |
 | 10 | `cola.dunaway.io` | `http://cola-web:80` | Platinum Belt (deployed) |
 | 11 | `rego.dunaway.io` | `http://rego-web:80` | Regolith (deployed) |
+| 12 | `hist.dunaway.io` | `http://hist-web:80` | Hive Strike (deployed) |
 
 To point a hostname at a new game: Zero Trust → Networks → Tunnels →
 public hostname → service `http://<container>:80`.
@@ -142,11 +145,18 @@ public hostname → service `http://<container>:80`.
 
 ```sh
 ./deploy.sh list                   # the deployment map
-./deploy.sh <game>                 # one game: phix pointdefense lunarpatrol platinumbelt regolith
+./deploy.sh <game>                 # one game: phix pointdefense lunarpatrol platinumbelt regolith hivestrike
 ./deploy.sh site                   # landing page + force-recreate the site container
 ./deploy.sh all                    # every game, then the site
 ./deploy.sh --dry-run <target>     # rsync preview; changes nothing anywhere
 ```
+
+The deploy target is per-machine: the git-ignored `deploy.local.json`
+(`{ host, remoteWeb, remoteWebAbs }` — same pattern as the blackjacko repo,
+server info never committed) overrides the defaults baked into the script;
+`deploy.local.example.json` is the template. Before anything moves the script
+prints the git HEAD short hash (plus a dirty-tree warning), and after a
+deploy it curl-verifies the public URL from this machine.
 
 What a game deploy does:
 1. `rsync -av --delete` of the local folder → `server:~/opt/web/<dir>/`
@@ -190,7 +200,7 @@ The games are built from ES modules (`<script type="module">`), and browsers
 block module loading over `file://`. So:
 
 ```sh
-./serve.sh        # python3 -m http.server 8000, portal at http://localhost:8000/
+./serve.sh        # node tools/devserver.mjs (no-store cache headers), portal at http://localhost:8000/
 ```
 
 No build step, no package manager — each game folder is dropped in and it
@@ -212,5 +222,7 @@ just runs.
   `phaser4.min.js` (Phaser 4.2.1, UMD global build, byte-identical copies),
   with the old 3.70.0 `phaser.min.js` kept alongside as instant rollback.
   See `docs/phaser4_upgrade_notes.md`.
-- **Git:** this folder is not a git repo yet (Gitea is available at
-  `git.dunaway.io` if a remote home is wanted).
+- **Git:** `main` lives on Gitea (`gitea:owner/SPACE_VECTOR.git`) **and**
+  GitHub (`github.com:leftcoastgames/SPACE_VECTOR.git`) — `origin` carries two push
+  URLs, so a single `git push` lands on both. Fetches come from Gitea.
+  First push: 2026-11-17.
