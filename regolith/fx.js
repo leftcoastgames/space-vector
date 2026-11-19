@@ -1,5 +1,5 @@
 // Regolith - Background FX Module (twinkling stars, pad beacons, HUD glow)
-const W = 800;
+import { W, H } from './terrain.js';
 
 function mkTwinkle(min, max) {
     return {
@@ -29,7 +29,7 @@ export class TwinkleFX {
         for (let i = 0; i < count; i++) {
             this.stars.push({
                 x: Math.floor(4 + Math.random() * (W - 8)),
-                y: Math.floor(4 + Math.random() * (430 - 8)),
+                y: Math.floor(4 + Math.random() * (H * 0.7166 - 8)),
                 size: Math.random() < 0.15 ? 2 : 1,
                 color: colors[Math.floor(Math.random() * colors.length)],
                 tp: mkTwinkle(0.15, 1.0)

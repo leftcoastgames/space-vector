@@ -1,0 +1,19 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "rego-rebuild",
+  "seconds": 10,
+  "results": [
+    {
+      "game": "regolith",
+      "bundle": "phaser4.min.js",
+      "label": "rego-rebuild",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    }
+  ]
+}

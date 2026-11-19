@@ -1,0 +1,19 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "rego-projfix2",
+  "seconds": 12,
+  "results": [
+    {
+      "game": "regolith",
+      "bundle": "phaser4.min.js",
+      "label": "rego-projfix2",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    }
+  ]
+}

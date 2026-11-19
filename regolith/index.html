@@ -14,23 +14,26 @@
   #volume-control { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; align-items: center; gap: 8px; }
   #vol-slider { vertical-align: middle; accent-color: #00ffcc; }
 
-  .controls {
-    display: grid;
-    grid-template-columns: repeat(3, clamp(52px, 15vw, 72px));
-    grid-template-rows: repeat(2, clamp(44px, 12vh, 60px));
-    gap: 6px; flex-shrink: 0; margin-top: 2px;
-  }
-  .controls button {
+  /* touch controls — ENG engine hold + rotate pair (Platinum Belt pattern);
+     shown only on coarse pointers, desktop plays on the keyboard */
+  #touch-controls { display: none; gap: 10px; flex-shrink: 0; }
+  body.coarse #touch-controls { display: flex; }
+  .tbtn {
     background: #111; color: #00ffcc; border: 1px solid #00ffcc;
-    font-size: 20px; cursor: pointer; border-radius: 5px; user-select: none;
+    font-size: 16px; cursor: pointer; border-radius: 5px; user-select: none;
     -webkit-user-select: none; touch-action: manipulation;
-    font-family: 'Courier New', monospace;
+    font-family: 'Courier New', monospace; padding: 14px 20px; letter-spacing: 1px;
   }
-  .controls button:active { background: #00ffcc; color: #111; }
-  .btn-thrust { grid-column: 2; grid-row: 1; font-size: 16px; color: #ff8800; border-color: #ff8800; }
-  .btn-thrust:active { background: #ff8800; color: #111; }
-  .btn-left { grid-column: 1; grid-row: 2; }
-  .btn-right { grid-column: 3; grid-row: 2; }
+  .tbtn:active, .tbtn.held { background: #00ffcc; color: #111; }
+  #btn-engine { color: #ff8800; border-color: #ff8800; }
+  #btn-engine:active, #btn-engine.held { background: #ff8800; color: #111; }
+  .tbtn.off { color: #666; border-color: #666; }
+
+  /* virtual joystick overlay: drag anywhere on the field = screen-space RCS */
+  #game-outer { position: relative; }
+  #joy-base, #joy-knob { position: absolute; border-radius: 50%; pointer-events: none; display: none; z-index: 40; }
+  #joy-base { width: 104px; height: 104px; border: 2px solid #00ffcc; opacity: 0.35; box-sizing: border-box; }
+  #joy-knob { width: 42px; height: 42px; background: #00ffcc; opacity: 0.5; }
   #hint { color: #446; font-size: 12px; letter-spacing: 1px; }
 </style>
 </head>
@@ -42,17 +45,22 @@
     <span>SORTIE <b id="sortie">1</b></span>
     <span>SECTOR <b id="level">1</b></span>
   </div>
-  <div id="game-container"></div>
-  <div class="controls">
-    <button class="btn-thrust" data-dir="thrust">THRUST ▲</button>
-    <button class="btn-left" data-dir="left">◀</button>
-    <button class="btn-right" data-dir="right">▶</button>
+  <div id="game-outer">
+    <div id="game-container"></div>
+    <div id="joy-base"></div>
+    <div id="joy-knob"></div>
+  </div>
+  <div id="touch-controls">
+    <button class="tbtn" id="btn-rot-left">⟲</button>
+    <button class="tbtn" id="btn-engine">ENG</button>
+    <button class="tbtn" id="btn-rot-right">⟳</button>
+    <button class="tbtn" id="btn-stab">STAB: ON</button>
   </div>
   <div id="volume-control">
     <label for="vol-slider">VOL</label>
     <input type="range" id="vol-slider" min="0" max="100" value="70">
   </div>
-  <div id="hint">◀ ▶ ROTATE &nbsp;·&nbsp; THRUST &nbsp;·&nbsp; R RESTART</div>
+  <div id="hint">Q/E ROTATE &nbsp;·&nbsp; WASD RCS &nbsp;·&nbsp; SHIFT ENGINE &nbsp;·&nbsp; T STAB &nbsp;·&nbsp; R RESTART</div>
 </div>
 <div id="fatal"></div>
 <script src="phaser4.min.js"></script>
@@ -69,18 +77,7 @@
   };
   setTimeout(function () { if (!window.gameLoaded) window.showFatalError('Game failed to load (timeout).'); }, 10000);
 
-  window.touchInput = { left: false, right: false, up: false, thrust: false };
-  document.querySelectorAll('.controls button').forEach(btn => {
-    const dir = btn.dataset.dir;
-    const press = (e) => { e.preventDefault(); window.touchInput[dir] = true; };
-    const release = (e) => { e.preventDefault(); window.touchInput[dir] = false; };
-    btn.addEventListener('touchstart', press, { passive: false });
-    btn.addEventListener('touchend', release);
-    btn.addEventListener('touchcancel', release);
-    btn.addEventListener('mousedown', press);
-    btn.addEventListener('mouseup', release);
-    btn.addEventListener('mouseleave', release);
-  });
+  if (window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('coarse');
 </script>
 <script type="module" src="regolith.js"></script>
 </body>

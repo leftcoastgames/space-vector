@@ -40,6 +40,7 @@ export class SoundManager {
             };
 
             this.buildEngineRumble();
+            this.buildRcsHiss();
             this.touchdownBuffer = this.generateTouchdownBuffer();
             this.crashBuffer = this.generateCrashBuffer();
             this.clearBuffer = this.generateClearBuffer();
@@ -95,6 +96,48 @@ export class SoundManager {
         this.engineSrc.disconnect();
         this.engineSrc = null;
         this.engineGain.gain.value = 0;
+    }
+
+    // RCS maneuvering thrusters: a thin band-passed gas hiss, gated on firing
+    buildRcsHiss() {
+        let sr = this.ctx.sampleRate;
+        let n = Math.floor(sr * 0.5);
+        this.rcsBuffer = this.ctx.createBuffer(1, n, sr);
+        let data = this.rcsBuffer.getChannelData(0);
+        let lp = 0;
+        for (let i = 0; i < n; i++) {
+            let white = Math.random() * 2 - 1;
+            lp = lp * 0.72 + white * 0.28;
+            data[i] = white * 0.6 + lp * 0.4;
+        }
+        this.rcsSrc = null;
+        this.rcsGain = this.ctx.createGain();
+        this.rcsGain.gain.value = 0;
+        this.rcsFilter = this.ctx.createBiquadFilter();
+        this.rcsFilter.type = 'bandpass';
+        this.rcsFilter.frequency.value = 2600;
+        this.rcsFilter.Q.value = 0.8;
+        this.rcsGain.connect(this.rcsFilter);
+        this.rcsFilter.connect(this.masterGain);
+    }
+
+    // on = any RCS port firing this frame
+    setRcs(on) {
+        if (this.disabled || !this.rcsGain) return;
+        let now = this.ctx.currentTime;
+        if (!on) {
+            this.rcsGain.gain.setTargetAtTime(0, now, 0.06);
+            return;
+        }
+        if (!this.rcsSrc) {
+            let src = this.ctx.createBufferSource();
+            src.buffer = this.rcsBuffer;
+            src.loop = true;
+            src.connect(this.rcsGain);
+            src.start();
+            this.rcsSrc = src;
+        }
+        this.rcsGain.gain.setTargetAtTime(0.05, now, 0.04);
     }
 
     // throttle 0..1, fuel-out silences
@@ -161,6 +204,12 @@ export class SoundManager {
         if (this.disabled) return;
         this.hardStopCurrent();
         this.stopEngine();
+        this.setRcs(false);
+        if (this.rcsSrc) {
+            try { this.rcsSrc.stop(); } catch (e) {}
+            this.rcsSrc.disconnect();
+            this.rcsSrc = null;
+        }
     }
 
     destroy() {

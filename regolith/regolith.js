@@ -1,9 +1,10 @@
 // Regolith - Core Scene
-import { Regolith, LEVELS, W, H } from './terrain.js';
+import { Regolith, LEVELS, W, H, VIEW_W, VIEW_H } from './terrain.js';
 import { Lander, LAND_VERDICTS, THRESH } from './lander.js';
 import { Predictor } from './prediction.js';
 import { SoundManager } from './sound.js';
 import { TwinkleFX } from './fx.js';
+import { Controls } from './controls.js';
 
 const COLOR = {
     ui: 0x00ffcc,
@@ -44,11 +45,12 @@ class RegolithScene extends Phaser.Scene {
             this.buildLevelGeometry();
 
             this.twinkle = new TwinkleFX(this);
-            this.twinkle.createStars(60);
+            this.twinkle.createStars(100);
 
             this.predictor = new Predictor(this);
 
-            this.cursors = this.input.keyboard.createCursorKeys();
+            this.controls = new Controls(this);
+            this.controls.onAdvance = () => this.advance();
             this.input.keyboard.on('keydown-R', () => this.requestRestart());
             this.input.keyboard.on('keydown-SPACE', () => this.advance());
 
@@ -61,18 +63,24 @@ class RegolithScene extends Phaser.Scene {
             // text pool for per-frame labels (verdict + PNR)
             this.labelPool = {};
 
-            this.titleText = this.add.text(W / 2, 210, 'REGOLITH', { fontFamily: 'Courier New', fontSize: '48px', color: '#00ffcc' }).setOrigin(0.5).setDepth(61);
-            this.levelNameText = this.add.text(W / 2, 260, this.levelConf.name, { fontFamily: 'Courier New', fontSize: '18px', color: '#ffffff' }).setOrigin(0.5).setDepth(61);
-            this.promptText = this.add.text(W / 2, 300, 'CLICK OR TAP TO LAUNCH', { fontFamily: 'Courier New', fontSize: '20px', color: '#ffffff' }).setOrigin(0.5).setDepth(61);
+            this.titleText = this.add.text(VIEW_W / 2, 210, 'REGOLITH', { fontFamily: 'Courier New', fontSize: '48px', color: '#00ffcc' }).setOrigin(0.5).setDepth(61);
+            this.levelNameText = this.add.text(VIEW_W / 2, 260, this.levelConf.name, { fontFamily: 'Courier New', fontSize: '18px', color: '#ffffff' }).setOrigin(0.5).setDepth(61);
+            this.promptText = this.add.text(VIEW_W / 2, 300, 'CLICK OR TAP TO LAUNCH', { fontFamily: 'Courier New', fontSize: '20px', color: '#ffffff' }).setOrigin(0.5).setDepth(61);
 
-            this.resultText = this.add.text(W / 2, 240, '', { fontFamily: 'Courier New', fontSize: '36px', color: '#ffffff' }).setOrigin(0.5).setDepth(61).setVisible(false);
-            this.resultSubText = this.add.text(W / 2, 285, '', { fontFamily: 'Courier New', fontSize: '16px', color: '#aaaaaa', align: 'center' }).setOrigin(0.5).setDepth(61).setVisible(false);
-            this.nextText = this.add.text(W / 2, 330, 'CLICK OR TAP TO CONTINUE', { fontFamily: 'Courier New', fontSize: '16px', color: '#00ffcc' }).setOrigin(0.5).setDepth(61).setVisible(false);
+            this.resultText = this.add.text(VIEW_W / 2, 240, '', { fontFamily: 'Courier New', fontSize: '36px', color: '#ffffff' }).setOrigin(0.5).setDepth(61).setVisible(false);
+            this.resultSubText = this.add.text(VIEW_W / 2, 285, '', { fontFamily: 'Courier New', fontSize: '16px', color: '#aaaaaa', align: 'center' }).setOrigin(0.5).setDepth(61).setVisible(false);
+            this.nextText = this.add.text(VIEW_W / 2, 330, 'CLICK OR TAP TO CONTINUE', { fontFamily: 'Courier New', fontSize: '16px', color: '#00ffcc' }).setOrigin(0.5).setDepth(61).setVisible(false);
+
+            // single camera: it renders the 2x world zoomed, and the HUD layer
+            // is drawn each frame in world space with the camera transform
+            // folded in (uiG.setPosition/setScale + layoutUI), so the HUD
+            // stays screen-sized at every zoom
+            this.cameras.main.setZoom(VIEW_W / W);
+            this.cameras.main.centerOn(W / 2, H / 2);
+            this.camCX = W / 2; this.camCY = H / 2; this.camZoom = VIEW_W / W;
 
             this.soundManager = new SoundManager(this);
             this.events.once('shutdown', () => this.soundManager.destroy());
-
-            this.input.on('pointerdown', () => this.advance());
 
             this.refreshHUD();
             window.gameLoaded = true;
@@ -128,9 +136,10 @@ class RegolithScene extends Phaser.Scene {
     }
 
     onLegYield(leg) {
+        // a skid corner over-stressed on touchdown: that corner loses grip
         this.legsYielded++;
         this.soundManager.playLegYield();
-        this.showFloatText(legMountX(this.lander, leg), this.lander.y + 20, 'LEG STRESS', 0xff8800);
+        this.showFloatText(legMountX(this.lander, leg), this.lander.y + 20, 'HULL STRESS', 0xff8800);
     }
 
     hullImpact(p) {
@@ -164,13 +173,15 @@ class RegolithScene extends Phaser.Scene {
         this.sortieScore(verdict);
         if (verdict === LAND_VERDICTS.VSAFE) {
             this.soundManager.playTouchdown();
-            this.showResult('TOUCHDOWN', '#66ff66', 'CLEAN LANDING\nFUEL BONUS +' + Math.round(this.lander.fuel * 4), false);
+            let soft = this.lastSoft || 0;
+            if (soft > 0) this.showFloatText(this.lander.x, this.lander.y - 40, 'SOFT +' + soft, 0x66ff66);
+            this.showResult('TOUCHDOWN', '#66ff66', 'CLEAN LANDING', false);
         } else if (verdict === LAND_VERDICTS.VOFFTARGET) {
             this.soundManager.playDamage();
             this.showResult('LOST', '#ff4444', 'TOUCHED DOWN OUTSIDE THE ZONE\nSORTIE FAILED', true);
         } else {
             this.soundManager.playDamage();
-            let msg = this.legsYielded > 0 ? 'HARD LANDING - ' + this.legsYielded + ' LEG(S) BENT' : 'HARD LANDING';
+            let msg = this.legsYielded > 0 ? this.legsYielded + ' STRUT(S) STRESSED' : 'HARD IMPACT';
             this.showResult('HARD LANDING', '#ffcc00', msg, false);
         }
         this.refreshHUD();
@@ -178,11 +189,15 @@ class RegolithScene extends Phaser.Scene {
 
     sortieScore(verdict) {
         let pts = 300;
-        if (verdict === LAND_VERDICTS.VSAFE) pts += Math.round(this.lander.fuel * 4);
-        else pts = Math.round(pts * 0.4);
+        if (verdict === LAND_VERDICTS.VSAFE) {
+            // gentle-touchdown bonus replaces the old fuel bonus: score what
+            // the first-contact speed was vs the clean-landing budget
+            this.lastSoft = Math.round(Math.max(0, THRESH.vLand - this.lander.impactVy) * 6);
+            pts += this.lastSoft;
+        } else pts = Math.round(pts * 0.4);
         // precision: distance from pad/zone center
         let level = this.levelConf;
-        let cx = this.lander.x, cy = this.lander.y + 14;
+        let cx = this.lander.x, cy = this.lander.y + 18;
         let dist = 999;
         if (level.pads && level.pads.length) {
             let best = null;
@@ -231,11 +246,16 @@ class RegolithScene extends Phaser.Scene {
     }
 
     showFloatText(x, y, str, color) {
-        let t = this.add.text(x, y, str, { fontFamily: 'Courier New', fontSize: '14px', color: '#' + color.toString(16).padStart(6, '0') }).setOrigin(0.5).setDepth(70);
-        this.tweens.add({ targets: t, y: y - 24, alpha: 0, duration: 900, ease: 'Quad.out', onComplete: () => t.destroy() });
+        // screen-anchored: created at the ship's projected position, scaled
+        // to stay 1:1 on screen for the life of the float
+        let s = this.uiScale();
+        let t = this.add.text(this.uiX(x), this.uiY(y), str, { fontFamily: 'Courier New', fontSize: '14px', color: '#' + color.toString(16).padStart(6, '0') }).setOrigin(0.5).setScale(s).setDepth(70);
+        this.tweens.add({ targets: t, y: t.y - 24 * s, alpha: 0, duration: 900, ease: 'Quad.out', onComplete: () => t.destroy() });
     }
 
-    // label pool used by the predictor (avoids per-frame text churn)
+    // label pool used by the predictor (avoids per-frame text churn).
+    // Labels anchor to world-space markers, so they render on the zoomed
+    // gameplay camera alongside the diamonds and rings.
     resetTextPool(key, str, color, x, y) {
         let t = this.labelPool[key];
         let css = '#' + color.toString(16).padStart(6, '0');
@@ -253,6 +273,37 @@ class RegolithScene extends Phaser.Scene {
         for (let k in this.labelPool) this.labelPool[k].visible = false;
     }
 
+    hidePoolLabel(key) {
+        let t = this.labelPool[key];
+        if (t) t.visible = false;
+    }
+
+    // ----- screen-space UI helpers -----
+    // Phaser pivots zoom at the view center: a world point renders at
+    // screen = (world - (scroll + VIEW/2)) * zoom + VIEW/2. These map
+    // screen-space HUD coords to the world coordinates that project there,
+    // and uiScale keeps UI elements 1:1 on screen at any zoom.
+    uiX(sx) {
+        const c = this.cameras.main;
+        return c.scrollX + VIEW_W / 2 + (sx - VIEW_W / 2) / c.zoom;
+    }
+    uiY(sy) {
+        const c = this.cameras.main;
+        return c.scrollY + VIEW_H / 2 + (sy - VIEW_H / 2) / c.zoom;
+    }
+    uiScale() { return 1 / this.cameras.main.zoom; }
+
+    layoutUI() {
+        let s = this.uiScale();
+        let place = (t, sx, sy) => { if (t) { t.setPosition(this.uiX(sx), this.uiY(sy)); t.setScale(s); } };
+        place(this.titleText, VIEW_W / 2, 210);
+        place(this.levelNameText, VIEW_W / 2, 260);
+        place(this.promptText, VIEW_W / 2, 300);
+        place(this.resultText, VIEW_W / 2, 240);
+        place(this.resultSubText, VIEW_W / 2, 285);
+        place(this.nextText, VIEW_W / 2, 330);
+    }
+
     // ----- per-frame -----
 
     update(time, delta) {
@@ -262,9 +313,10 @@ class RegolithScene extends Phaser.Scene {
         this.terrain.update(time, dt);
 
         if (this.gameState === 'PLAYING' && this.lander) {
-            this.lander.update(dt, this.levelConf.grav);
+            this.lander.update(time, dt, this.levelConf.grav);
             this.predictor.update(time, dt);
-            this.soundManager.updateEngine(this.lander.throttle, !this.lander.dead && !this.lander.onGround);
+            this.soundManager.updateEngine(this.lander.spool, !this.lander.dead && !this.lander.onGround);
+            this.soundManager.setRcs(this.lander.rcsActive);
             this.checkLanding(time, dt);
             this.checkFallenDust();
         } else {
@@ -275,9 +327,68 @@ class RegolithScene extends Phaser.Scene {
                 this.terrain.update(time, dt);
             }
             this.soundManager.updateEngine(0, false);
+            this.soundManager.setRcs(false);
         }
 
+        // ----- approach camera -----
+        // Frame BOTH the ship and the predicted landing point: the view box
+        // spans the two (plus label padding), zoom fits the box (clamped
+        // 0.5..2.0, zooming out faster than in so re-framing never clips),
+        // and the center follows the box, clamped to the map. Runs BEFORE
+        // drawHUD/layoutUI so the HUD uses this frame's camera state.
+        // centerOn is zoom-aware: scroll = center - VIEW/2 (Phaser pivots
+        // zoom at the view center).
+        const cam = this.cameras.main;
+        let tx, ty, tz;
+        if (this.gameState === 'PLAYING' && this.lander) {
+            let L = this.lander;
+            const PAD = 100; // world px: covers ring pulse + countdown label
+            let an = this.predictor.events;
+            let ix, iy;
+            // impact fallback flapping fix: the sim swings between "impact"
+            // and "no impact within horizon" while burning -- keep the last
+            // seen impact for a grace beat so the camera target doesn't flap
+            // with each 80ms solver refresh
+            if (an && an.impact) {
+                ix = an.impact.x; iy = an.impact.y;
+                this.lastImpactX = ix; this.lastImpactY = iy;
+                this.lastImpactAt = time;
+            } else if (this.lastImpactAt !== undefined && time - this.lastImpactAt < 250) {
+                ix = this.lastImpactX; iy = this.lastImpactY;
+            } else {
+                ix = L.x; iy = this.terrain.surfaceY(L.x);
+            }
+            // the predictor refreshes its impact cache in 80ms steps and the
+            // ballistic sim quantizes contact -- glide the camera's impact
+            // target toward the fresh value so the view never jumps with it
+            if (this.impactSX === undefined) { this.impactSX = ix; this.impactSY = iy; }
+            this.impactSX += (ix - this.impactSX) * Math.min(1, dt * 10);
+            this.impactSY += (iy - this.impactSY) * Math.min(1, dt * 10);
+            ix = this.impactSX; iy = this.impactSY;
+            let bx0 = Math.min(L.x, ix) - PAD, bx1 = Math.max(L.x, ix) + PAD;
+            let by0 = Math.min(L.y, iy) - PAD, by1 = Math.max(L.y, iy) + PAD;
+            let fit = Math.min(VIEW_W / (bx1 - bx0), VIEW_H / (by1 - by0));
+            tz = Math.max(0.5, Math.min(2, fit));
+            let halfW = VIEW_W / (2 * tz), halfH = VIEW_H / (2 * tz);
+            tx = Math.max(halfW, Math.min(W - halfW, (bx0 + bx1) / 2));
+            ty = Math.max(halfH, Math.min(H - halfH, (by0 + by1) / 2));
+            // tighten gently, widen quickly so re-framing never clips
+            this.camZoom += (tz - this.camZoom) * Math.min(1, dt * (tz > this.camZoom ? 6 : 2.5));
+        } else {
+            // menus/results hold the full-map view
+            tz = VIEW_W / W;
+            tx = W / 2; ty = H / 2;
+            this.camZoom += (tz - this.camZoom) * Math.min(1, dt * 2);
+        }
+        // chase the smoothed center (exponential: low-passes the solver's
+        // 80ms impact-cache steps into one gliding camera)
+        this.camCX += (tx - this.camCX) * Math.min(1, dt * 2);
+        this.camCY += (ty - this.camCY) * Math.min(1, dt * 2);
+        cam.zoom = this.camZoom;
+        cam.centerOn(this.camCX, this.camCY);
+
         this.drawHUD(time, dt);
+        this.layoutUI();
     }
 
     checkLanding(time, dt) {
@@ -308,56 +419,48 @@ class RegolithScene extends Phaser.Scene {
         this.uiG.clear();
         if (!this.lander) return;
         let L = this.lander;
-
-        // fuel bar (top-left)
-        let fx = 12, fy = 12, fw = 120, fh = 8;
-        this.uiG.lineStyle(1, COLOR.ui, 0.8);
-        this.uiG.strokeRect(fx, fy, fw, fh);
-        let f = L.fuel / 100;
-        let fcol = f > 0.25 ? COLOR.ui : COLOR.danger;
-        this.uiG.fillStyle(fcol, 0.9);
-        this.uiG.fillRect(fx + 1, fy + 1, Math.max(0, (fw - 2) * f), fh - 2);
-        if (f <= 0.25 && Math.floor(time / 200) % 2 === 0) {
-            this.uiG.lineStyle(2, COLOR.danger, 0.9);
-            this.uiG.strokeRect(fx - 2, fy - 2, fw + 4, fh + 4);
-        }
-
-        // velocity vector + speed readout
+        // HUD renders in WORLD space: every primitive is placed through the
+        // uiX/uiY screen->world helpers with sizes scaled by uiScale(), so
+        // the layer stays 1:1 on screen at any zoom. Drawing the geometry
+        // where it visibly lives also keeps the object's render bounds
+        // intersecting the camera view -- no culling surprises.
+        const s = this.uiScale();
         let spd = Math.hypot(L.vx, L.vy);
         let vcol = spd > THRESH.vDamage ? COLOR.danger : (spd > THRESH.vLand ? COLOR.warn : COLOR.ui);
+        // velocity vector block (screen coords 210,16)
+        let vx = this.uiX(210), vy = this.uiY(16);
         this.uiG.fillStyle(vcol, 0.9);
-        let vx = 210, vy = 16;
-        this.uiG.fillRect(vx, vy - 1, 6, 2);
+        this.uiG.fillRect(vx, vy - s, 6 * s, 2 * s);
         let ang = Math.atan2(L.vy, L.vx);
-        this.uiG.lineStyle(2, vcol, 0.9);
-        this.uiG.lineBetween(vx + 8, vy, vx + 8 + Math.cos(ang) * Math.min(60, spd * 0.5), vy + Math.sin(ang) * Math.min(30, spd * 0.5));
+        let dLen = Math.min(60, spd * 0.5) * s;
+        this.uiG.lineStyle(2 * s, vcol, 0.9);
+        this.uiG.lineBetween(vx + 8 * s, vy, vx + 8 * s + Math.cos(ang) * dLen, vy + Math.sin(ang) * dLen);
         this.uiG.fillStyle(vcol, 1);
-        this.uiG.fillRect(vx + 8 + Math.cos(ang) * Math.min(60, spd * 0.5) - 1, vy + Math.sin(ang) * Math.min(30, spd * 0.5) - 1, 3, 3);
+        this.uiG.fillRect(vx + 8 * s + Math.cos(ang) * dLen - s, vy + Math.sin(ang) * dLen - s, 3 * s, 3 * s);
 
-        // altitude AGL
-        let agl = Math.max(0, this.terrain.surfaceYAt(L.x | 0) - L.y - 14);
+        // altitude AGL (measured to the skids); tick stack is fixed top-right
+        let agl = Math.max(0, this.terrain.surfaceYAt(L.x | 0) - L.y - 18);
         let acol = agl < 40 ? COLOR.warn : COLOR.ui;
         this.uiG.fillStyle(acol, 0.9);
-        // altitude tick marks down the right edge
         for (let k = 0; k < 5; k++) {
-            this.uiG.fillRect(W - 12, L.y - 14 + k * 5, 4, 2);
+            this.uiG.fillRect(this.uiX(VIEW_W - 12), this.uiY(20 + k * 5), 4 * s, 2 * s);
         }
 
-        // leg stress bars (bottom-left of the hull HUD cluster)
-        let sx = 12, sy = 28;
-        this.uiG.lineStyle(1, COLOR.ui, 0.6);
-        this.uiG.strokeRect(sx, sy, 64, 6);
+        // strut stress bar (landing suspension load, bottom-left of the HUD cluster)
+        let sx = this.uiX(12), sy = this.uiY(28);
+        this.uiG.lineStyle(s, COLOR.ui, 0.6);
+        this.uiG.strokeRect(sx, sy, 64 * s, 6 * s);
         let maxStress = 0;
         for (let leg of L.legs) {
             if (leg.stress > maxStress) maxStress = leg.stress;
             if (leg.yield) {
-                // mark bent legs with orange ticks
+                // mark stressed skid corners with orange ticks
                 this.uiG.fillStyle(0xff8800, 1);
-                this.uiG.fillRect(sx + (leg.x < 0 ? 2 : 58), sy - 4, 4, 3);
+                this.uiG.fillRect(sx + (leg.x < 0 ? 2 : 58) * s, sy - 4 * s, 4 * s, 3 * s);
             }
         }
         this.uiG.fillStyle(maxStress > 0.8 ? COLOR.danger : COLOR.ui, 0.85);
-        this.uiG.fillRect(sx + 1, sy + 1, Math.max(0, (64 - 2) * Math.min(1, maxStress)), 4);
+        this.uiG.fillRect(sx + s, sy + s, Math.max(0, (64 - 2) * s * Math.min(1, maxStress)), 4 * s);
 
         // dust opacity warning: sensors fouled
         if (this.gameState === 'PLAYING') {
@@ -365,11 +468,12 @@ class RegolithScene extends Phaser.Scene {
             if (occl > 0.12) {
                 let blink = Math.floor(time / 250) % 2 === 0;
                 this.uiG.fillStyle(blink ? COLOR.danger : COLOR.warn, 0.8);
-                this.uiG.fillRect(W / 2 - 46, 8, 92, 14);
+                this.uiG.fillRect(this.uiX(VIEW_W / 2 - 92), this.uiY(8), 184 * s, 14 * s);
                 if (this.labelPool['sensors']) {
-                    this.labelPool['sensors'].setPosition(W / 2 - 40, 10).setText('SENSORS FOULED').setColor('#000000').setVisible(true);
+                    let lt = this.labelPool['sensors'];
+                    lt.setPosition(this.uiX(VIEW_W / 2 - 86), this.uiY(10)).setScale(s).setText('SENSORS FOULED').setColor('#000000').setVisible(true);
                 } else {
-                    this.labelPool['sensors'] = this.add.text(W / 2 - 40, 10, 'SENSORS FOULED', { fontFamily: 'Courier New', fontSize: '11px', color: '#000000' }).setDepth(62);
+                    this.labelPool['sensors'] = this.add.text(this.uiX(VIEW_W / 2 - 86), this.uiY(10), 'SENSORS FOULED', { fontFamily: 'Courier New', fontSize: '11px', color: '#000000' }).setOrigin(0).setScale(s).setDepth(62);
                 }
             }
         }
@@ -382,8 +486,8 @@ class RegolithScene extends Phaser.Scene {
         let d = this.terrain.dust;
         let groundY = this.terrain.surfaceYAt(x | 0);
         let hits = 0, samples = 0;
-        for (let py = Math.round(y) - 8; py < groundY - 1; py += 2) {
-            for (let ox = -16; ox <= 16; ox += 4) {
+        for (let py = Math.round(y) - 16; py < groundY - 1; py += 4) {
+            for (let ox = -32; ox <= 32; ox += 8) {
                 samples++;
                 if (d.get(x + ox, py)) hits++;
             }
@@ -405,7 +509,7 @@ function legMountX(lander, leg) {
 const config = {
     type: Phaser.AUTO,
     parent: 'game-container',
-    width: W, height: H,
+    width: VIEW_W, height: VIEW_H,
     backgroundColor: '#000000',
     scene: RegolithScene,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
