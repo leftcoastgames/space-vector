@@ -7,7 +7,7 @@
 // It touches down on its own hull corners: two invisible spring-damper skids
 // at the wingtips absorb the impact, so asymmetric touchdowns still produce
 // real torque and tilt.
-import { LEVELS, W } from './terrain.js';
+import { LEVELS } from './terrain.js';
 
 export const LAND_VERDICTS = {
     VSAFE: 0,      // clean touchdown
@@ -300,9 +300,8 @@ export class Lander {
         this.x += this.vx * dt;
         this.y += this.vy * dt;
 
-        // keep it on the screen
-        if (this.x < 10) { this.x = 10; this.vx = Math.max(0, this.vx); }
-        if (this.x > W - 10) { this.x = W - 10; this.vx = Math.min(0, this.vx); }
+        // horizontal flight is unbounded: the strip is infinite (M1b). The
+        // terrain collision + (at M2) the banking ceiling are the only bounds.
     }
 
     updatePlume() {

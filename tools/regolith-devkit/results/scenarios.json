@@ -1,0 +1,54 @@
+{
+  "scenarios": {
+    "travel": {
+      "distinctWinX0": 8,
+      "alive": true,
+      "errors": 0
+    },
+    "persist": {
+      "dig": {
+        "x": 5000,
+        "h0": 778.2337036132812,
+        "dug": 848.2337036132812
+      },
+      "verify": {
+        "now": 848.2337036132812,
+        "stats": {
+          "pages": 5,
+          "columns": 151
+        },
+        "finite": true
+      }
+    },
+    "reissue": {
+      "dig": {
+        "x": 5000,
+        "h0": 778.2337036132812,
+        "dug": 848.2337036132812
+      },
+      "statsBefore": {
+        "pages": 5,
+        "columns": 151
+      },
+      "reissueState": {
+        "gameState": "READY",
+        "sorties": 1,
+        "probeX": null
+      },
+      "verify": {
+        "now": 848.2337036132812,
+        "stats": {
+          "pages": 5,
+          "columns": 151
+        }
+      }
+    },
+    "soak": {
+      "sorties": 3,
+      "heapMB": 0,
+      "errors": 0,
+      "painted": true
+    }
+  },
+  "failed": 0
+}

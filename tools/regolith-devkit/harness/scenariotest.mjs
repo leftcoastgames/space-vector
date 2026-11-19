@@ -1,0 +1,226 @@
+#!/usr/bin/env node
+// scenariotest — the T2 browser scenario suite for the windowed strip
+// (Sortie M1b..M1e), the MILESTONE-GATE tier: run before landing a milestone,
+// not per-commit. Real input flight, real persistence, real reissue, and the
+// 60s soak (zero errors, canvas painting, bounded heap, sorties keep flowing).
+// Each scenario opens a fresh page — a fresh page load resets run.js module
+// state, so scenarios stay independent.
+//
+//   node tools/regolith-devkit/harness/scenariotest.mjs                       # all four (~2 min)
+//   node tools/regolith-devkit/harness/scenariotest.mjs --only travel,soak
+//   node tools/regolith-devkit/harness/scenariotest.mjs --soak-secs 90
+//
+// Exit 0 only when every requested scenario passes.
+
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { mkdirSync, writeFileSync } from 'node:fs';
+
+const TOOLDIR = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(TOOLDIR, '..', '..', '..');   // tools/regolith-devkit/harness -> repo root
+const RESULTS = join(TOOLDIR, '..', 'results');
+const PORT = 8130;
+
+let only = null, soakSecs = 60;
+for (let i = 2; i < process.argv.length; i++) {
+    const a = process.argv[i];
+    if (a === '--only') only = process.argv[++i].split(',');
+    else if (a === '--soak-secs') soakSecs = Number(process.argv[++i]);
+    else { console.error(`scenariotest: unknown arg ${a}`); process.exit(2); }
+}
+const want = (name) => !only || only.includes(name);
+
+mkdirSync(RESULTS, { recursive: true });
+const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
+process.on('exit', () => server.kill());   // no orphaned servers, even on crashes
+
+// boot wait, then pre-flight: an orphaned server on this port (e.g. from a
+// crashed run) will 404 the game and waste 20s on a load timeout — fail fast
+// with the actual cause instead
+await new Promise((r) => setTimeout(r, 900));
+try {
+    const probe = await fetch(`http://127.0.0.1:${PORT}/regolith/index.html`);
+    if (!probe.ok) {
+        const body = (await probe.text()).slice(0, 100).replace(/\s+/g, ' ');
+        throw new Error(`it is serving ${probe.status}, body: ${body}`);
+    }
+} catch (e) {
+    server.kill();
+    console.error(`scenariotest: port ${PORT} is unusable (${e.message}). Kill the orphan and retry.`);
+    process.exit(2);
+}
+
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const context = await browser.newContext({ viewport: { width: 900, height: 900 } });
+
+
+const results = {};
+let failed = 0;
+function check(name, ok, detail = '') {
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
+    if (!ok) failed++;
+}
+
+// fresh page per scenario (fresh run.js state); wires error capture
+async function openGame(errors) {
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+    await page.goto(`http://127.0.0.1:${PORT}/regolith/`, { waitUntil: 'load', timeout: 30000 });
+    await page.waitForFunction('window.gameLoaded === true', null, { timeout: 20000 });
+    await page.mouse.click(450, 450);      // READY -> launch sortie 1
+    await page.waitForTimeout(400);
+    return page;
+}
+
+// the standard traverse: pitch right ~45deg, climb-right burn (~800+ px)
+async function traverse(page) {
+    await page.keyboard.down('E');
+    await page.waitForTimeout(1050);
+    await page.keyboard.up('E');
+    await page.keyboard.down('w');
+    await page.keyboard.down('Shift');
+}
+
+// ---- scenario: travel (camera composition + slides under real flight) ----
+if (want('travel')) {
+    console.log('\n== scenario: travel ==');
+    const errors = [];
+    const page = await openGame(errors);
+    const groundShot = await page.screenshot({ type: 'png' });
+    await traverse(page);
+    const winX = [];
+    for (let i = 0; i < 14; i++) {
+        await page.waitForTimeout(500);
+        winX.push(await page.evaluate(() => window.__rg.scene.terrain.winX0));
+    }
+    await page.keyboard.up('Shift');
+    await page.keyboard.up('w');
+    const airShot = await page.screenshot({ type: 'png' });
+    writeFileSync(join(RESULTS, 'scenario-camera-ground.png'), groundShot);
+    writeFileSync(join(RESULTS, 'scenario-camera-air.png'), airShot);
+    const distinct = new Set(winX).size;
+    const st = await page.evaluate(() => window.__rg.state());
+    check('travel: window slides during real flight', distinct >= 3, `${distinct} distinct winX0 over 7s`);
+    check('travel: probe alive, zero page/console errors', !!st.lander && !st.lander.dead && errors.length === 0, errors.join('; ') || 'clean');
+    results.travel = { distinctWinX0: distinct, alive: !!(st.lander && !st.lander.dead), errors: errors.length };
+    await page.close();
+}
+
+// ---- scenario: persistence (dig far away, evict via real slides, journal) ----
+if (want('persist')) {
+    console.log('\n== scenario: persistence ==');
+    const errors = [];
+    const page = await openGame(errors);
+    // deterministic dig far from the probe via the terrain (the frame loop's
+    // slideTo pulls the window back — the out-and-back oscillation exercises
+    // real eviction capture + reveal replay over and over)
+    const dig = await page.evaluate(() => {
+        const t = window.__rg.scene.terrain;
+        const x = 5000;
+        t.slideTo(x);
+        const h0 = Math.fround(t.surfaceY(x));
+        t.carve(x, t.surfaceY(x) + 10, 60, true, 1e9);
+        return { x, h0, dug: Math.fround(t.surfaceY(x)) };
+    });
+    await page.waitForTimeout(4500);       // frame loop slides home: evict + replay cycle
+    const verify = await page.evaluate((x) => {
+        const t = window.__rg.scene.terrain;
+        let finite = true;
+        for (let i = 0; i < t.winCols; i++) if (!Number.isFinite(t.hcol[i])) { finite = false; break; }
+        return { now: Math.fround(t.surfaceY(x)), stats: window.__rg.journalStats(), finite };
+    }, dig.x);
+    check('persist: dig journaled and replayed through real slides', verify.now === dig.dug && verify.stats.columns > 0,
+        `dug ${dig.dug} read back ${verify.now}, journal ${verify.stats.columns} cols / ${verify.stats.pages} pages`);
+    check('persist: window finite', verify.finite);
+    results.persist = { dig, verify };
+    await page.close();
+}
+
+// ---- scenario: reissue (dig -> R -> relaunch -> crater survives) ----
+if (want('reissue')) {
+    console.log('\n== scenario: reissue ==');
+    const errors = [];
+    const page = await openGame(errors);
+    // deterministic dig far from spawn via the terrain
+    const dig = await page.evaluate(() => {
+        const t = window.__rg.scene.terrain;
+        const x = 5000;
+        t.slideTo(x);
+        const h0 = Math.fround(t.surfaceY(x));
+        t.carve(x, t.surfaceY(x) + 10, 60, true, 1e9);
+        return { x, h0, dug: Math.fround(t.surfaceY(x)) };
+    });
+    await page.waitForTimeout(3500);       // periodic capture (<=3s), no slides needed
+    const statsBefore = await page.evaluate(() => window.__rg.journalStats());
+    await page.keyboard.press('r');        // abandon probe + reissue (was: scene restart = wipe)
+    await page.waitForTimeout(400);
+    const reissueState = await page.evaluate(() => ({
+        gameState: window.__rg.state().gameState,
+        sorties: window.__rg.state().sorties,
+        probeX: window.__rg.state().lander && window.__rg.state().lander.x,
+    }));
+    await page.mouse.click(450, 450);      // launch sortie 2 (fresh probe at spawn)
+    await page.waitForTimeout(400);
+    const verify = await page.evaluate((x) => {
+        const t = window.__rg.scene.terrain;
+        return { now: Math.fround(t.surfaceY(x)), stats: window.__rg.journalStats() };
+    }, dig.x);
+    check('reissue: probe reissued at spawn, scene never restarted', reissueState.gameState === 'READY'
+        && reissueState.probeX === null, `state ${reissueState.gameState}, probeX ${reissueState.probeX}`);
+    check('reissue: crater reads back through the journal after reissue', verify.now === dig.dug && verify.stats.columns > 0,
+        `dug ${dig.dug} reads ${verify.now}, journal ${verify.stats.columns} cols`);
+    results.reissue = { dig, statsBefore, reissueState, verify };
+    await page.close();
+}
+
+// ---- scenario: soak (the M1 gate: 60s of mash, zero errors, bounded heap) ----
+if (want('soak')) {
+    console.log(`\n== scenario: soak (${soakSecs}s) ==`);
+    const errors = [];
+    const page = await openGame(errors);
+    const KEYS = ['w', 'a', 's', 'd', 'q', 'e', 'Shift'];
+    const heap = [];
+    let shotA = null, shotB = null;
+    let keyIdx = 0, nextClick = Date.now() + 2500, nextHeap = Date.now() + 5000;
+    let shotToggle = 0;
+    const tEnd = Date.now() + soakSecs * 1000;
+    while (Date.now() < tEnd) {
+        const k = KEYS[keyIdx++ % KEYS.length];
+        await page.keyboard.down(k);
+        await page.waitForTimeout(120 + ((keyIdx * 37) % 180));
+        await page.keyboard.up(k);
+        if (Date.now() >= nextClick) {
+            await page.mouse.click(450, 450);   // advance / reissue / launch
+            nextClick = Date.now() + 2200 + ((keyIdx % 7) * 300);
+        }
+        if (Date.now() >= nextHeap) {
+            const h = await page.evaluate(() => (performance.memory ? performance.memory.usedJSHeapSize : 0));
+            if (h) heap.push(h);
+            nextHeap = Date.now() + 5000;
+        }
+        if (!shotA) shotA = await page.screenshot({ type: 'jpeg', quality: 60 });
+        if (Date.now() > tEnd - 2000 && shotToggle++ === 0) shotB = await page.screenshot({ type: 'jpeg', quality: 60 });
+    }
+    const painted = shotA && shotB && Buffer.compare(shotA, shotB) !== 0;
+    const sorties = await page.evaluate(() => window.__rg.state().sorties);
+    const growthMB = heap.length > 1 ? (heap[heap.length - 1] - heap[0]) / 1048576 : 0;
+    check('soak: zero page/console errors', errors.length === 0, errors.join('; ') || 'clean');
+    check('soak: canvas painting', painted);
+    check('soak: heap growth bounded', growthMB < 40, `${growthMB.toFixed(1)} MB growth over ${soakSecs}s${heap.length ? '' : ' (no performance.memory)'}`);
+    check('soak: sorties keep flowing through the reissue loop', sorties >= 2, `${sorties} sorties in ${soakSecs}s`);
+    results.soak = { sorties, heapMB: +growthMB.toFixed(1), errors: errors.length, painted };
+    await page.close();
+}
+
+// ---- aggregate ----
+await browser.close();
+server.kill();
+writeFileSync(join(RESULTS, 'scenarios.json'), JSON.stringify({ scenarios: results, failed }, null, 2));
+console.log(`\nverdict JSON: ${join(RESULTS, 'scenarios.json')}`);
+console.log(`${failed === 0 ? 'RESULT: PASS (all scenarios green)' : `RESULT: FAIL (${failed} check(s) failed)`}`);
+process.exit(failed ? 1 : 0);
+
+

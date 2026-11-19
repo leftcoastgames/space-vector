@@ -1,5 +1,7 @@
 // Regolith - Core Scene
 import { Regolith, LEVELS, W, H, VIEW_W, VIEW_H } from './terrain.js';
+import { WORLDS } from './strata.js';
+import { getRun, resetRun } from './run.js';
 import { Lander, LAND_VERDICTS, THRESH } from './lander.js';
 import { Predictor } from './prediction.js';
 import { SoundManager } from './sound.js';
@@ -29,7 +31,8 @@ class RegolithScene extends Phaser.Scene {
             this.level = data.level || 1;
             this.score = data.score || 0;
             this.highScore = 0;
-            this.sorties = data.sorties || 0;
+            this.run = getRun();            // the run outlives probes (M1d)
+            this.sorties = this.run.sorties;
             this.legsYielded = 0;
             try { this.highScore = parseInt(localStorage.getItem('regolithHighScore') || '0', 10) || 0; } catch (e) {}
 
@@ -74,10 +77,13 @@ class RegolithScene extends Phaser.Scene {
             // single camera: it renders the 2x world zoomed, and the HUD layer
             // is drawn each frame in world space with the camera transform
             // folded in (uiG.setPosition/setScale + layoutUI), so the HUD
-            // stays screen-sized at every zoom
+            // stays screen-sized at every zoom. Horizontal centering starts on
+            // the spawn region; the strip is infinite so there is no x clamp.
+            const spawnX = this.levelConf.spawn.x;
             this.cameras.main.setZoom(VIEW_W / W);
-            this.cameras.main.centerOn(W / 2, H / 2);
-            this.camCX = W / 2; this.camCY = H / 2; this.camZoom = VIEW_W / W;
+            this.cameras.main.centerOn(spawnX, H / 2);
+            this.camCX = spawnX; this.camCY = H / 2; this.camZoom = VIEW_W / W;
+            this.followX = spawnX;   // window-slide target (probe x when playing)
 
             this.soundManager = new SoundManager(this);
             this.events.once('shutdown', () => this.soundManager.destroy());
@@ -85,6 +91,60 @@ class RegolithScene extends Phaser.Scene {
             this.refreshHUD();
             window.gameLoaded = true;
             window.__rgScene = this; // debug/testing bridge
+            // devkit bridge (tools/regolith-devkit harnesses): deterministic
+            // digests + snapshots for scenario asserts. Queried only by tests;
+            // inert in normal play. House pattern: hivestrike's window.__hive.
+            const rgScene = this;
+            window.__rg = {
+                version: 1,
+                scene: rgScene,
+                // readable snapshot for T2 scenario assertions
+                state() {
+                    const s = rgScene, L = s.lander;
+                    return {
+                        gameState: s.gameState, level: s.level, score: s.score,
+                        sorties: s.sorties, highScore: s.highScore,
+                        plume: !!(s.terrain && s.terrain.plume),
+                        lander: L ? {
+                            x: +L.x.toFixed(2), y: +L.y.toFixed(2),
+                            vx: +L.vx.toFixed(2), vy: +L.vy.toFixed(2),
+                            angle: +L.angle.toFixed(4), spool: +L.spool.toFixed(3),
+                            onGround: L.onGround, dead: L.dead,
+                            legYields: L.legs.filter((l) => l.yield).length,
+                        } : null,
+                    };
+                },
+                journalStats() {
+                    const t = rgScene.terrain;
+                    return t && t.journalStats ? t.journalStats() : null;
+                },
+                // fresh run: resets run state and restarts the scene on it
+                // (debug/title-screen seam; the only remaining scene.restart)
+                newRun() {
+                    resetRun();
+                    rgScene.scene.restart();
+                    return getRun();
+                },
+                // FNV-1a over quantized terrain surface + material + dust count:
+                // relational persistence checks (hash equal before/after scroll,
+                // unchanged across probe death). Not stable across runs — the
+                // run-to-run identity net lives in the Node simtrace harness.
+                terrainHash() {
+                    const t = rgScene.terrain;
+                    if (!t || !t.hcol) return null;
+                    let h = 0x811c9dc5;
+                    const byte = (b) => { h ^= b & 255; h = Math.imul(h, 16777619) >>> 0; };
+                    for (let i = 0; i < t.hcol.length; i++) {
+                        const v = Math.round(t.hcol[i] * 4) | 0;
+                        byte(v & 255); byte((v >>> 8) & 255); byte(t.mat[i]);
+                    }
+                    if (t.dust) {
+                        const c = t.dust.count | 0;
+                        byte(c & 255); byte((c >>> 8) & 255); byte((c >>> 16) & 255);
+                    }
+                    return (h >>> 0).toString(16);
+                },
+            };
         } catch (err) {
             console.error('Scene create() failed:', err);
             window.showFatalError(err.message);
@@ -94,7 +154,12 @@ class RegolithScene extends Phaser.Scene {
     // ----- level geometry helpers -----
 
     buildLevelGeometry() {
-        this.terrain.buildLevel(this.level);
+        // the strip: infinite, deterministic, pads embedded as structures.
+        // Journals come from the run (M1d): carried across probe reissue so
+        // your digging outlives your landings, and re-attached post-build so
+        // run and terrain share one journal Map.
+        this.terrain.buildStrip(this.run.world, this.levelConf.spawn.x, this.run.journals);
+        this.run.journals = this.terrain.journals;
         // pad marker slabs sit ON the terrain (drawn under dust)
         this.padG.clear();
         let level = this.levelConf;
@@ -124,15 +189,41 @@ class RegolithScene extends Phaser.Scene {
         let sp = this.levelConf.spawn;
         this.lander = new Lander(this, sp.x, sp.y, sp.vx, sp.vy);
         this.gameState = 'PLAYING';
-        this.sorties++;
+        this.run.sorties++;
+        this.sorties = this.run.sorties;
         this.landingTimer = 0;
         this.refreshHUD();
     }
 
     requestRestart() {
         if (this.gameState === 'PLAYING' || this.gameState === 'RESULT') {
-            this.scene.restart({ level: this.level, score: this.score, sorties: this.sorties });
+            // R abandons the probe and reissues a fresh one -- same world, same
+            // journals (the run persists; only __rg.newRun() starts a new run)
+            this.reissueProbe();
         }
+    }
+
+    // M1d: reissue the probe WITHOUT touching the world. The terrain (and its
+    // journals) persist across probes -- your crater outlives your landings.
+    // No scene.restart anywhere in the sortie loop anymore; scene.restart is
+    // reserved for a full run reset (currently only __rg.newRun()).
+    reissueProbe() {
+        this.soundManager.stopEngine();
+        this.soundManager.setRcs(false);
+        this.terrain.clearPlume();
+        if (this.lander) { this.lander.destroy(); this.lander = null; }
+        this.hideLabels();
+        this.resultText.setVisible(false);
+        this.resultSubText.setVisible(false);
+        this.nextText.setVisible(false);
+        this.titleText.setText('SORTIE ' + (this.run.sorties + 1)).setVisible(true);
+        this.levelNameText.setText(this.run.world.name).setVisible(true);
+        this.promptText.setText('CLICK OR TAP TO LAUNCH').setVisible(true);
+        this.gameState = 'READY';
+        this.followX = this.levelConf.spawn.x;
+        delete this.lastImpactX; delete this.lastImpactY; delete this.lastImpactAt;
+        delete this.impactSX; delete this.impactSY;
+        this.refreshHUD();
     }
 
     onLegYield(leg) {
@@ -228,14 +319,7 @@ class RegolithScene extends Phaser.Scene {
     }
 
     continueFromResult() {
-        let lost = this.lander && this.lander.dead || this.lastVerdict === LAND_VERDICTS.VOFFTARGET;
-        if (!lost) {
-            // advance or loop the two-level MVP
-            let nextLevel = (this.level === 1) ? 2 : 1;
-            this.scene.restart({ level: nextLevel, score: this.score, sorties: this.sorties });
-        } else {
-            this.scene.restart({ level: this.level, score: this.score, sorties: this.sorties });
-        }
+        this.reissueProbe();
     }
 
     saveHighScore() {
@@ -310,9 +394,11 @@ class RegolithScene extends Phaser.Scene {
         let dt = Math.min(delta / 1000, 0.05);
 
         this.twinkle.update(time, dt);
+        this.terrain.slideTo(this.followX);   // window follows the probe (page-granular)
         this.terrain.update(time, dt);
 
         if (this.gameState === 'PLAYING' && this.lander) {
+            this.followX = this.lander.x;
             this.lander.update(time, dt, this.levelConf.grav);
             this.predictor.update(time, dt);
             this.soundManager.updateEngine(this.lander.spool, !this.lander.dead && !this.lander.onGround);
@@ -370,14 +456,14 @@ class RegolithScene extends Phaser.Scene {
             let fit = Math.min(VIEW_W / (bx1 - bx0), VIEW_H / (by1 - by0));
             tz = Math.max(0.5, Math.min(2, fit));
             let halfW = VIEW_W / (2 * tz), halfH = VIEW_H / (2 * tz);
-            tx = Math.max(halfW, Math.min(W - halfW, (bx0 + bx1) / 2));
+            tx = (bx0 + bx1) / 2;   // no horizontal clamp: the strip is infinite
             ty = Math.max(halfH, Math.min(H - halfH, (by0 + by1) / 2));
             // tighten gently, widen quickly so re-framing never clips
             this.camZoom += (tz - this.camZoom) * Math.min(1, dt * (tz > this.camZoom ? 6 : 2.5));
         } else {
-            // menus/results hold the full-map view
+            // menus/results hold the full-map view over the probe's region
             tz = VIEW_W / W;
-            tx = W / 2; ty = H / 2;
+            tx = this.followX; ty = H / 2;
             this.camZoom += (tz - this.camZoom) * Math.min(1, dt * 2);
         }
         // chase the smoothed center (exponential: low-passes the solver's

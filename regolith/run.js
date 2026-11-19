@@ -1,0 +1,29 @@
+// Regolith - Run (Sortie M1d)
+// The run-state holder: everything that outlives a probe. Module-level state,
+// because Phaser destroys scenes on restart while ES module state persists --
+// so the run (and through buildStrip's journals parameter, the edited world)
+// survives probe reissue, sortie ends, and R presses without ever rebuilding.
+// M3/M4 grow deposits, the swarm, banked score and lives into this object;
+// M5's title screen and __rg.newRun() call resetRun() for a fresh run.
+import { WORLDS } from './strata.js';
+
+let state = null;
+
+export function getRun() {
+    if (!state) {
+        state = {
+            world: WORLDS.TRAINING_GROUNDS, // M5 adds the world choice
+            journals: null,                 // attached to terrain post-buildStrip
+            sorties: 0,
+            banked: 0,                      // M2: banked cargo value
+            lives: 3,                       // M4: refit screen consumes this
+        };
+    }
+    return state;
+}
+
+// fresh run: new seed (once the strip is per-run), empty journals, reset counters
+export function resetRun() {
+    state = null;
+    return getRun();
+}

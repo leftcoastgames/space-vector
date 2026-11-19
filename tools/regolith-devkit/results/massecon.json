@@ -1,0 +1,365 @@
+{
+  "units": {
+    "PX_PER_M": 6,
+    "G0": 9.80665
+  },
+  "world": {
+    "name": "MOON REFERENCE",
+    "gravPx": 10,
+    "gravMs": 1.6666666666666667,
+    "climbPx": 940,
+    "climbM": 156.66666666666666
+  },
+  "ship": {
+    "name": "RL-1 Gervin (launch probe, proposed)",
+    "dryMassKg": 600,
+    "fuelCapacityKg": 400,
+    "holdCapacityKg": 350,
+    "mainThrustN": 4200,
+    "mainIspS": 18,
+    "rcsThrustN": 478,
+    "rcsIspS": 22
+  },
+  "derived": {
+    "mainBurnKgS": 23.793,
+    "rcsBurnKgS": 2.216,
+    "loadedMassKg": 1000,
+    "twrLoaded": 2.52,
+    "enduranceS": 16.8,
+    "fullHoverS": 42.4
+  },
+  "capacityCurve": [
+    {
+      "fuelKg": 20,
+      "frac": 0.05,
+      "maxCargoKg": 0
+    },
+    {
+      "fuelKg": 40,
+      "frac": 0.1,
+      "maxCargoKg": 0
+    },
+    {
+      "fuelKg": 60,
+      "frac": 0.15,
+      "maxCargoKg": 0
+    },
+    {
+      "fuelKg": 80,
+      "frac": 0.2,
+      "maxCargoKg": 0
+    },
+    {
+      "fuelKg": 100,
+      "frac": 0.25,
+      "maxCargoKg": 0
+    },
+    {
+      "fuelKg": 120,
+      "frac": 0.3,
+      "maxCargoKg": 0
+    },
+    {
+      "fuelKg": 140,
+      "frac": 0.35,
+      "maxCargoKg": 0
+    },
+    {
+      "fuelKg": 160,
+      "frac": 0.4,
+      "maxCargoKg": 0
+    },
+    {
+      "fuelKg": 180,
+      "frac": 0.45,
+      "maxCargoKg": 0
+    },
+    {
+      "fuelKg": 200,
+      "frac": 0.5,
+      "maxCargoKg": 0
+    },
+    {
+      "fuelKg": 220,
+      "frac": 0.55,
+      "maxCargoKg": 45
+    },
+    {
+      "fuelKg": 240,
+      "frac": 0.6,
+      "maxCargoKg": 131
+    },
+    {
+      "fuelKg": 260,
+      "frac": 0.65,
+      "maxCargoKg": 210
+    },
+    {
+      "fuelKg": 280,
+      "frac": 0.7,
+      "maxCargoKg": 288
+    },
+    {
+      "fuelKg": 300,
+      "frac": 0.75,
+      "maxCargoKg": 350
+    },
+    {
+      "fuelKg": 320,
+      "frac": 0.8,
+      "maxCargoKg": 350
+    },
+    {
+      "fuelKg": 340,
+      "frac": 0.85,
+      "maxCargoKg": 350
+    },
+    {
+      "fuelKg": 360,
+      "frac": 0.9,
+      "maxCargoKg": 350
+    },
+    {
+      "fuelKg": 380,
+      "frac": 0.95,
+      "maxCargoKg": 350
+    },
+    {
+      "fuelKg": 400,
+      "frac": 1,
+      "maxCargoKg": 350
+    }
+  ],
+  "marginAtFullHold": [
+    {
+      "fuelKg": 20,
+      "frac": 0.05,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 40,
+      "frac": 0.1,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 60,
+      "frac": 0.15,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 80,
+      "frac": 0.2,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 100,
+      "frac": 0.25,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 120,
+      "frac": 0.3,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 140,
+      "frac": 0.35,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 160,
+      "frac": 0.4,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 180,
+      "frac": 0.45,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 200,
+      "frac": 0.5,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 220,
+      "frac": 0.55,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 240,
+      "frac": 0.6,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 260,
+      "frac": 0.65,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 280,
+      "frac": 0.7,
+      "reached": false,
+      "margin": null
+    },
+    {
+      "fuelKg": 300,
+      "frac": 0.75,
+      "reached": true,
+      "margin": 0.004
+    },
+    {
+      "fuelKg": 320,
+      "frac": 0.8,
+      "reached": true,
+      "margin": 0.044
+    },
+    {
+      "fuelKg": 340,
+      "frac": 0.85,
+      "reached": true,
+      "margin": 0.083
+    },
+    {
+      "fuelKg": 360,
+      "frac": 0.9,
+      "reached": true,
+      "margin": 0.122
+    },
+    {
+      "fuelKg": 380,
+      "frac": 0.95,
+      "reached": true,
+      "margin": 0.16
+    },
+    {
+      "fuelKg": 400,
+      "frac": 1,
+      "reached": true,
+      "margin": 0.198
+    }
+  ],
+  "hoverTable": [
+    {
+      "frac": 1,
+      "fuelKg": 400,
+      "hoverS": 42.4
+    },
+    {
+      "frac": 0.75,
+      "fuelKg": 300,
+      "hoverS": 35.3
+    },
+    {
+      "frac": 0.5,
+      "fuelKg": 200,
+      "hoverS": 26.5
+    },
+    {
+      "frac": 0.25,
+      "fuelKg": 100,
+      "hoverS": 15.1
+    }
+  ],
+  "plateau": {
+    "lowerEdgeFrac": 0.75,
+    "widthFrac": 0.25
+  },
+  "asserts": [
+    {
+      "name": "A1 loaded TWR (feel continuity)",
+      "pass": true,
+      "value": 2.52,
+      "band": [
+        2.3,
+        2.7
+      ]
+    },
+    {
+      "name": "A1 mainAccel px/s² (feel continuity)",
+      "pass": true,
+      "value": 25.2,
+      "band": [
+        23,
+        27
+      ]
+    },
+    {
+      "name": "A2 full-throttle endurance s",
+      "pass": true,
+      "value": 16.811,
+      "band": [
+        15,
+        60
+      ]
+    },
+    {
+      "name": "A2 hover full tank s",
+      "pass": true,
+      "value": 42.365,
+      "band": [
+        30,
+        150
+      ]
+    },
+    {
+      "name": "A2 hover quarter tank s",
+      "pass": true,
+      "value": 15.13,
+      "band": [
+        8,
+        60
+      ]
+    },
+    {
+      "name": "A3 plateau width >= 20% of tank",
+      "pass": true,
+      "value": 0.25,
+      "band": [
+        0.2,
+        1
+      ]
+    },
+    {
+      "name": "A4 full tank + full hold banks, <=30% left",
+      "pass": true,
+      "value": 0.198,
+      "band": [
+        0,
+        0.3
+      ]
+    },
+    {
+      "name": "A4 70% tank + full hold fails to bank",
+      "pass": true,
+      "value": "apex 852/940px",
+      "band": [
+        "apex<climb"
+      ]
+    },
+    {
+      "name": "A5 plateau lower edge (interior optimum)",
+      "pass": true,
+      "value": 0.75,
+      "band": [
+        0.55,
+        0.9
+      ]
+    }
+  ],
+  "pass": true,
+  "generatedBy": "tools/regolith-devkit/harness/massecon.mjs"
+}

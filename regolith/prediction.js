@@ -11,7 +11,7 @@
 // The dust field is rendered ABOVE this layer: kicked-up dust occludes the
 // prediction, so you fly the final approach by feel with fouled sensors.
 import { THRESH, LAND_VERDICTS, TUNE, WINGTIP_Y } from './lander.js';
-import { LEVELS, W as WORLD_W } from './terrain.js';
+import { LEVELS } from './terrain.js';
 
 const SIM_STEP = 0.05;       // ballistic forward-sim step
 const HORIZON = 30;          // seconds of look-ahead (long enough to cover
@@ -62,7 +62,6 @@ export class Predictor {
             x += vx * SIM_STEP;
             y += vy * SIM_STEP;
             t += SIM_STEP;
-            if (x < 0 || x > WORLD_W) { x = Math.max(0, Math.min(WORLD_W, x)); vx = -vx * 0.1; }
             if (terrain.solidAt(x, y + WINGTIP_Y)) {
                 pts.push({ x: x, y: y + WINGTIP_Y, t: t, impact: true });
                 return { pts, impact: { x, y: y + WINGTIP_Y, t, vx, vy } };
@@ -140,7 +139,6 @@ export class Predictor {
             x += vx * RETRO_BURN_SIM_STEP;
             y += vy * RETRO_BURN_SIM_STEP;
             t += RETRO_BURN_SIM_STEP;
-            if (x < 0 || x > WORLD_W) { x = Math.max(0, Math.min(WORLD_W, x)); vx = -vx * 0.1; }
             if (terrain.solidAt(x, y + WINGTIP_Y)) {
                 return this.verdictAtHull(x, y + WINGTIP_Y, vx, vy, angle);
             }
@@ -167,7 +165,6 @@ export class Predictor {
             x += vx * SIM_STEP;
             y += vy * SIM_STEP;
             t += SIM_STEP;
-            if (x < 0 || x > WORLD_W) { x = Math.max(0, Math.min(WORLD_W, x)); vx = -vx * 0.1; }
             if (terrain.solidAt(x, y + WINGTIP_Y)) return { x, y: y + WINGTIP_Y, vx, vy };
         }
         return { x, y, vx, vy };
@@ -193,7 +190,6 @@ export class Predictor {
             x += vx * PNR_SCAN_STEP;
             y += vy * PNR_SCAN_STEP;
             t += PNR_SCAN_STEP;
-            if (x < 0 || x > WORLD_W) { x = Math.max(0, Math.min(WORLD_W, x)); vx = -vx * 0.1; }
             if (terrain.solidAt(x, y + WINGTIP_Y)) break;
 
             let verdict = this.retroOutcome({ x, y, vx, vy, angle });

@@ -1,0 +1,16 @@
+# regolith simtrace baseline :: seed=1592594996 frames=900
+frame=   0 digest=59bd1f74
+frame=  60 digest=75c7cc3d
+frame= 120 digest=5f718eae
+frame= 180 digest=1b5a194e
+frame= 240 digest=65a6a35a
+frame= 300 digest=90eb20f4
+frame= 360 digest=c346a22e
+frame= 420 digest=478828f8
+frame= 480 digest=25e11cfe
+frame= 540 digest=6ffcdb26
+frame= 600 digest=93e19c67
+frame= 660 digest=5ff612ee
+frame= 720 digest=a455362f
+frame= 780 digest=07f64060
+frame= 840 digest=11358d10

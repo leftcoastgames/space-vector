@@ -5,7 +5,12 @@
   "description": "Dev verification kit for the SPACE_VECTOR arcade (never deployed)",
   "scripts": {
     "apicompat": "node apicompat.mjs",
-    "smoke": "node smoke.mjs"
+    "smoke": "node smoke.mjs",
+    "rego:simtrace": "node regolith-devkit/harness/simtrace.mjs",
+    "rego:massecon": "node regolith-devkit/harness/massecon.mjs",
+    "rego:strata": "node regolith-devkit/harness/stratatest.mjs",
+    "rego:seam": "node regolith-devkit/harness/seamtest.mjs",
+    "rego:scenario": "node regolith-devkit/harness/scenariotest.mjs"
   },
   "devDependencies": {
     "playwright": "^1.49.0"
