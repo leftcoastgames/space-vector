@@ -5,6 +5,22 @@
       "alive": true,
       "errors": 0
     },
+    "camera": {
+      "gate": {
+        "k00": 1,
+        "kFar": 0,
+        "kFast": 0,
+        "kMid1": 0.25,
+        "kMid2": 0
+      },
+      "cruise": {
+        "zoom": 0.5,
+        "offCenter": 0,
+        "alive": true
+      },
+      "zoomIn": 1.266,
+      "zoomOut": 0.508
+    },
     "persist": {
       "dig": {
         "x": 5000,

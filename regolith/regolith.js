@@ -14,6 +14,15 @@ const COLOR = {
     danger: 0xff4444
 };
 
+// landing camera tuning (M1f rework): the zoom range + the low-and-slow gate.
+// altMax 140px at a clean 26px/s descent ~= 5s of zoom-in lead ("the last few
+// seconds of a landing"); spdMax 40px/s covers clean approaches (vy 26 + vx 20
+// ~= 33) while excluding fast low passes.
+const CAM_ZOOM_OUT = VIEW_W / W;   // 0.5: the min-zoom full-strip view
+const CAM_ZOOM_IN = 2.0;           // the landing view
+const CAM_ALT_MAX = 140;           // px AGL where the zoom-in gate starts opening
+const CAM_SPD_MAX = 40;            // px/s speed where the gate starts opening
+
 class RegolithScene extends Phaser.Scene {
     constructor() {
         super('regolith');
@@ -80,9 +89,9 @@ class RegolithScene extends Phaser.Scene {
             // stays screen-sized at every zoom. Horizontal centering starts on
             // the spawn region; the strip is infinite so there is no x clamp.
             const spawnX = this.levelConf.spawn.x;
-            this.cameras.main.setZoom(VIEW_W / W);
+            this.cameras.main.setZoom(CAM_ZOOM_OUT);
             this.cameras.main.centerOn(spawnX, H / 2);
-            this.camCX = spawnX; this.camCY = H / 2; this.camZoom = VIEW_W / W;
+            this.camCX = spawnX; this.camCY = H / 2; this.camZoom = CAM_ZOOM_OUT;
             this.followX = spawnX;   // window-slide target (probe x when playing)
 
             this.soundManager = new SoundManager(this);
@@ -221,8 +230,6 @@ class RegolithScene extends Phaser.Scene {
         this.promptText.setText('CLICK OR TAP TO LAUNCH').setVisible(true);
         this.gameState = 'READY';
         this.followX = this.levelConf.spawn.x;
-        delete this.lastImpactX; delete this.lastImpactY; delete this.lastImpactAt;
-        delete this.impactSX; delete this.impactSY;
         this.refreshHUD();
     }
 
@@ -416,65 +423,51 @@ class RegolithScene extends Phaser.Scene {
             this.soundManager.setRcs(false);
         }
 
-        // ----- approach camera -----
-        // Frame BOTH the ship and the predicted landing point: the view box
-        // spans the two (plus label padding), zoom fits the box (clamped
-        // 0.5..2.0, zooming out faster than in so re-framing never clips),
-        // and the center follows the box, clamped to the map. Runs BEFORE
-        // drawHUD/layoutUI so the HUD uses this frame's camera state.
+        // ----- landing camera (M1f rework) -----
+        // The ship is always center frame: x follows exactly (the strip is
+        // infinite), y follows but clamps to the world's vertical extent so
+        // the min-zoom view never floats above the sky. Zoom is TWO STATES
+        // with an analog gate: it lerps toward zoomIn only while the probe is
+        // both low to the ground AND slow (the last seconds of a landing) --
+        // the gate itself is smooth in both, so the zoom slides continuously
+        // instead of tracking a target box. Reverse is free: takeoff raises
+        // speed/altitude, the gate falls, the view eases back out. Runs
+        // BEFORE drawHUD/layoutUI so the HUD uses this frame's camera state.
         // centerOn is zoom-aware: scroll = center - VIEW/2 (Phaser pivots
         // zoom at the view center).
         const cam = this.cameras.main;
-        let tx, ty, tz;
+        let tx, ty;
         if (this.gameState === 'PLAYING' && this.lander) {
-            let L = this.lander;
-            const PAD = 100; // world px: covers ring pulse + countdown label
-            let an = this.predictor.events;
-            let ix, iy;
-            // impact fallback flapping fix: the sim swings between "impact"
-            // and "no impact within horizon" while burning -- keep the last
-            // seen impact for a grace beat so the camera target doesn't flap
-            // with each 80ms solver refresh
-            if (an && an.impact) {
-                ix = an.impact.x; iy = an.impact.y;
-                this.lastImpactX = ix; this.lastImpactY = iy;
-                this.lastImpactAt = time;
-            } else if (this.lastImpactAt !== undefined && time - this.lastImpactAt < 250) {
-                ix = this.lastImpactX; iy = this.lastImpactY;
-            } else {
-                ix = L.x; iy = this.terrain.surfaceY(L.x);
-            }
-            // the predictor refreshes its impact cache in 80ms steps and the
-            // ballistic sim quantizes contact -- glide the camera's impact
-            // target toward the fresh value so the view never jumps with it
-            if (this.impactSX === undefined) { this.impactSX = ix; this.impactSY = iy; }
-            this.impactSX += (ix - this.impactSX) * Math.min(1, dt * 10);
-            this.impactSY += (iy - this.impactSY) * Math.min(1, dt * 10);
-            ix = this.impactSX; iy = this.impactSY;
-            let bx0 = Math.min(L.x, ix) - PAD, bx1 = Math.max(L.x, ix) + PAD;
-            let by0 = Math.min(L.y, iy) - PAD, by1 = Math.max(L.y, iy) + PAD;
-            let fit = Math.min(VIEW_W / (bx1 - bx0), VIEW_H / (by1 - by0));
-            tz = Math.max(0.5, Math.min(2, fit));
-            let halfW = VIEW_W / (2 * tz), halfH = VIEW_H / (2 * tz);
-            tx = (bx0 + bx1) / 2;   // no horizontal clamp: the strip is infinite
-            ty = Math.max(halfH, Math.min(H - halfH, (by0 + by1) / 2));
-            // tighten gently, widen quickly so re-framing never clips
-            this.camZoom += (tz - this.camZoom) * Math.min(1, dt * (tz > this.camZoom ? 6 : 2.5));
+            const halfH = VIEW_H / (2 * this.camZoom);
+            tx = this.lander.x;
+            ty = Math.max(halfH, Math.min(H - halfH, this.lander.y));
+            const agl = Math.max(0, this.terrain.surfaceY(this.lander.x) - this.lander.y - 18);
+            const k = this.landingZoomK(agl, Math.hypot(this.lander.vx, this.lander.vy));
+            const target = CAM_ZOOM_OUT + (CAM_ZOOM_IN - CAM_ZOOM_OUT) * k;
+            // ease; zoom-out slightly faster so ascents open up promptly
+            this.camZoom += (target - this.camZoom) * Math.min(1, dt * (target < this.camZoom ? 3.0 : 2.0));
         } else {
             // menus/results hold the full-map view over the probe's region
-            tz = VIEW_W / W;
             tx = this.followX; ty = H / 2;
-            this.camZoom += (tz - this.camZoom) * Math.min(1, dt * 2);
+            this.camZoom += (CAM_ZOOM_OUT - this.camZoom) * Math.min(1, dt * 2);
         }
-        // chase the smoothed center (exponential: low-passes the solver's
-        // 80ms impact-cache steps into one gliding camera)
-        this.camCX += (tx - this.camCX) * Math.min(1, dt * 2);
-        this.camCY += (ty - this.camCY) * Math.min(1, dt * 2);
+        this.camCX = tx; this.camCY = ty;   // the ship is center frame all the time
         cam.zoom = this.camZoom;
         cam.centerOn(this.camCX, this.camCY);
 
         this.drawHUD(time, dt);
         this.layoutUI();
+    }
+
+    // the landing gate: 1 when the probe is both low AND slow (zoom in), 0
+    // otherwise (zoom out) -- smoothstep in both axes so the blend never
+    // flaps at the thresholds. Pure function, exposed for the scenariotest.
+    landingZoomK(agl, spd) {
+        const smooth01 = (t) => {
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            return t * t * t * (t * (t * 6 - 15) + 10);
+        };
+        return smooth01((CAM_ALT_MAX - agl) / CAM_ALT_MAX) * smooth01((CAM_SPD_MAX - spd) / CAM_SPD_MAX);
     }
 
     checkLanding(time, dt) {

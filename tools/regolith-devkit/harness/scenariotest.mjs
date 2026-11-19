@@ -6,8 +6,8 @@
 // Each scenario opens a fresh page — a fresh page load resets run.js module
 // state, so scenarios stay independent.
 //
-//   node tools/regolith-devkit/harness/scenariotest.mjs                       # all four (~2 min)
-//   node tools/regolith-devkit/harness/scenariotest.mjs --only travel,soak
+//   node tools/regolith-devkit/harness/scenariotest.mjs                       # all five (~2.5 min)
+//   node tools/regolith-devkit/harness/scenariotest.mjs --only camera,soak
 //   node tools/regolith-devkit/harness/scenariotest.mjs --soak-secs 90
 //
 // Exit 0 only when every requested scenario passes.
@@ -106,6 +106,59 @@ if (want('travel')) {
     check('travel: window slides during real flight', distinct >= 3, `${distinct} distinct winX0 over 7s`);
     check('travel: probe alive, zero page/console errors', !!st.lander && !st.lander.dead && errors.length === 0, errors.join('; ') || 'clean');
     results.travel = { distinctWinX0: distinct, alive: !!(st.lander && !st.lander.dead), errors: errors.length };
+    await page.close();
+}
+
+// ---- scenario: camera (centered follow + landing-gated zoom, M1f) ----
+if (want('camera')) {
+    console.log('\n== scenario: camera ==');
+    const errors = [];
+    const page = await openGame(errors);
+    // pure gate asserts
+    const gate = await page.evaluate(() => {
+        const k = (agl, spd) => window.__rg.scene.landingZoomK(agl, spd);
+        return { k00: k(0, 0), kFar: k(500, 10), kFast: k(20, 200), kMid1: k(70, 20), kMid2: k(70, 60) };
+    });
+    check('camera gate: low+slow -> 1', gate.k00 === 1);
+    check('camera gate: high altitude -> 0', gate.kFar === 0);
+    check('camera gate: fast -> 0', gate.kFast === 0);
+    check('camera gate: graduated mid-values', gate.kMid1 > 0.2 && gate.kMid1 < 1 && gate.kMid2 < gate.kMid1,
+        `${gate.kMid1.toFixed(2)} > ${gate.kMid2.toFixed(2)}`);
+    // cruise: fast traverse keeps the zoom out and the ship center frame
+    await traverse(page);
+    const cruise = await page.evaluate(() => {
+        const s = window.__rg.state();
+        const c = window.__rg.scene.cameras.main;
+        const centerX = c.scrollX + 400;   // world x at screen center (uiX(VIEW_W/2) mapping)
+        return {
+            zoom: +c.zoom.toFixed(3),
+            offCenter: s.lander ? Math.abs(centerX - s.lander.x) : -1,
+            alive: !!(s.lander && !s.lander.dead),
+        };
+    });
+    check('camera cruise: zoom stays out during fast travel', cruise.zoom <= 0.6, `zoom ${cruise.zoom}`);
+    check('camera cruise: ship center frame', cruise.offCenter <= 40, `|center - x| = ${cruise.offCenter.toFixed(1)}`);
+    // landing: park the probe low + slow above open sand -> zoom eases in
+    await page.evaluate(() => {
+        const L = window.__rg.scene.lander;
+        if (!L) return;
+        const x = Math.round(L.x);
+        L.x = x; L.y = window.__rg.scene.terrain.surfaceY(x) - 80;
+        L.vx = 0; L.vy = 4; L.angle = 0;
+    });
+    await page.keyboard.up('Shift'); await page.keyboard.up('w'); await page.keyboard.up('E');
+    await page.waitForTimeout(1300);
+    const zoomIn = await page.evaluate(() => +window.__rg.scene.cameras.main.zoom.toFixed(3));
+    check('camera landing: low+slow zooms in', zoomIn > 1.2, `zoom ${zoomIn}`);
+    // takeoff: fling upward -> the gate falls, zoom eases back out
+    await page.evaluate(() => {
+        const L = window.__rg.scene.lander;
+        if (L) { L.vy = -160; L.vx = 40; }
+    });
+    await page.waitForTimeout(1500);
+    const zoomOut = await page.evaluate(() => +window.__rg.scene.cameras.main.zoom.toFixed(3));
+    check('camera takeoff: zoom eases back out', zoomOut < zoomIn - 0.3, `zoom ${zoomOut} (was ${zoomIn})`);
+    results.camera = { gate, cruise, zoomIn, zoomOut };
     await page.close();
 }
 
