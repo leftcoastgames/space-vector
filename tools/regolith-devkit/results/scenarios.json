@@ -18,8 +18,8 @@
         "offCenter": 0,
         "alive": true
       },
-      "zoomIn": 1.266,
-      "zoomOut": 0.507
+      "zoomIn": 1.265,
+      "zoomOut": 0.508
     },
     "persist": {
       "dig": {
@@ -44,7 +44,7 @@
       },
       "statsBefore": {
         "pages": 5,
-        "columns": 151
+        "columns": 149
       },
       "reissueState": {
         "gameState": "READY",
@@ -55,7 +55,7 @@
         "now": 848.2337036132812,
         "stats": {
           "pages": 5,
-          "columns": 151
+          "columns": 149
         }
       }
     },

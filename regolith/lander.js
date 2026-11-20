@@ -32,9 +32,9 @@ export const THRESH = {
 
 // skid contact depth below hull center (the foot rest position). The
 // ballistic predictor probes the ground at this depth.
-export const WINGTIP_Y = 29;   // skid rest depth below hull center (M2g hex:
-                               // mount y 14.72 + legRest 14); the predictor's
-                               // ground-contact offset
+export const WINGTIP_Y = 35;   // skid rest depth below hull center (M2h 45°
+                               // legs: mount y 14.72 + legRest 20); the
+                               // predictor's ground-contact offset
 
 // hex pod hull: 6-vertex outline, y-down local coords, ~40 px wide.
 // The two BOTTOM vertices (index 3 right, 4 left) sit beside the leg mounts
@@ -54,7 +54,7 @@ const HULL_PTS = [
 ];
 const HULL_PIPS = [[-5, -10], [5, -10]];        // nose marker pips
 const LEG_MOUNTS = [[-HX, HY], [HX, HY]];       // the two bottom vertices
-const SKID_Y = 29;                              // foot rest depth: mount.y + legRest
+const SKID_Y = 35;                              // foot rest depth: mount.y + legRest (45° legs)
 const RCS_PORTS = [
     [-HX, -HY, -0.707, -0.707],   // upper-left vertex, exhaust up-left
     [HX, -HY, 0.707, -0.707],     // upper-right vertex, exhaust up-right
@@ -122,7 +122,8 @@ export class Lander {
         this.legDamp = ship.legTune.dPerKg * this.massKg;   // damping FORCE per px/s
         this.gripPerKg = 0.005555;           // lateral skid grip (0.55 per legacy unit)
         this.inertia = 52.52 * this.massKg;  // leg torque response preserved
-        this.legSpan = 0;    // feet directly below their mounts (no splay)
+        this.legSpan = 20;   // feet splayed 45° out from their mounts (M2h):
+                             // horizontal offset == vertical drop (legRest)
         this.legs = this.mounts.map(m => ({ x: m.x, y: m.y, comp: 0, stress: 0, yield: false, contact: false }));
 
         this.dead = false;
@@ -446,17 +447,21 @@ export class Lander {
         let c = Math.cos(this.angle), s = Math.sin(this.angle);
         let toWorld = (p) => ({ x: this.x + p[0] * c - p[1] * s, y: this.y + p[0] * s + p[1] * c });
 
-        // landing legs first (behind the hull): strut from mount to skid plus
-        // a foot pad. Length shows compression live.
-        g.lineStyle(3, LEG_COLOR, 1);
+        // landing legs first (behind the hull): 45° splayed strut from mount
+        // to skid plus a foot pad. Length shows compression live. (M2h: the
+        // splay matches integrate()'s physics foot exactly.)
+        g.lineStyle(4, LEG_COLOR, 1);
         for (let li = 0; li < this.legs.length; li++) {
             const m = this.mounts[li];
-            const skidLocal = { x: m.x, y: m.y + this.legRest - this.legs[li].comp };
+            const outX = m.x < 0 ? -1 : 1;
+            const skidLocal = { x: m.x + outX * this.legSpan, y: m.y + this.legRest - this.legs[li].comp };
             const mw = toWorld([m.x, m.y]);
             const sw = toWorld([skidLocal.x, skidLocal.y]);
             g.lineBetween(mw.x, mw.y, sw.x, sw.y);
-            const padEnd = toWorld([skidLocal.x + (m.x < 0 ? -5 : 5), skidLocal.y]);
+            const padEnd = toWorld([skidLocal.x + (m.x < 0 ? -7 : 7), skidLocal.y]);
             g.lineBetween(sw.x, sw.y, padEnd.x, padEnd.y);   // foot pad
+            g.fillStyle(LEG_COLOR, 1);                       // knee knuckle
+            g.fillCircle(sw.x, sw.y, 2.5);
         }
 
         // hull: closed wireframe outline via explicit segments, 4px stroke
@@ -467,11 +472,11 @@ export class Lander {
             const a = hexWorld[i], b = hexWorld[(i + 1) % hexWorld.length];
             g.lineBetween(a.x, a.y, b.x, b.y);
         }
-        // nose pips
-        g.fillStyle(SHIP_PIP, 1);
+        // nose pips: the pod's eyes -- two VERTICAL lines (M2h: bigger)
+        g.lineStyle(3, SHIP_PIP, 1);
         for (let p of HULL_PIPS) {
             let w = toWorld(p);
-            g.fillRect(Math.round(w.x) - 2, Math.round(w.y) - 2, 4, 4);
+            g.lineBetween(w.x, w.y - 5, w.x, w.y + 5);
         }
         // drill mount notch (reserved, M3): a small bracket between the legs
         const dm = toWorld([this.drillMount.x, this.drillMount.y]);

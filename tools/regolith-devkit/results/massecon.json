@@ -26,8 +26,8 @@
     "legTune": {
       "kPerKg": 0.606,
       "dPerKg": 0.1414,
-      "rest": 14,
-      "min": 10
+      "rest": 20,
+      "min": 16
     }
   },
   "derived": {

@@ -36,8 +36,11 @@ export const SHIPS = {
         spoolDown: 5.0,
         rotAccel: 1.25,            // rad/s^2 attitude authority
         maxRot: 0.85,              // spin limit
-        // suspension, per-kg (scales through the fuel/mass model)
-        legTune: { kPerKg: 0.606, dPerKg: 0.1414, rest: 14, min: 10 },
+        // suspension, per-kg (scales through the fuel/mass model). M2h:
+        // longer legs (rest 20) with the SAME 4 px travel (min = rest - 4) --
+        // the ride character is unchanged, the silhouette is bigger; they
+        // splay 45 degrees via lander.legSpan (see integrate()).
+        legTune: { kPerKg: 0.606, dPerKg: 0.1414, rest: 20, min: 16 },
     },
 };
 
