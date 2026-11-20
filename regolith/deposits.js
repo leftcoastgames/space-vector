@@ -74,9 +74,11 @@ export function depositsInRange(seed, x0, x1, structures = null) {
 }
 // tutorial overrides from the world spec: replace/insert claims at the named
 // positions (id keyed by override index so they are stable), dropping any
-// generated claim in the overridden cell
-function applyOverrides(list, world) {
-    const ovs = world.depositOverrides || [];
+// generated claim in the overridden cell. Overrides RESPECT THE SPAN (M3d
+// bugfix): a far query must not list -- or let a radar front cross -- beacons
+// that live outside it.
+function applyOverrides(list, world, x0, x1) {
+    const ovs = (world.depositOverrides || []).filter((o) => o.x >= x0 && o.x <= x1);
     if (!ovs.length) return list;
     const out = list.filter((d) => !ovs.some((o) => 'c' + Math.floor(o.x / 384) === d.id));
     ovs.forEach((o, i) => {
@@ -98,7 +100,7 @@ function applyOverrides(list, world) {
 // run's touched-claim state
 export function resolveDeposits(run, seed, x0, x1, world) {
     const structures = world.structures || null;
-    const list = applyOverrides(depositsInRange(seed, x0, x1, structures), world);
+    const list = applyOverrides(depositsInRange(seed, x0, x1, structures), world, x0, x1);
     return list.map((d) => {
         const st = run.depositState && run.depositState.get(d.id);
         return st ? { ...d, ...st } : d;
@@ -114,6 +116,60 @@ export function getDeposit(run, seed, id, world, x0, x1) {
         run.depositState.set(id, found);
     }
     return run.depositState.get(id);
+}
+
+// ------------------------------------------------------ the boil-off clock --
+// Materials are TOTALLY INERT while buried: the regolith blanket is a perfect
+// insulator (user ruling 3d). The ping reveals, nothing more -- the clock
+// starts when the seal breaks, the first moment a span column's SURFACE
+// material is the volatile (dug, drilled, or ablated open), and then mass
+// drains at Table 4's half-life. Mass is a CLOSED FORM of (exposedAtS, now):
+// a pure read with no accumulator, so off-window claims drain identically
+// whether watched or not, reissue keeps them, and there is nothing to drift.
+// Sticky: a cracked pocket stays vented even if sand slumps back over it.
+export function liveMassKg(d, nowS) {
+    if (d.erupts || d.halfLifeS == null) return d.massKg;   // geodes: no clock
+    if (d.exposedAtS == null) return d.massKg;              // inert until uncovered
+    const dt = Math.max(0, nowS - d.exposedAtS);
+    const m = d.massKg * Math.pow(0.5, dt / d.halfLifeS);
+    return m > 0 ? m : 0;
+}
+
+// derived, never stored: below the husk floor a claim reads EMPTY
+export function claimDead(d, nowS) {
+    return !d.erupts && liveMassKg(d, nowS) < DEPOSITS.HUSK_KG;
+}
+
+// the extraction seam (3e's drill drains through this): re-baseline the
+// stored mass at `now` (freezing accrued boil), apply the delta, restart the
+// clock -- the closed form stays exact at every read.
+export function drainMass(d, nowS, kg) {
+    const live = liveMassKg(d, nowS);
+    if (d.exposedAtS != null) d.exposedAtS = nowS;
+    d.massKg = Math.max(0, live - kg);
+    return d.massKg;
+}
+
+// per-frame exposure stamping -- the ONLY decay work in the loop. For touched,
+// discovered, not-yet-vented claims, ask the terrain whether any span column
+// now shows the volatile as its surface material (terrain.surfaceMatAt reads
+// the window in-range and the journal/pure path at any distance). Throttled
+// to 2 Hz; `run.elapsedS` is advanced by the scene every frame.
+export function tickExposure(run, terrain, seed, world, dt) {
+    if (!run.depositState || run.depositState.size === 0) return;
+    run.exposeT = (run.exposeT || 0) + dt;
+    if (run.exposeT < 0.5) return;
+    run.exposeT = 0;
+    const now = run.elapsedS;
+    for (const [, d] of run.depositState) {
+        if (d.erupts || !d.discovered || d.exposedAtS != null) continue;
+        let exposed = false;
+        for (let k = 0; k < 5 && !exposed; k++) {
+            const x = Math.round(d.x0 + ((d.x1 - d.x0) * k) / 4);
+            if (terrain.surfaceMatAt(x) === d.mat) exposed = true;
+        }
+        if (exposed) d.exposedAtS = now;
+    }
 }
 
 // ---------------------------------------------------------------- the view --
@@ -133,26 +189,44 @@ export class DepositLayer {
         const g = this.gfx;
         g.clear();
         for (const [, t] of this.labels) t.setVisible(false);
-        if (!scene.world.showDepositBeacons) return;
         const x0 = scene.terrain.winX0, x1 = x0 + scene.terrain.winCols;
+        const now = this.run.elapsedS;
         const deposits = resolveDeposits(this.run, scene.world.seed, x0, x1, scene.world);
         for (const d of deposits) {
             if (d.erupts) continue;   // geodes are silent hazards
-            // two visibility rules: beacons where the world shows them (the
-            // teaching world), discovered claims everywhere (the radar's work,
-            // M3c). Undiscovered claims on THE STRIP render nothing (§6.3).
+            // disclosure: beacons where the world shows them (the teaching
+            // world), discovered claims everywhere (the radar's work, M3c).
+            // M3d fix: the old beacon early-return shadowed this rule --
+            // THE STRIP's revealed claims could never render.
             if (!d.discovered && !scene.world.showDepositBeacons) continue;
+            const live = liveMassKg(d, now);
+            const dead = claimDead(d, now);
             const sy = scene.terrain.surfaceYAt(Math.round(d.cx));
             const y = sy - 34 - 6 * Math.sin(time / 300 + d.cx);
-            const col = [0xffffff, 0x9fdcff, 0x2faab8, 0x9a9a9a, 0xd8d0ff, 0xaaffee, 0x9fc8ff][d.mat] || 0x9fc8ff;
-            g.lineStyle(2, col, 0.9);
+            const col = dead ? 0x5a5a5a
+                : [0xffffff, 0x9fdcff, 0x2faab8, 0x9a9a9a, 0xd8d0ff, 0xaaffee, 0x9fc8ff][d.mat] || 0x9fc8ff;
+            g.lineStyle(2, col, dead ? 0.4 : 0.9);
             g.strokeCircle(d.cx, y, 9);
             g.lineBetween(d.cx, y + 9, d.cx, sy - 8);
+            // boil-off ring (M3d): only once the seal is broken -- a buried
+            // claim is inert and shows no clock. The ember arc tracks the
+            // remaining fraction of the exposed mass.
+            if (d.exposedAtS != null && !dead) {
+                const frac = Math.max(0, Math.min(1, live / Math.max(0.001, d.massKg)));
+                g.lineStyle(2, 0x503028, 0.5);
+                g.strokeCircle(d.cx, y, 14);
+                g.lineStyle(2, 0xff9a4a, 0.95);
+                g.beginPath();
+                g.arc(d.cx, y, 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac, false);
+                g.strokePath();
+            }
             let t = this.labels.get(d.id);
-            const text = DEPOSITS.TYPES[d.type].label + ' ' + Math.round(d.massKg) + 'kg';
-            if (t) { t.setPosition(d.cx + 14, y - 7).setVisible(true); }
+            const text = dead ? DEPOSITS.TYPES[d.type].label + ' EMPTY'
+                : DEPOSITS.TYPES[d.type].label + ' ' + Math.round(live) + 'kg';
+            const tint = dead ? '#8a8a8a' : '#9fe8ff';
+            if (t) { t.setText(text).setColor(tint).setPosition(d.cx + 14, y - 7).setVisible(true); }
             else {
-                t = scene.add.text(d.cx + 14, y - 7, text, { fontFamily: 'Courier New', fontSize: '10px', color: '#9fe8ff' }).setOrigin(0).setDepth(9);
+                t = scene.add.text(d.cx + 14, y - 7, text, { fontFamily: 'Courier New', fontSize: '10px', color: tint }).setOrigin(0).setDepth(9);
                 this.labels.set(d.id, t);
             }
         }

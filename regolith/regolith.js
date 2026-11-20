@@ -2,7 +2,7 @@
 import { Regolith, LEVELS, W, H, VIEW_W, VIEW_H } from './terrain.js';
 import { getRun, resetRun } from './run.js';
 import { SHIPS } from './config.js';
-import { DepositLayer, resolveDeposits, getDeposit } from './deposits.js';
+import { DepositLayer, resolveDeposits, getDeposit, tickExposure, liveMassKg, claimDead } from './deposits.js';
 import { RadarState } from './radar.js';
 import { Lander, LAND_VERDICTS, THRESH } from './lander.js';
 import { Predictor } from './prediction.js';
@@ -116,6 +116,7 @@ class RegolithScene extends Phaser.Scene {
                     const s = rgScene, L = s.lander;
                     return {
                         gameState: s.gameState, level: s.level, score: s.score,
+                        elapsedS: +(s.run.elapsedS || 0).toFixed(1),
                         sorties: s.sorties, highScore: s.highScore,
                         plume: !!(s.terrain && s.terrain.plume),
                         lander: L ? {
@@ -152,14 +153,20 @@ class RegolithScene extends Phaser.Scene {
                         wavefronts: r.wavefronts.map((w) => ({ x: Math.round(w.x), y: Math.round(w.y), r: Math.round(w.r) })),
                     } : null;
                 },
-                // claim markers in the current window (M3b): resolved view
-                // (generation + overrides + run state) for T2 assertions
-                deposits() {
+                // claim markers (M3b/M3d): resolved view for T2 assertions --
+                // optional span (default: the window), LIVE boil-off mass
+                deposits(x0Opt, x1Opt) {
                     const s = rgScene;
                     if (!s.terrain || !s.world) return null;
-                    const x0 = s.terrain.winX0, x1 = x0 + s.terrain.winCols;
+                    const x0 = x0Opt != null ? x0Opt : s.terrain.winX0;
+                    const x1 = x1Opt != null ? x1Opt : x0 + s.terrain.winCols;
+                    const now = s.run.elapsedS;
                     return resolveDeposits(s.run, s.world.seed, x0, x1, s.world)
-                        .map((d) => ({ id: d.id, type: d.type, cx: +d.cx.toFixed(1), massKg: d.massKg, discovered: !!d.discovered, erupts: d.erupts }));
+                        .map((d) => ({ id: d.id, type: d.type, cx: +d.cx.toFixed(1),
+                            baseKg: d.massKg, massKg: +liveMassKg(d, now).toFixed(2),
+                            halfLifeS: d.halfLifeS,
+                            discovered: !!d.discovered, exposed: d.exposedAtS != null,
+                            dead: claimDead(d, now), erupts: d.erupts }));
                 },
                 // fresh run: resets run state and restarts the scene on it
                 // (debug/title-screen seam; the only remaining scene.restart)
@@ -472,6 +479,7 @@ class RegolithScene extends Phaser.Scene {
         let dt = Math.min(delta / 1000, 0.05);
         if (!Number.isFinite(dt) || dt <= 0) return;
 
+        this.run.elapsedS += dt;   // the run clock (M3d): decay reads are closed-form off it
         this.twinkle.update(time, dt);
         this.terrain.slideTo(this.followX);   // window follows the probe (page-granular)
         if (this.depositLayer) this.depositLayer.update(time);   // claim markers (M3b)
@@ -495,6 +503,11 @@ class RegolithScene extends Phaser.Scene {
                 rg.strokeCircle(w.x, w.y, w.r);
             }
         }
+        // boil-off exposure stamping (M3d): a discovered claim whose seal has
+        // broken -- any span column surfacing the volatile -- starts its
+        // Table-4 half-life clock. The only per-frame decay work; the mass
+        // itself is a closed-form read off run.elapsedS.
+        tickExposure(this.run, this.terrain, this.world.seed, this.world, dt);
         this.terrain.update(time, dt);
 
         if (this.gameState === 'PLAYING' && this.lander) {

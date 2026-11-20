@@ -21,6 +21,11 @@ export function getRun() {
                                             // {discovered, massKg, ...} -- the
                                             // entity-clock state (M3d ticks it
                                             // whether the page is in-window or not)
+            elapsedS: 0,                    // run-lifetime seconds (M3d): the
+                                            // entity clock -- decay reads are
+                                            // closed-form off this, ticking in
+                                            // every game state
+            exposeT: 0,                     // exposure-stamp throttle (M3d)
             sorties: 0,
             banked: 0,                      // M2: banked cargo value
             lives: 3,                       // M4: refit screen consumes this

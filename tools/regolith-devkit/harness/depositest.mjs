@@ -105,9 +105,9 @@ const runMod = await import(pathToFileURL(join(ROOT, 'regolith', 'run.js')));
 const run1 = runMod.getRun();
 const world = WORLDS.TRAINING_GROUNDS;
 const near = depositsMod.resolveDeposits(run1, SEED, 200, 1600, world)[0];
-run1.depositState.set(near.id, { ...near, massKg: near.massKg - 40, discovered: true });
+run1.depositState.set(near.id, { ...near, massKg: near.massKg - 40, discovered: true, exposedAtS: 42 });
 const after = depositsMod.resolveDeposits(run1, SEED, 200, 1600, world).find((d) => d.id === near.id);
-const mergeOk = after && after.massKg === near.massKg - 40 && after.discovered === true;
+const mergeOk = after && after.massKg === near.massKg - 40 && after.discovered === true && after.exposedAtS === 42;
 runMod.resetRun();
 const run2 = runMod.getRun();
 const fresh = depositsMod.resolveDeposits(run2, SEED, 200, 1600, world).find((d) => d.id === near.id);
@@ -116,7 +116,7 @@ check('6  run merge: touched claims mutate, reset regenerates pure',
     `drained ${near.massKg} -> ${after.massKg} kg, discovered=${after.discovered}; reset -> ${fresh.massKg} kg pristine`);
 
 // [7] tutorial claims: the training overrides are ICE near the pads
-const tutorial = depositsMod.resolveDeposits(run2, SEED, 200, 1600, world)
+const tutorial = depositsMod.resolveDeposits(run2, SEED, 200, 2100, world)
     .filter((d) => d.id.startsWith('ov'));
 const tutOk = tutorial.length === 3 && tutorial.every((d) => d.type === 'ICE'
     && d.massKg >= 80 && d.massKg <= 150

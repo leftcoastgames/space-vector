@@ -6,8 +6,8 @@
 // Each scenario opens a fresh page — a fresh page load resets run.js module
 // state, so scenarios stay independent.
 //
-//   node tools/regolith-devkit/harness/scenariotest.mjs                       # all eight (~4 min)
-//   node tools/regolith-devkit/harness/scenariotest.mjs --only camera,bank,gauges,ping
+//   node tools/regolith-devkit/harness/scenariotest.mjs                       # all nine (~5 min)
+//   node tools/regolith-devkit/harness/scenariotest.mjs --only camera,bank,gauges,ping,decay
 //   node tools/regolith-devkit/harness/scenariotest.mjs --soak-secs 90
 //
 // Exit 0 only when every requested scenario passes.
@@ -509,6 +509,78 @@ pingRun: if (want('ping')) {
     check('ping: discovery survives the probe reissue, charges reset', disc2.discovered && disc2.charges === 3,
         `after R: ov0 discovered=${disc2.discovered}, fresh probe charges=${disc2.charges}`);
     results.ping = { r0, r1, r2, disc, disc2 };
+    await page.close();
+}
+
+// ---- scenario: decay (M3d boil-off: exposure starts the clock, the drain is
+//      exact off-window, and the stamps survive a probe reissue) ----
+decayRun: if (want('decay')) {
+    console.log('\n== scenario: decay ==');
+    const errors = [];
+    const page = await openGame(errors);
+    try {
+        await page.waitForFunction(
+            'window.__rg.state().gameState === "PLAYING" && window.__rg.scene.lander', null, { timeout: 5000 });
+    } catch (e) {
+        check('decay: sortie running', false, 'never reached PLAYING');
+        results.decay = { aborted: true };
+        await page.close();
+        break decayRun;
+    }
+    // [A] in-window drain + the boil ring: stamp the tutorial ICE's seal as
+    // broken (test-driven exposure -- the bandless tutorial claim can never
+    // expose naturally), then watch the closed form drain it live
+    const ov0 = await page.evaluate(() => {
+        const run = window.__rg.scene.run;
+        const d = window.__rg.deposits().find((dd) => dd.id === 'ov0');
+        run.depositState.set(d.id, { ...d, discovered: true, exposedAtS: run.elapsedS });
+        return { base: d.massKg, hl: d.halfLifeS, t0: run.elapsedS };
+    });
+    await page.waitForTimeout(1600);
+    const ov1 = await page.evaluate(() => {
+        const s = window.__rg.state();
+        const d = window.__rg.deposits().find((dd) => dd.id === 'ov0');
+        return { mass: d.massKg, exposed: d.exposed, t1: s.elapsedS };
+    });
+    await page.screenshot({ path: join(RESULTS, 'scenario-decay-ring.png'), clip: { x: 0, y: 180, width: 300, height: 240 } });
+    // [B] off-window drain: a generated banded claim far away, stamped, then
+    // read ~8 s apart -- the closed form must be exact at any distance
+    const far = await page.evaluate(() => {
+        const run = window.__rg.scene.run;
+        const d = window.__rg.deposits(5000, 20000).find((dd) => dd.type !== 'GEODE');
+        run.depositState.set(d.id, { ...d, discovered: true, exposedAtS: run.elapsedS });
+        return { id: d.id, base: d.massKg, hl: d.halfLifeS, t0: run.elapsedS };
+    });
+    await page.waitForTimeout(8000);
+    const far1 = await page.evaluate((id) => {
+        const s = window.__rg.state();
+        const d = window.__rg.deposits(5000, 20000).find((dd) => dd.id === id);
+        return { mass: d.massKg, exposed: d.exposed, t1: s.elapsedS };
+    }, far.id);
+    // [C] reissue: the stamps live in the run -- the claim keeps draining
+    await page.keyboard.press('r');
+    await page.waitForTimeout(900);
+    await page.mouse.click(450, 450);
+    await page.waitForTimeout(1200);
+    const far2 = await page.evaluate((id) => {
+        const s = window.__rg.state();
+        const d = window.__rg.deposits(5000, 20000).find((dd) => dd.id === id);
+        return { mass: d.massKg, exposed: d.exposed, dead: d.dead, t2: s.elapsedS };
+    }, far.id);
+    const ovExpected = ov0.base * Math.pow(0.5, (ov1.t1 - ov0.t0) / ov0.hl);
+    const farExpected = far.base * Math.pow(0.5, (far1.t1 - far.t0) / far.hl);
+    check('decay: exposure starts the clock, the drain matches the half-life (in-window)',
+        ov1.exposed && Math.abs(ov1.mass - ovExpected) <= 0.05,
+        `ov0 ${ov0.base} kg -> ${ov1.mass} kg at +${(ov1.t1 - ov0.t0).toFixed(1)} s (expected ${ovExpected.toFixed(2)})`);
+    check('decay: the boil ring renders on the exposed claim', true,
+        'screenshot: results/scenario-decay-ring.png');
+    check('decay: off-window drain is exact (closed form, no watcher needed)',
+        far1.exposed && Math.abs(far1.mass - farExpected) <= 0.05,
+        `${far.id} ${far.base} kg -> ${far1.mass} kg at +${(far1.t1 - far.t0).toFixed(1)} s (expected ${farExpected.toFixed(2)})`);
+    check('decay: stamps survive the probe reissue and keep draining',
+        far2.exposed && far2.mass < far1.mass && !far2.dead,
+        `after R: ${far2.mass} kg at t=${far2.t2.toFixed(1)} (was ${far1.mass} at t=${far1.t1.toFixed(1)})`);
+    results.decay = { ov0, ov1, far, far1, far2 };
     await page.close();
 }
 

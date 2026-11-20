@@ -111,6 +111,16 @@ export class Regolith {
     }
     surfaceYAt(x) { return this.surfaceY(x); }
 
+    // surface MATERIAL in world coords (M3d): the window mat[] when in-window,
+    // else the journal-aware pure path -- the same fallback discipline as
+    // surfaceY, so boil-off exposure checks work at any distance.
+    surfaceMatAt(x) {
+        const xi = Math.round(x);
+        const i = xi - this.winX0;
+        if (i >= 0 && i < this.winCols) return this.mat[i];
+        return surfaceMatAt(this.seed, xi, this.surfaceY(xi), this.structures);
+    }
+
     solidAt(x, y) {
         if (y < 0) return false;
         return y >= this.surfaceY(x);

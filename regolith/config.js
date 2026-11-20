@@ -72,11 +72,15 @@ export function stripWorld(seed) {
 
 // --------------------------------------------------- deposits (M3b/Table 4) --
 // The launch bestiary as data (Table 4 anchors; §5.4). massKg ranges are
-// hashed per claim at generation; half-life drives the boil-off clock (M3d,
-// decaying from ping); erupts marks the geode wildcard (drill puncture, M3e).
-// SIPHON is the throughput by landing offset from the claim centre (§5.4: a
-// sloppy landing costs a third of throughput -- and on a contested claim,
-// the race).
+// hashed per claim at generation; half-life drives the boil-off clock (M3d),
+// which starts at EXPOSURE, not at the ping: the regolith blanket is a
+// perfect insulator and materials are totally inert until uncovered (user
+// ruling 3d -- supersedes the M3-plan "decay from ping" reading and Table 3's
+// stale "unrevealed" row; under launch tuning the exposed uncontested row is
+// 80 -> 35/15/7/3 kg at 30/60/90/120 s -- continuous exponential, 25 s t-half). erupts marks the geode wildcard
+// (drill puncture, M3e). SIPHON is the throughput by landing offset from the
+// claim centre (§5.4: a sloppy landing costs a third of throughput -- and on
+// a contested claim, the race).
 export const DEPOSITS = {
     TYPES: {
         ICE:       { massKg: [80, 150], valueCr: 1, halfLifeS: 90, erupts: false, label: 'WATER ICE' },
@@ -91,6 +95,7 @@ export const DEPOSITS = {
         { frac: 0.75, rate: 3.1 },
     ],
     GEODE_CHANCE: 0.08,   // bandless cells that carry a geode instead
+    HUSK_KG: 1,           // below this a claim reads EMPTY (the boil floor)
 };
 
 // radar ping (M3c / §4.2): the search phase's only sensor. Rate-limited by

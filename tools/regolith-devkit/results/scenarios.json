@@ -19,7 +19,7 @@
         "alive": true
       },
       "zoomIn": 1.268,
-      "zoomOut": 0.508
+      "zoomOut": 0.507
     },
     "persist": {
       "dig": {
@@ -44,7 +44,7 @@
       },
       "statsBefore": {
         "pages": 5,
-        "columns": 149
+        "columns": 148
       },
       "reissueState": {
         "gameState": "READY",
@@ -55,7 +55,7 @@
         "now": 848.2337036132812,
         "stats": {
           "pages": 5,
-          "columns": 149
+          "columns": 148
         }
       }
     },
@@ -68,7 +68,7 @@
     "bank": {
       "afterBank": {
         "text": "BANKED",
-        "fuel": 537.1
+        "fuel": 537.4
       },
       "reissued": {
         "gameState": "READY",
@@ -106,28 +106,28 @@
       },
       "r1": {
         "charges": 0,
-        "recharge": 0.47,
+        "recharge": 0.5,
         "wavefronts": [
           {
             "x": 714,
             "y": 66,
-            "r": 280
+            "r": 300
           },
           {
             "x": 714,
-            "y": 69,
-            "r": 180
+            "y": 70,
+            "r": 200
           },
           {
             "x": 714,
-            "y": 72,
-            "r": 90
+            "y": 73,
+            "r": 110
           }
         ]
       },
       "r2": {
         "charges": 1,
-        "recharge": 0.58,
+        "recharge": 0.6,
         "wavefronts": []
       },
       "disc": {
@@ -137,6 +137,35 @@
       "disc2": {
         "discovered": true,
         "charges": 3
+      }
+    },
+    "decay": {
+      "ov0": {
+        "base": 120,
+        "hl": 90,
+        "t0": 0.43286666666666646
+      },
+      "ov1": {
+        "mass": 118.52,
+        "exposed": true,
+        "t1": 2
+      },
+      "far": {
+        "id": "c12",
+        "base": 76,
+        "hl": 45,
+        "t0": 2.1135599999999997
+      },
+      "far1": {
+        "mass": 67.19,
+        "exposed": true,
+        "t1": 10.1
+      },
+      "far2": {
+        "mass": 65.02,
+        "exposed": true,
+        "dead": false,
+        "t2": 12.2
       }
     }
   },
