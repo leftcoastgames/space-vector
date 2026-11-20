@@ -1,0 +1,115 @@
+// Regolith - Drill (M3e): the extraction phase as a state on the landed
+// probe, not a new entity (§6.2). The scene finds the claim, this module
+// does the maths: offset-scaled siphon rate, mass transfer through the M3d
+// drainMass re-baseline seam (claim lost == cargo gained, conservation
+// assertable), bore carving per kg (loose sand the CA slumps back), drill
+// heat as the hair-trigger fuse for CLATHRATE (target or neighbour), and
+// the geode puncture report. No Phaser here; `lander` is any object with
+// the probe's kinematic fields, so the harness can drive it headless.
+import { DEPOSITS, DRILL, SHIPS } from './config.js';
+import { drainMass, liveMassKg, claimDead, resolveDeposits } from './deposits.js';
+
+// siphon throughput at a landing offset: linear interpolation on the
+// §5.4 anchor table (5.0 at the centre -> 3.1 at three-quarters; the tail
+// to the radius edge continues the last segment's slope -- §4.4's "2.8 at
+// 0.9" is that slope, the anchor table is authoritative)
+export function siphonRateAt(claim, x) {
+    const frac = Math.abs(x - claim.cx) / claim.radius;
+    if (frac >= 1) return 0;
+    const T = DEPOSITS.SIPHON;
+    for (let i = 0; i < T.length - 1; i++) {
+        if (frac >= T[i].frac && frac <= T[i + 1].frac) {
+            const k = (frac - T[i].frac) / (T[i + 1].frac - T[i].frac);
+            return T[i].rate + (T[i + 1].rate - T[i].rate) * k;
+        }
+    }
+    // beyond the last anchor the slope continues to the radius edge --
+    // §4.4's "2.8 kg/s at 0.9" is exactly this tail (3.1 - 0.15 * 2.8)
+    const a = T[T.length - 2], b = T[T.length - 1];
+    const slope = (b.rate - a.rate) / (b.frac - a.frac);
+    return Math.max(0, b.rate + slope * (frac - b.frac));
+}
+
+// the claim under the drill point, nearest centre wins. DISCOVERY-BLIND by
+// ruling: geodes are unpingable and the drill still hits them -- physics
+// does not care whether the marker was ever drawn.
+export function claimUnderProbe(run, seed, world, x) {
+    const list = resolveDeposits(run, seed, x - 48, x + 48, world);
+    let best = null;
+    for (const d of list) {
+        if (Math.abs(x - d.cx) <= d.radius
+            && (!best || Math.abs(x - d.cx) < Math.abs(x - best.cx))) best = d;
+    }
+    return best;
+}
+
+// mutable drill state, owned by the scene (one per probe)
+export function newDrillState() {
+    return { engaged: null, deployT: 0, rate: 0, heat: 0, boreAcc: 0, fired: false };
+}
+
+// one drilling tick. Events returned on the object, never thrown:
+//   drained  kg moved claim -> hold this tick
+//   full     hold reached its cap (siphon stops)
+//   dead     claim boiled out (siphon stops)
+//   ignited  a clathrate cooked off (the scene runs the blast + crash path)
+// The scene decides engagement/disengagement; this just ticks.
+export function stepDrill(drill, lander, terrain, claim, run, seed, world, dt) {
+    const events = {};
+    if (drill.deployT < DRILL.deployS) {   // deploying: sprite animates, no siphon
+        drill.deployT += dt;
+        return events;
+    }
+    const cap = (lander.shipCfg ? lander.shipCfg.holdCapacityKg : SHIPS.RL1.holdCapacityKg);
+    const room = cap - lander.cargoKg;
+    if (room <= 0.001) { events.full = true; return events; }
+    if (claimDead(claim, run.elapsedS)) { events.dead = true; return events; }
+
+    // throughput at this landing offset
+    drill.rate = siphonRateAt(claim, lander.x);
+    if (drill.rate <= 0) return events;
+    const live = liveMassKg(claim, run.elapsedS);
+    const take = Math.min(drill.rate * dt, live, room);
+    if (take <= 0) return events;
+
+    // claim drains through the re-baseline seam; hold fills; mass follows
+    drainMass(claim, run.elapsedS, take);
+    lander.cargoKg = Math.min(cap, lander.cargoKg + take);
+    if (lander.shipCfg) lander.massKg = lander.shipCfg.dryMassKg + lander.fuelKg + lander.cargoKg;
+    events.drained = take;
+
+    // the bore: each kg deepens the hole at the drill point -- loose sand
+    // the slump CA pulls back in, sinking a lazy probe into its own hole
+    drill.boreAcc += take * DRILL.borePxPerKg;
+    if (drill.boreAcc >= 1) {
+        const dx = Math.round(lander.x);
+        const surf = terrain.surfaceYAt(dx);
+        const deep = Math.min(4, Math.floor(drill.boreAcc));
+        terrain.carve(dx, surf + deep - DRILL.boreR, DRILL.boreR, false);
+        drill.boreAcc -= deep;
+    }
+
+    // heat: the plume-fringe fuse at lower intensity. Hair trigger is
+    // CLATHRATE only (ruling: CO2's drill interaction is its exposed boil,
+    // ice is stable) -- the target or any neighbour whose nearest EDGE is
+    // within heatRadius of the drill point (edge metric, not centre-cell:
+    // a wide pocket's fringe is close even when its centre is far, and a
+    // far pocket sharing the cell must not cook).
+    drill.heat += take * DRILL.heatPerKg;
+    if (!drill.fired && drill.heat >= DRILL.heatIgnite) {
+        const near = resolveDeposits(run, seed, lander.x - DRILL.heatRadius - 384, lander.x + DRILL.heatRadius + 384, world)
+            .find((d) => !d.erupts && d.type === 'CLATHRATE' && !claimDead(d, run.elapsedS)
+                && Math.max(0, Math.abs(lander.x - d.cx) - d.radius) <= DRILL.heatRadius);
+        if (near) {
+            drill.fired = true;
+            events.ignited = near;
+            return events;
+        }
+    }
+    return events;
+}
+
+// heat cooldown while not drilling
+export function coolDrill(drill, dt) {
+    drill.heat = Math.max(0, drill.heat - DRILL.heatDecay * dt);
+}

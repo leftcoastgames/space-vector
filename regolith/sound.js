@@ -41,6 +41,8 @@ export class SoundManager {
 
             this.buildEngineRumble();
             this.buildRcsHiss();
+            this.buildDrillLoop();
+            this.buildHissLoop();
             this.touchdownBuffer = this.generateTouchdownBuffer();
             this.crashBuffer = this.generateCrashBuffer();
             this.clearBuffer = this.generateClearBuffer();
@@ -98,6 +100,86 @@ export class SoundManager {
         this.engineSrc.disconnect();
         this.engineSrc = null;
         this.engineGain.gain.value = 0;
+    }
+
+    // ----- drill loop (M3e / §6.6): a low grinding loop whose pitch tracks
+    // siphon rate -- an experienced player hears throughput. One of the
+    // concurrent loop layers (engine, drill, hiss; the swarm whine joins in
+    // M4), not a slot in the one-shot priority path.
+    buildDrillLoop() {
+        let sr = this.ctx.sampleRate;
+        let n = Math.floor(sr * 0.5);
+        this.drillBuffer = this.ctx.createBuffer(1, n, sr);
+        let data = this.drillBuffer.getChannelData(0);
+        let phase = 0;
+        for (let i = 0; i < n; i++) {
+            phase += 58 / sr;                        // ~58 Hz grind fundamental
+            let tooth = (phase % 1) < 0.5 ? 0.7 : -0.7;
+            let grit = (Math.random() * 2 - 1) * ((i % 97) < 9 ? 0.55 : 0.12);
+            data[i] = Math.tanh(tooth + grit) * 0.5;
+        }
+        this.drillSrc = null;
+        this.drillGain = this.ctx.createGain();
+        this.drillGain.gain.value = 0;
+        this.drillFilter = this.ctx.createBiquadFilter();
+        this.drillFilter.type = 'lowpass';
+        this.drillFilter.frequency.value = 260;
+        this.drillGain.connect(this.drillFilter);
+        this.drillFilter.connect(this.masterGain);
+    }
+
+    setDrill(rate) {
+        if (this.disabled) return;
+        const active = rate > 0.05;
+        if (active && !this.drillSrc) {
+            let src = this.ctx.createBufferSource();
+            src.buffer = this.drillBuffer;
+            src.loop = true;
+            src.connect(this.drillGain);
+            src.start();
+            this.drillSrc = src;
+        }
+        if (this.drillSrc) {
+            this.drillSrc.playbackRate.value = 0.62 + 0.42 * Math.min(1, rate / 5);
+            this.drillGain.gain.setTargetAtTime(active ? 0.22 : 0, this.ctx.currentTime, 0.08);
+        }
+        if (!active && this.drillSrc && this.drillGain.gain.value < 0.005) {
+            try { this.drillSrc.stop(); } catch (e) {}
+            this.drillSrc.disconnect();
+            this.drillSrc = null;
+        }
+    }
+
+    // ----- boil-off hiss (M3d's deferral lands here / §6.6): soft noise
+    // scaled to how much of the visible strip is actively boiling off
+    buildHissLoop() {
+        let sr = this.ctx.sampleRate;
+        let n = Math.floor(sr * 1.2);
+        this.hissBuffer = this.ctx.createBuffer(1, n, sr);
+        let data = this.hissBuffer.getChannelData(0);
+        for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+        this.hissSrc = null;
+        this.hissGain = this.ctx.createGain();
+        this.hissGain.gain.value = 0;
+        this.hissFilter = this.ctx.createBiquadFilter();
+        this.hissFilter.type = 'bandpass';
+        this.hissFilter.frequency.value = 3200;
+        this.hissFilter.Q.value = 0.7;
+        this.hissGain.connect(this.hissFilter);
+        this.hissFilter.connect(this.masterGain);
+    }
+
+    setHiss(level) {
+        if (this.disabled) return;
+        if (level > 0.01 && !this.hissSrc) {
+            let src = this.ctx.createBufferSource();
+            src.buffer = this.hissBuffer;
+            src.loop = true;
+            src.connect(this.hissGain);
+            src.start();
+            this.hissSrc = src;
+        }
+        this.hissGain.gain.setTargetAtTime(level * 0.12, this.ctx.currentTime, 0.25);
     }
 
     // RCS maneuvering thrusters: a thin band-passed gas hiss, gated on firing

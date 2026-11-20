@@ -104,6 +104,9 @@ export class Lander {
         // hex hull geometry (local coords, y-down)
         this.hull = HULL_PTS.map(p => ({ x: p.x, y: p.y }));
         this.drillMount = { ...DRILL_MOUNT };
+        // drill (M3e): deploy animation + siphon render state, driven by the scene
+        this.drilling = false;
+        this.drillExt = 0;
 
         // two extending legs: hidden spring-damper skids hung below the hull,
         // rendered as struts whose length shows the suspension travel. Mounts
@@ -403,6 +406,17 @@ export class Lander {
     }
 
     // ----- verdict -----
+    // settled: the predicate for drill engagement (§4.4 "when the
+    // leg-suspension settles") -- down, slow, and level on the skids. The
+    // thresholds are looser than a landing verdict on purpose: a resting
+    // probe still rings on its suspension (|vy| wobbles a few px/s), and
+    // that IS settled for siphon purposes.
+    settled() {
+        return this.onGround && !this.dead
+            && Math.abs(this.vx) < 3 && Math.abs(this.vy) < 6
+            && Math.abs(this.angleNorm(this.angle)) < 12 * Math.PI / 180;
+    }
+
     assessLanding() {
         let terrain = this.scene.terrain;
         let level = LEVELS[this.scene.level];
@@ -483,6 +497,22 @@ export class Lander {
         g.lineStyle(2, SHIP_STROKE, 0.8);
         g.lineBetween(dm.x - 5, dm.y, dm.x - 2, dm.y);
         g.lineBetween(dm.x + 2, dm.y, dm.x + 5, dm.y);
+        // the drill itself (M3e): telescoping tube extending from the bracket
+        // toward the ground while deploying/drilling, spark at the tip while
+        // the siphon runs. this.drillExt 0..1 is animated by the scene.
+        if (this.drillExt > 0.01) {
+            const reach = 26 * this.drillExt;
+            const tip = toWorld([this.drillMount.x, this.drillMount.y + reach]);
+            g.lineStyle(3, 0x9fe8ff, 0.95);
+            g.lineBetween(dm.x, dm.y, tip.x, tip.y);
+            g.lineStyle(1, 0x9fe8ff, 0.6);
+            const mid = toWorld([this.drillMount.x, this.drillMount.y + reach * 0.5]);
+            g.lineBetween(mid.x - 3, mid.y, mid.x + 3, mid.y);
+            if (this.drilling) {
+                g.fillStyle(0xffcc66, 0.9);
+                g.fillCircle(tip.x, tip.y, 2 + flick(time, 2.2) * 1.5);
+            }
+        }
 
             // exhaust: stroked triangle snapped to discrete flicker sizes,
         // growing straight out of the hull wireframe edges

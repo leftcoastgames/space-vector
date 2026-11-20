@@ -103,7 +103,10 @@ export function resolveDeposits(run, seed, x0, x1, world) {
     const list = applyOverrides(depositsInRange(seed, x0, x1, structures), world, x0, x1);
     return list.map((d) => {
         const st = run.depositState && run.depositState.get(d.id);
-        return st ? { ...d, ...st } : d;
+        // baseKg = the PRISTINE generated mass, carried through the merge:
+        // touched claims drain d.massKg (via drainMass), and the boil ring /
+        // HUD fractions measure against what was there, not what is left
+        return st ? { ...d, ...st, baseKg: d.massKg } : { ...d, baseKg: d.massKg };
     });
 }
 
@@ -212,7 +215,7 @@ export class DepositLayer {
             // claim is inert and shows no clock. The ember arc tracks the
             // remaining fraction of the exposed mass.
             if (d.exposedAtS != null && !dead) {
-                const frac = Math.max(0, Math.min(1, live / Math.max(0.001, d.massKg)));
+                const frac = Math.max(0, Math.min(1, live / Math.max(0.001, d.baseKg != null ? d.baseKg : d.massKg)));
                 g.lineStyle(2, 0x503028, 0.5);
                 g.strokeCircle(d.cx, y, 14);
                 g.lineStyle(2, 0xff9a4a, 0.95);

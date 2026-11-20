@@ -22,6 +22,8 @@ export class Controls {
         this.engHeld = false;       // ENG touch button
         this.rotLeftHeld = false;   // rotate-left touch button
         this.rotRightHeld = false;  // rotate-right touch button
+        this.jetTouch = false;      // DRILL long-press holds jettison (§6.5)
+        this.drillEnabled = true;   // DRILL tap toggles auto-drill
 
         // rotation auto-stabilization (PB's "simulated friction", rotation
         // half only): brakes angular velocity with attitude authority once
@@ -62,6 +64,28 @@ export class Controls {
             e.preventDefault(); e.stopPropagation(); this.toggleStab();
         });
         this.syncStabButton();
+
+        // DRILL button (§6.5): tap toggles auto-drill, long-press (>=600ms)
+        // holds jettison -- "jettison on long-press of DRILL". Keyboard
+        // players need neither: the drill engages on its own and J jettisons.
+        const drillBtn = document.getElementById('btn-drill');
+        if (drillBtn) {
+            let t0 = 0, longFired = false;
+            drillBtn.addEventListener('pointerdown', (e) => {
+                e.preventDefault(); e.stopPropagation();
+                t0 = performance.now(); longFired = false;
+                this.drillLongTimer = setTimeout(() => { longFired = true; this.jetTouch = true; }, 600);
+            });
+            const drillUp = () => {
+                if (this.drillLongTimer) { clearTimeout(this.drillLongTimer); this.drillLongTimer = null; }
+                if (t0 && !longFired) { this.drillEnabled = !this.drillEnabled; this.syncDrillButton(); }
+                this.jetTouch = false;
+                t0 = 0;
+            };
+            drillBtn.addEventListener('pointerup', drillUp);
+            drillBtn.addEventListener('pointerleave', drillUp);
+        }
+        this.syncDrillButton();
     }
 
     toggleStab() {
@@ -74,6 +98,14 @@ export class Controls {
         if (btn) {
             btn.textContent = 'STAB: ' + (this.stab ? 'ON' : 'OFF');
             btn.classList.toggle('off', !this.stab);
+        }
+    }
+
+    syncDrillButton() {
+        const btn = document.getElementById('btn-drill');
+        if (btn) {
+            btn.textContent = 'DRILL: ' + (this.drillEnabled ? 'ON' : 'OFF');
+            btn.classList.toggle('off', !this.drillEnabled);
         }
     }
 
@@ -146,7 +178,7 @@ export class Controls {
             }
             this.showJoystick();
         }
-        return { rot, thrust, rcsX, rcsY, jet: !!(this.keys && this.keys.J && this.keys.J.isDown) };
+        return { rot, thrust, rcsX, rcsY, jet: !!(this.jetTouch || (this.keys && this.keys.J && this.keys.J.isDown)) };
     }
 
     showJoystick() {

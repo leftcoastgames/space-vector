@@ -1,8 +1,9 @@
 // Regolith - Core Scene
 import { Regolith, LEVELS, W, H, VIEW_W, VIEW_H } from './terrain.js';
 import { getRun, resetRun } from './run.js';
-import { SHIPS } from './config.js';
-import { DepositLayer, resolveDeposits, getDeposit, tickExposure, liveMassKg, claimDead } from './deposits.js';
+import { SHIPS, DEPOSITS, DRILL } from './config.js';
+import { DepositLayer, resolveDeposits, getDeposit, tickExposure, liveMassKg, claimDead, drainMass } from './deposits.js';
+import { newDrillState, stepDrill, coolDrill, claimUnderProbe } from './drill.js';
 import { RadarState } from './radar.js';
 import { Lander, LAND_VERDICTS, THRESH } from './lander.js';
 import { Predictor } from './prediction.js';
@@ -116,6 +117,7 @@ class RegolithScene extends Phaser.Scene {
                     const s = rgScene, L = s.lander;
                     return {
                         gameState: s.gameState, level: s.level, score: s.score,
+                        lastVerdict: s.lastVerdict != null ? s.lastVerdict : null,
                         elapsedS: +(s.run.elapsedS || 0).toFixed(1),
                         sorties: s.sorties, highScore: s.highScore,
                         plume: !!(s.terrain && s.terrain.plume),
@@ -138,6 +140,18 @@ class RegolithScene extends Phaser.Scene {
                             canBank: (s.gameState === 'PLAYING' && s.ascentMarginState)
                                 ? !!s.ascentMarginState.reached : null,
                         } : null,
+                    };
+                },
+                // drill state (M3e): engagement, live rate/heat, hold mass
+                drill() {
+                    const s = rgScene, d = s.drill;
+                    return {
+                        engaged: !!(d && d.engaged),
+                        claimId: d && d.engaged ? d.engaged.id : null,
+                        rate: d ? +(d.rate || 0).toFixed(2) : 0,
+                        heat: d ? +(d.heat || 0).toFixed(2) : 0,
+                        enabled: s.drillEnabled !== false,
+                        cargoKg: s.lander ? s.lander.cargoKg : null,
                     };
                 },
                 journalStats() {
@@ -163,7 +177,8 @@ class RegolithScene extends Phaser.Scene {
                     const now = s.run.elapsedS;
                     return resolveDeposits(s.run, s.world.seed, x0, x1, s.world)
                         .map((d) => ({ id: d.id, type: d.type, cx: +d.cx.toFixed(1),
-                            baseKg: d.massKg, massKg: +liveMassKg(d, now).toFixed(2),
+                            baseKg: d.baseKg != null ? d.baseKg : d.massKg,
+                            massKg: +liveMassKg(d, now).toFixed(2),
                             halfLifeS: d.halfLifeS,
                             discovered: !!d.discovered, exposed: d.exposedAtS != null,
                             dead: claimDead(d, now), erupts: d.erupts }));
@@ -211,6 +226,8 @@ class RegolithScene extends Phaser.Scene {
         this.terrain.buildStrip(this.run.world, this.levelConf.spawn.x, this.run.journals);
         this.depositLayer = new DepositLayer(this, this.run);   // claim markers (M3b)
         this.radar = new RadarState();                          // ping charges + wavefronts (M3c)
+        this.drill = newDrillState();                           // extraction state (M3e)
+        this.drillEnabled = true;                               // touch DRILL toggle (§6.5)
         this.radarGfx = this.add.graphics().setDepth(7);        // wavefront rings, world space
         this.run.journals = this.terrain.journals;
         // pad marker slabs sit ON the terrain (drawn under dust)
@@ -241,6 +258,8 @@ class RegolithScene extends Phaser.Scene {
 
         let sp = this.levelConf.spawn;
         this.radar.reset();                     // fresh probe, fresh charges
+        this.drill = newDrillState();           // fresh probe, cold drill
+        this.touchToasted = false;
         this.lander = new Lander(this, sp.x, sp.y, sp.vx, sp.vy);
         this.gameState = 'PLAYING';
         this.run.sorties++;
@@ -339,54 +358,47 @@ class RegolithScene extends Phaser.Scene {
         }
     }
 
-    finishLanding(verdict) {
-        this.gameState = 'LANDED';
-        this.terrain.clearPlume();
-        this.soundManager.stopEngine();
-        this.sortieScore(verdict);
+    touchdown(verdict) {
+        // M3e: a safe landing is no longer sortie-terminal -- the loop is
+        // land, drill, lift, bank (§4.4; §6.5 makes DRILLING a sub-state of
+        // landed). The verdict becomes information: a caption, a sound, and
+        // the probe stays down on its skids, controllable. Only a crash or
+        // banking ends the sortie now. The old pad-landing score retires with
+        // it -- the design's score ruling is purely banked cargo value (3f).
+        const L = this.lander;
+        if (this.touchToasted) return;
+        this.touchToasted = true;
         if (verdict === LAND_VERDICTS.VSAFE) {
             this.soundManager.playTouchdown();
-            let soft = this.lastSoft || 0;
-            if (soft > 0) this.showFloatText(this.lander.x, this.lander.y - 40, 'SOFT +' + soft, 0x66ff66);
-            this.showResult('TOUCHDOWN', '#66ff66', 'CLEAN LANDING', false);
-        } else if (verdict === LAND_VERDICTS.VOFFTARGET) {
+            this.showFloatText(L.x, L.y - 44, 'TOUCHDOWN -- CLEAN', 0x66ff66);
+        } else if (verdict === LAND_VERDICTS.VDAMAGED) {
             this.soundManager.playDamage();
-            this.showResult('LOST', '#ff4444', 'TOUCHED DOWN OUTSIDE THE ZONE\nSORTIE FAILED', true);
+            this.showFloatText(L.x, L.y - 44,
+                this.legsYielded > 0 ? 'HARD -- ' + this.legsYielded + ' STRUT(S)' : 'HARD LANDING', 0xff8800);
         } else {
-            this.soundManager.playDamage();
-            let msg = this.legsYielded > 0 ? this.legsYielded + ' STRUT(S) STRESSED' : 'HARD IMPACT';
-            this.showResult('HARD LANDING', '#ffcc00', msg, false);
+            this.soundManager.playTouchdown();
+            this.showFloatText(L.x, L.y - 44, 'TOUCHDOWN', 0x9fe8ff);
         }
         this.refreshHUD();
     }
 
-    sortieScore(verdict) {
-        let pts = 300;
-        if (verdict === LAND_VERDICTS.VSAFE) {
-            // gentle-touchdown bonus replaces the old fuel bonus: score what
-            // the first-contact speed was vs the clean-landing budget
-            this.lastSoft = Math.round(Math.max(0, THRESH.vLand - this.lander.impactVy) * 6);
-            pts += this.lastSoft;
-        } else pts = Math.round(pts * 0.4);
-        // precision: distance from pad/zone center
-        let level = this.levelConf;
-        let cx = this.lander.x, cy = this.lander.y + 18;
-        let dist = 999;
-        if (level.pads && level.pads.length) {
-            let best = null;
-            for (let p of level.pads) {
-                let pc = (p.x0 + p.x1) / 2;
-                let d = Math.abs(cx - pc);
-                if (best === null || d < best) best = d;
-            }
-            dist = best;
-        } else if (level.target) {
-            dist = Math.hypot(cx - level.target.cx, cy - level.target.cy);
-        }
-        this.lastPrecision = Math.round(dist);
-        pts += Math.max(0, 150 - Math.round(dist * 2));
-        this.score += pts;
+    punctureGeode(claim) {
+        // Table 4's geyser wildcard: the puncture is pure physics -- blast,
+        // carve, dust, and a proximity impulse that can be ridden as a free
+        // launch or turned into a crash. No direct damage: the world's
+        // hazards are all physics here, just like the drones' soft push.
+        const L = this.lander;
+        const dx = Math.round(L.x), sy = this.terrain.surfaceYAt(dx);
+        this.terrain.explosion(dx, sy + 12, 26);
+        this.terrain.carve(dx, sy + 16, 12, false);
+        this.soundManager.playCrash();
+        L.vy = -DRILL.geodeImpulse;
+        L.vx += (Math.random() - 0.5) * 30;
+        L.onGround = false;
+        this.run.depositState.set(claim.id, { ...claim, puncturedAt: this.run.elapsedS });
+        this.showFloatText(L.x, L.y - 60, 'GEODE ERUPTION', 0xffcc66);
     }
+
 
     showResult(title, color, sub, isDeath) {
         this.resultText.setText(title).setColor(color).setVisible(true);
@@ -524,6 +536,57 @@ class RegolithScene extends Phaser.Scene {
             this.predictor.update(time, dt);
             this.soundManager.updateEngine(this.lander.spool, !this.lander.dead && !this.lander.onGround);
             this.soundManager.setRcs(this.lander.rcsActive);
+            // drill (M3e): engage when settled over a claim -- siphon ticks
+            // through the M3d drain seam, heat can cook clathrate, geodes
+            // puncture. Disengage on liftoff, dry claim or full hold.
+            const dr = this.drill;
+            const L2 = this.lander;
+            L2.drilling = false;
+            if (this.drillEnabled !== false && !dr.engaged && L2.settled()) {
+                const found = claimUnderProbe(this.run, this.world.seed, this.world, L2.x);
+                if (found) {
+                    const stored = getDeposit(this.run, this.world.seed, found.id, this.world, found.cx - 500, found.cx + 500);
+                    const recent = stored.puncturedAt != null && this.run.elapsedS - stored.puncturedAt < 3;
+                    if (stored.erupts && !recent) this.punctureGeode(stored);
+                    else if (!stored.erupts) {
+                        // deployT is sticky per probe: a bounce that breaks
+                        // settled() must not restart the deploy animation --
+                        // the drill stays out, the siphon resumes
+                        dr.engaged = stored; dr.fired = false;
+                        this.showFloatText(L2.x, L2.y - 56, 'DRILL DEPLOYED', 0x9fe8ff);
+                    }
+                }
+            }
+            if (dr.engaged) {
+                const cl = dr.engaged;
+                if (!L2.settled() || claimDead(cl, this.run.elapsedS) || L2.cargoKg >= L2.shipCfg.holdCapacityKg - 0.01) {
+                    dr.engaged = null;
+                    this.fullCued = false;
+                    this.soundManager.setDrill(0);
+                } else {
+                    L2.drilling = true;
+                    const ev = stepDrill(dr, L2, this.terrain, cl, this.run, this.world.seed, this.world, dt);
+                    this.soundManager.setDrill(dr.deployT >= DRILL.deployS ? dr.rate : 0);
+                    if (ev.full && !this.fullCued) { this.fullCued = true; this.showFloatText(L2.x, L2.y - 56, 'HOLD FULL', 0xffcc66); }
+                    if (ev.ignited) {
+                        const ix = Math.round(cl.cx), iy = this.terrain.surfaceYAt(ix) + 10;
+                        drainMass(cl, this.run.elapsedS, 1e9);   // the pocket detonates: stripped
+                        this.terrain.explosion(ix, iy, 40);
+                        dr.engaged = null;
+                        this.soundManager.setDrill(0);
+                        this.onVolatileIgnite(ix, iy, DEPOSITS.TYPES[cl.type].label);
+                    }
+                }
+            } else {
+                coolDrill(dr, dt);
+                this.soundManager.setDrill(0);
+            }
+            // drill deploy/retract animation (the sprite tracks the state)
+            L2.drillExt = (dr.engaged || L2.drilling)
+                ? Math.min(1, L2.drillExt + dt / DRILL.deployS)
+                : Math.max(0, L2.drillExt - dt / 0.25);
+            // §6.6 boil-off hiss: exposed, live claims in the window
+            this.soundManager.setHiss(this.boilHissLevel());
             this.checkLanding(time, dt);
             this.checkFallenDust();
         } else {
@@ -592,20 +655,34 @@ class RegolithScene extends Phaser.Scene {
         if (L.onGround) {
             this.landingTimer += dt;
             // settle: give the suspension a beat to absorb, then judge the sortie
-            if (this.landingTimer > 0.6) {
+            if (this.landingTimer > 0.6 && !this.touchToasted) {
                 let verdict = L.assessLanding();
                 this.lastVerdict = verdict;
                 if (verdict === LAND_VERDICTS.VCRASHED) this.finishCrash({ x: L.x, y: L.y + 12 });
-                else this.finishLanding(verdict);
+                else this.touchdown(verdict);
             }
         } else {
             // brief hops off the legs shouldn't fully reset the settle clock
             this.landingTimer = Math.max(0, this.landingTimer - dt * 1.5);
+            if (this.landingTimer <= 0) this.touchToasted = false;
         }
     }
 
     checkFallenDust() {
         // dust resting on pads slowly buries them (self-inflicted hazard)
+    }
+
+    boilHissLevel() {
+        // §6.6: a soft hiss scaled to decay rate -- every exposed, live
+        // claim in the window contributes; capped so a crowded strip saturates
+        if (!this.terrain || !this.world) return 0;
+        const x0 = this.terrain.winX0, x1 = x0 + this.terrain.winCols;
+        const now = this.run.elapsedS;
+        let n = 0;
+        for (const d of resolveDeposits(this.run, this.world.seed, x0, x1, this.world)) {
+            if (d.exposedAtS != null && !d.erupts && !claimDead(d, now)) n++;
+        }
+        return Math.min(1, n * 0.34);
     }
 
     drawHUD(time, dt) {

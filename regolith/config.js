@@ -98,6 +98,25 @@ export const DEPOSITS = {
     HUSK_KG: 1,           // below this a claim reads EMPTY (the boil floor)
 };
 
+// the drill (M3e / §4.4, §6.2): deploys automatically when the settled probe
+// sits inside a claim's siphon radius. Throughput falls with landing offset
+// (the SIPHON table). Each kg siphoned carves the bore -- loose sand the CA
+// slumps back in, so a long session sinks the probe into its own hole. Heat
+// is the hair-trigger: sustained drilling cooks CLATHRATE (target or a
+// neighbour within heatRadius) through the plume-ignition path. Geodes
+// puncture on engagement: an eruption is a free launch if ridden, a crash if
+// it isn't -- physics does all of it, no direct damage.
+export const DRILL = {
+    deployS: 0.4,       // sprite deploy time before siphon starts
+    borePxPerKg: 0.6,   // bore depth carved per kg siphoned
+    boreR: 8,           // thin carve radius at the drill point
+    heatPerKg: 0.55,    // heat units per kg siphoned (clathrate cooks at ~5s of centre drilling)
+    heatDecay: 6,       // heat units/s cooled while not drilling
+    heatIgnite: 14,     // the cook-off threshold
+    heatRadius: 40,     // a neighbour claim this close catches the fuse too
+    geodeImpulse: 140,  // px/s upward launch on puncture
+};
+
 // radar ping (M3c / §4.2): the search phase's only sensor. Rate-limited by
 // recharge, not fuel -- the decision to ping is about information, not the
 // ascent budget. maxR ~2.3 s of travel: a bit past the min-zoom view.
