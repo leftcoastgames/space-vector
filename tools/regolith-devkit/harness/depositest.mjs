@@ -128,7 +128,7 @@ check('7  tutorial claims: 3 ICE pockets, clear of the pads', tutOk,
 const s1 = stripWorld(0x1111), s2 = stripWorld(0x2222);
 check('8  strip factory: per-run seeds, radar-only spec',
     s1.seed === 0x1111 && s2.seed === 0x2222 && s1.seed !== s2.seed
-    && s1.structures.length === 0 && s1.showDepositBeacons === false
+    && s1.structures.length === 0 && s1.preRevealDeposits === false
     && s1.gravPx === 10,
     `seeds ${s1.seed}/${s2.seed}, no structures, beacons off`);
 

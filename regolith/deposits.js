@@ -9,7 +9,7 @@
 // STRIP the radar (M3c) is the only sense; on TRAINING_GROUNDS the tutorial
 // claims render as beacons so the teaching world can be learned by eye.
 // No Phaser here except the thin DepositLayer view at the bottom.
-import { volatileAtCell, MAT, h32 } from './strata.js';
+import { volatileAtCell, MAT, h32, regolithDepthAt } from './strata.js';
 import { DEPOSITS } from './config.js';
 
 const u01 = (h) => (h >>> 0) / 4294967296;
@@ -197,40 +197,61 @@ export class DepositLayer {
         const deposits = resolveDeposits(this.run, scene.world.seed, x0, x1, scene.world);
         for (const d of deposits) {
             if (d.erupts) continue;   // geodes are silent hazards
-            // disclosure: beacons where the world shows them (the teaching
-            // world), discovered claims everywhere (the radar's work, M3c).
-            // M3d fix: the old beacon early-return shadowed this rule --
-            // THE STRIP's revealed claims could never render.
-            if (!d.discovered && !scene.world.showDepositBeacons) continue;
+            // disclosure (M3g): outlines where the radar has revealed them;
+            // the teaching world pre-reveals its tutorial claims. THE STRIP
+            // stays radar-only (§6.3).
+            if (!d.discovered && !scene.world.preRevealDeposits) continue;
             const live = liveMassKg(d, now);
             const dead = claimDead(d, now);
-            const sy = scene.terrain.surfaceYAt(Math.round(d.cx));
-            const y = sy - 34 - 6 * Math.sin(time / 300 + d.cx);
+            // THE OUTLINE (M3g, replaces the floating markers): the pocket's
+            // actual buried geometry drawn into the ground -- top follows the
+            // dunes at the band's burial depth, bottom at band thickness, so
+            // the player reads size AND depth straight off the sand. Bandless
+            // tutorial claims draw a nominal shallow pocket.
+            const base = d.baseKg != null ? d.baseKg : d.massKg;
             const col = dead ? 0x5a5a5a
                 : [0xffffff, 0x9fdcff, 0x2faab8, 0x9a9a9a, 0xd8d0ff, 0xaaffee, 0x9fc8ff][d.mat] || 0x9fc8ff;
-            g.lineStyle(2, col, dead ? 0.4 : 0.9);
-            g.strokeCircle(d.cx, y, 9);
-            g.lineBetween(d.cx, y + 9, d.cx, sy - 8);
-            // boil-off ring (M3d): only once the seal is broken -- a buried
-            // claim is inert and shows no clock. The ember arc tracks the
-            // remaining fraction of the exposed mass.
-            if (d.exposedAtS != null && !dead) {
-                const frac = Math.max(0, Math.min(1, live / Math.max(0.001, d.baseKg != null ? d.baseKg : d.massKg)));
-                g.lineStyle(2, 0x503028, 0.5);
-                g.strokeCircle(d.cx, y, 14);
-                g.lineStyle(2, 0xff9a4a, 0.95);
+            const x0c = Math.max(x0, Math.round(d.x0)), x1c = Math.min(x1, Math.round(d.x1));
+            if (x1c > x0c) {
+                const step = 8;
+                const top = [], bot = [];
+                for (let x = x0c; x <= x1c; x += step) {
+                    const ty = scene.terrain.surfaceYAt(x) + 10 + d.depth;
+                    top.push({ x, y: ty });
+                    bot.push({ x, y: ty + (d.thick > 0 ? d.thick : 24) });
+                }
+                const frac = dead ? 0
+                    : Math.max(0.08, Math.min(1, live / Math.max(0.001, base)));
+                g.fillStyle(col, dead ? 0.08 : 0.06 + 0.14 * frac);
+                g.fillPoints(top.concat(bot.slice().reverse()), true);
+                g.lineStyle(1.5, col, dead ? 0.3 : 0.5);
+                g.strokePoints(top, false);
+                // drain glow: an exposed claim brightens as it empties (the
+                // ember moved inside the rock)
+                if (d.exposedAtS != null && !dead) {
+                    g.fillStyle(0xff9a4a, 0.10 + 0.10 * (1 - frac));
+                    g.fillPoints(top.concat(bot.slice().reverse()), true);
+                }
+                // surface bracket: the span on the ground IS the siphon radius
+                g.lineStyle(2, col, dead ? 0.35 : 0.85);
                 g.beginPath();
-                g.arc(d.cx, y, 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac, false);
+                g.moveTo(d.x0, scene.terrain.surfaceYAt(Math.round(d.x0)) - 3);
+                for (let x = Math.round(d.x0); x <= Math.round(d.x1); x += 8)
+                    g.lineTo(x, scene.terrain.surfaceYAt(x) - 3);
+                g.lineTo(d.x1, scene.terrain.surfaceYAt(Math.round(d.x1)) - 3);
                 g.strokePath();
-            }
-            let t = this.labels.get(d.id);
-            const text = dead ? DEPOSITS.TYPES[d.type].label + ' EMPTY'
-                : DEPOSITS.TYPES[d.type].label + ' ' + Math.round(live) + 'kg';
-            const tint = dead ? '#8a8a8a' : '#9fe8ff';
-            if (t) { t.setText(text).setColor(tint).setPosition(d.cx + 14, y - 7).setVisible(true); }
-            else {
-                t = scene.add.text(d.cx + 14, y - 7, text, { fontFamily: 'Courier New', fontSize: '10px', color: tint }).setOrigin(0).setDepth(9);
-                this.labels.set(d.id, t);
+                g.lineBetween(d.x0, scene.terrain.surfaceYAt(Math.round(d.x0)) - 9, d.x0, scene.terrain.surfaceYAt(Math.round(d.x0)) + 2);
+                g.lineBetween(d.x1, scene.terrain.surfaceYAt(Math.round(d.x1)) - 9, d.x1, scene.terrain.surfaceYAt(Math.round(d.x1)) + 2);
+                // inline label at the region's centre: composition + live kg
+                let t = this.labels.get(d.id);
+                const text = dead ? 'EMPTY' : d.type + ' ' + Math.round(live) + 'kg';
+                const tint = dead ? '#8a8a8a' : '#d8f6ff';
+                const tyMid = scene.terrain.surfaceYAt(Math.round(d.cx)) + 10 + d.depth + (d.thick > 0 ? d.thick : 24) / 2;
+                if (t) { t.setText(text).setColor(tint).setPosition(d.cx, tyMid).setVisible(true); }
+                else {
+                    t = scene.add.text(d.cx, tyMid, text, { fontFamily: 'Courier New', fontSize: '10px', color: tint }).setOrigin(0.5).setDepth(9);
+                    this.labels.set(d.id, t);
+                }
             }
         }
     }

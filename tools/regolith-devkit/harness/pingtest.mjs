@@ -4,7 +4,7 @@
 //
 //   1  charge accounting  3 fires drain; +1 per 2.5 s exactly; no overfill;
 //                         partial recharge preserved across updates
-//   2  wavefront radius   r == 600·t across its life; expiry at 1400 px
+//   2  wavefront radius   r == 600·t across its life; expiry at PING.maxR
 //   3  crossing reveal    a claim reveals exactly when the front passes its
 //                         distance (±1 tick), reported once
 //   4  disclosure rules   discovered claims and geodes never re-reveal
@@ -51,11 +51,13 @@ const DT = 0.05;   // 50 ms ticks
     const r = new RadarState();
     const w = r.fire(0, 0);
     const rs = [];
-    for (let t = 0; t < 50; t++) {
+    let t = 0;
+    for (; t < PING.maxR / PING.speed / DT + 10; t++) {
         r.update(DT, () => [], () => 0);
         if (t === 1) rs.push(w.r);          // 2 ticks  = 0.10 s -> 60
         if (t === 10) rs.push(w.r);         // 11 ticks = 0.55 s -> 330
         if (t === 20) rs.push(w.r);         // 21 ticks = 1.05 s -> 630
+        if (r.wavefronts.length === 0) break;
     }
     const expired = r.wavefronts.length === 0;
     check('2  wavefront: radius == speed*t, expiry at maxR',

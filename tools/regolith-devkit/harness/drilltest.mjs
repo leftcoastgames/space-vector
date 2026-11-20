@@ -123,7 +123,9 @@ function terrain0() {
     return globalThis.__dT;
 }
 
-// [3] mass conservation: claim lost == cargo gained while under the cap
+// [3] mass conservation WITH boil (M3g): the drilled claim is exposed, so its
+// own half-life decay adds to the siphon drain -- claim lost == cargo gained
+// + boil, and the boil is bounded by the half-life over the elapsed time
 {
     resetRun();
     const run = getRun();
@@ -132,8 +134,10 @@ function terrain0() {
     tick(drill, lander, terrain0(), cl, run);   // deploy
     for (let i = 0; i < 20; i++) tick(drill, lander, terrain0(), cl, run);
     const drained = 120 - cl.massKg;
-    check('3  mass conservation: claim lost == cargo gained', close(drained, lander.cargoKg, 1e-9),
-        `claim -${drained.toFixed(3)} kg, hold +${lander.cargoKg.toFixed(3)} kg over 20 ticks`);
+    const boilBound = 120 * (1 - Math.pow(0.5, 2 / 90));   // 2 s of ICE decay
+    check('3  mass conservation: claim lost == cargo gained + bounded boil',
+        drained >= lander.cargoKg && drained - lander.cargoKg <= boilBound,
+        `claim -${drained.toFixed(3)} kg, hold +${lander.cargoKg.toFixed(3)} kg, boil ${(drained - lander.cargoKg).toFixed(3)} <= ${boilBound.toFixed(3)} kg`);
 }
 
 // [4] hold plateau: siphon stops at the cap, claim untouched after

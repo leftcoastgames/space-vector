@@ -40,7 +40,7 @@ export const SHIPS = {
         // longer legs (rest 20) with the SAME 4 px travel (min = rest - 4) --
         // the ride character is unchanged, the silhouette is bigger; they
         // splay 45 degrees via lander.legSpan (see integrate()).
-        legTune: { kPerKg: 0.606, dPerKg: 0.1414, rest: 20, min: 16 },
+        legTune: { kPerKg: 2.5, dPerKg: 1.0, rest: 20, min: 16, mu: 0.9 },
     },
 };
 
@@ -60,9 +60,9 @@ export const WORLDS = {
             { x: 1520, type: 'ICE', massKg: 140 },
             { x: 1900, type: 'ICE', massKg: 100 },
         ],
-        showDepositBeacons: true,
+        preRevealDeposits: true,
     },
-    THE_STRIP: { name: 'THE STRIP', seed: 0, structures: [], gravPx: 10, showDepositBeacons: false },
+    THE_STRIP: { name: 'THE STRIP', seed: 0, structures: [], gravPx: 10, preRevealDeposits: false },
 };
 
 // per-run THE STRIP world: same spec, the run's own seed
@@ -124,5 +124,7 @@ export const PING = {
     max: 3,          // charges held
     rechargeS: 2.5,  // one charge at a time
     speed: 600,      // wavefront px/s
-    maxR: 1400,      // wavefront expiry radius
+    maxR: 1800,      // wavefront expiry radius (M3g playtest: sweeps a little
+                     // past the visual area at every zoom -- min-zoom
+                     // half-diagonal is ~1000 px)
 };

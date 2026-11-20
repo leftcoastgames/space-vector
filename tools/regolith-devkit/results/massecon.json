@@ -24,10 +24,11 @@
     "rotAccel": 1.25,
     "maxRot": 0.85,
     "legTune": {
-      "kPerKg": 0.606,
-      "dPerKg": 0.1414,
+      "kPerKg": 2.5,
+      "dPerKg": 1,
       "rest": 20,
-      "min": 16
+      "min": 16,
+      "mu": 0.9
     }
   },
   "derived": {

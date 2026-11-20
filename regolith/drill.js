@@ -77,6 +77,10 @@ export function stepDrill(drill, lander, terrain, claim, run, seed, world, dt) {
     lander.cargoKg = Math.min(cap, lander.cargoKg + take);
     if (lander.shipCfg) lander.massKg = lander.shipCfg.dryMassKg + lander.fuelKg + lander.cargoKg;
     events.drained = take;
+    // the drill PIERCES the pocket (M3g): the first siphoned kg breaks the
+    // seal -- the exposure clock starts here, not when the (far shallower)
+    // terrain bore happens to reach the band
+    if (claim.exposedAtS == null) claim.exposedAtS = run.elapsedS;
 
     // the bore: each kg deepens the hole at the drill point -- loose sand
     // the slump CA pulls back in, sinking a lazy probe into its own hole

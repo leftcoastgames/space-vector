@@ -15,11 +15,11 @@
       },
       "cruise": {
         "zoom": 0.5,
-        "offCenter": 0,
+        "offCenter": 0.00012314426248849486,
         "alive": true
       },
-      "zoomIn": 1.265,
-      "zoomOut": 0.508
+      "zoomIn": 1.268,
+      "zoomOut": 0.507
     },
     "persist": {
       "dig": {
@@ -106,12 +106,12 @@
       },
       "r1": {
         "charges": 0,
-        "recharge": 0.45,
+        "recharge": 0.47,
         "wavefronts": [
           {
             "x": 714,
             "y": 66,
-            "r": 270
+            "r": 280
           },
           {
             "x": 714,
@@ -127,8 +127,19 @@
       },
       "r2": {
         "charges": 1,
-        "recharge": 0.56,
-        "wavefronts": []
+        "recharge": 0.58,
+        "wavefronts": [
+          {
+            "x": 714,
+            "y": 69,
+            "r": 1749
+          },
+          {
+            "x": 714,
+            "y": 72,
+            "r": 1659
+          }
+        ]
       },
       "disc": {
         "discovered": true,
@@ -143,7 +154,7 @@
       "ov0": {
         "base": 120,
         "hl": 90,
-        "t0": 0.4328333333333333
+        "t0": 0.4328666666666665
       },
       "ov1": {
         "mass": 118.53,
@@ -154,10 +165,10 @@
         "id": "c12",
         "base": 76,
         "hl": 45,
-        "t0": 2.0803500000000006
+        "t0": 2.0801666666666656
       },
       "far1": {
-        "mass": 67.19,
+        "mass": 67.17,
         "exposed": true,
         "t1": 10.1
       },
@@ -173,34 +184,34 @@
         "drill": {
           "engaged": true,
           "claimId": "ov0",
-          "rate": 5,
-          "heat": 0.78,
+          "rate": 4.98,
+          "heat": 0.68,
           "enabled": true,
-          "cargoKg": 6.242933333333327
+          "cargoKg": 1.245217984869882
         },
         "st": {
           "gameState": "PLAYING",
           "level": 1,
           "score": 0,
           "lastVerdict": 3,
-          "elapsedS": 3.4,
+          "elapsedS": 1.1,
           "sorties": 1,
           "highScore": 0,
           "plume": false,
           "lander": {
-            "x": 300,
-            "y": 1105.75,
-            "vx": 0,
-            "vy": -1.16,
-            "angle": 0,
+            "x": 300.45,
+            "y": 1091.61,
+            "vx": 1.3,
+            "vy": -4.14,
+            "angle": -0.0926,
             "spool": 0,
             "onGround": true,
             "dead": false,
             "legYields": 0,
             "fuelKg": 600,
-            "cargoKg": 6.242933333333327,
-            "massKg": 1206.2,
-            "bingoKg": 139.5,
+            "cargoKg": 1.245217984869882,
+            "massKg": 1201.2,
+            "bingoKg": 138.2,
             "canBank": true
           }
         },
@@ -209,10 +220,10 @@
           "type": "ICE",
           "cx": 300,
           "baseKg": 120,
-          "massKg": 113.76,
+          "massKg": 118.54,
           "halfLifeS": 90,
-          "discovered": false,
-          "exposed": false,
+          "discovered": true,
+          "exposed": true,
           "dead": false,
           "erupts": false
         },
@@ -222,34 +233,34 @@
         "drill": {
           "engaged": false,
           "claimId": null,
-          "rate": 5,
+          "rate": 4.98,
           "heat": 0,
           "enabled": true,
-          "cargoKg": 6.576283333333328
+          "cargoKg": 1.5766830366996445
         },
         "st": {
           "gameState": "PLAYING",
           "level": 1,
           "score": 0,
           "lastVerdict": 3,
-          "elapsedS": 5,
+          "elapsedS": 2.6,
           "sorties": 1,
           "highScore": 0,
           "plume": false,
           "lander": {
-            "x": 300,
-            "y": 980.26,
-            "vx": 0,
-            "vy": -76.34,
-            "angle": 0.0075,
+            "x": 306.29,
+            "y": 965.65,
+            "vx": 4.03,
+            "vy": -76.57,
+            "angle": -0.2507,
             "spool": 0,
             "onGround": false,
             "dead": false,
             "legYields": 0,
             "fuelKg": 600,
-            "cargoKg": 6.576283333333328,
-            "massKg": 1206.6,
-            "bingoKg": 133.1,
+            "cargoKg": 1.5766830366996445,
+            "massKg": 1201.6,
+            "bingoKg": 133,
             "canBank": true
           }
         }
@@ -260,67 +271,70 @@
         "level": 1,
         "score": 0,
         "lastVerdict": 3,
-        "elapsedS": 7.6,
+        "elapsedS": 5.3,
         "sorties": 1,
         "highScore": 0,
         "plume": false,
         "lander": {
-          "x": 10804.7,
-          "y": 853.15,
-          "vx": 0,
-          "vy": -14.98,
-          "angle": 0,
+          "x": 10802.8,
+          "y": 846.88,
+          "vx": -0.77,
+          "vy": -17.24,
+          "angle": 0.0984,
           "spool": 0,
           "onGround": false,
           "dead": false,
           "legYields": 0,
           "fuelKg": 600,
-          "cargoKg": 6.576283333333328,
-          "massKg": 1206.6,
-          "bingoKg": 123.7,
+          "cargoKg": 1.5766830366996445,
+          "massKg": 1201.6,
+          "bingoKg": 122.3,
           "canBank": true
         }
       },
-      "clat": "c21",
+      "clat": {
+        "id": "c21",
+        "x": 8205.7,
+        "y": 737.4673221013144
+      },
       "cooked": {
-        "st": {
-          "gameState": "RESULT",
-          "level": 1,
-          "score": 0,
-          "lastVerdict": 3,
-          "elapsedS": 24,
-          "sorties": 2,
-          "highScore": 0,
-          "plume": false,
-          "lander": {
-            "x": 8205.7,
-            "y": 749.73,
-            "vx": 0,
-            "vy": 3.45,
-            "angle": -0.0389,
-            "spool": 0,
-            "onGround": true,
-            "dead": true,
-            "legYields": 0,
-            "fuelKg": 600,
-            "cargoKg": 28.661484246230483,
-            "massKg": 1228.7,
-            "bingoKg": null,
-            "canBank": null
-          }
-        },
-        "claim": {
-          "id": "c21",
-          "type": "CLATHRATE",
-          "cx": 8205.7,
-          "baseKg": 64,
-          "massKg": 0,
-          "halfLifeS": 25,
-          "discovered": false,
-          "exposed": false,
-          "dead": true,
-          "erupts": false
-        }
+        "gs": "RESULT",
+        "tag": "probe-A",
+        "dsSize": 2,
+        "dsIds": [
+          "ov0",
+          "c21"
+        ],
+        "storedKg": 0,
+        "exposed": true,
+        "resolvedIds": [
+          "c12",
+          "c15",
+          "c16",
+          "c18",
+          "c20",
+          "c21",
+          "c22",
+          "c24",
+          "c28",
+          "c29",
+          "c31",
+          "c32",
+          "c33",
+          "c34",
+          "c37",
+          "c38",
+          "c39",
+          "c40",
+          "c41",
+          "c42",
+          "c43",
+          "c44",
+          "c46",
+          "c47",
+          "c48",
+          "c50"
+        ]
       }
     }
   },

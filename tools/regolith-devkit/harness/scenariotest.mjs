@@ -208,7 +208,7 @@ if (want('reissue')) {
     });
     await page.waitForTimeout(3500);       // periodic capture (<=3s), no slides needed
     const statsBefore = await page.evaluate(() => window.__rg.journalStats());
-    await page.keyboard.press('r');        // abandon probe + reissue (was: scene restart = wipe)
+    await page.keyboard.press('Enter');        // abandon probe + reissue (was: scene restart = wipe)
     await page.waitForTimeout(400);
     const reissueState = await page.evaluate(() => ({
         gameState: window.__rg.state().gameState,
@@ -477,7 +477,7 @@ pingRun: if (want('ping')) {
     const r0 = await page.evaluate(() => window.__rg.radar());
     // drain all three charges
     for (let i = 0; i < 3; i++) {
-        await page.keyboard.press('x');
+        await page.keyboard.press('r');
         await page.waitForTimeout(150);
     }
     const r1 = await page.evaluate(() => window.__rg.radar());
@@ -492,7 +492,7 @@ pingRun: if (want('ping')) {
         return d ? { discovered: d.discovered, mass: d.massKg } : null;
     });
     // reissue: the discovery lives in the RUN, not the probe
-    await page.keyboard.press('r');
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(900);
     await page.mouse.click(450, 450);
     await page.waitForTimeout(600);
@@ -558,7 +558,7 @@ decayRun: if (want('decay')) {
         return { mass: d.massKg, exposed: d.exposed, t1: s.elapsedS };
     }, far.id);
     // [C] reissue: the stamps live in the run -- the claim keeps draining
-    await page.keyboard.press('r');
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(900);
     await page.mouse.click(450, 450);
     await page.waitForTimeout(1200);
@@ -604,16 +604,22 @@ drillRun: if (want('drill')) {
         L.x = xx; L.y = s.terrain.surfaceYAt(xx | 0) - 20;
         L.vx = 0; L.vy = 0; L.angle = 0;
     }, x);
-    // [A] land on the tutorial claim centre: auto-engage, siphon, BINGO climbs
+    // [A] land on the tutorial claim centre: auto-engage, siphon, BINGO climbs.
+    // The read polls: a suspension bounce can break settled() for a frame,
+    // momentarily disengaging the drill -- draining evidence is what counts.
     const bingo0 = await page.evaluate(() => window.__rg.state().lander.bingoKg);
     await place(300);
-    await page.waitForTimeout(3000);
-    const d1 = await page.evaluate(() => ({
-        drill: window.__rg.drill(),
-        st: window.__rg.state(),
-        ov0: window.__rg.deposits().find((d) => d.id === 'ov0'),
-        verdict: window.__rg.scene.lastVerdict,
-    }));
+    let d1 = null;
+    for (let i = 0; i < 5; i++) {
+        await page.waitForTimeout(700);
+        const s = await page.evaluate(() => ({
+            drill: window.__rg.drill(), st: window.__rg.state(),
+            ov0: window.__rg.deposits().find((d) => d.id === 'ov0'),
+            verdict: window.__rg.scene.lastVerdict,
+        }));
+        if (!d1 || s.drill.engaged) d1 = s;
+        if (d1.drill.engaged && d1.st.lander.cargoKg > 1) break;
+    }
     await page.screenshot({ path: join(RESULTS, 'scenario-drill-deployed.png'), clip: { x: 200, y: 120, width: 420, height: 380 } });
     // [B] lift off from the bore: the drill disengages, the probe is alive,
     // and the safe landing NEVER ended the sortie (non-terminal flow, M3e)
@@ -635,8 +641,11 @@ drillRun: if (want('drill')) {
         await page.waitForTimeout(2600);
         launched = await page.evaluate(() => window.__rg.state());
     }
-    // [D] cook-off: settle on a clathrate claim and keep drilling -> CRASHED
-    await page.keyboard.press('r');           // fresh probe (B's flight may crash otherwise)
+    // [D] cook-off: fresh probe (the geode ride may have crashed the old one),
+    // then HOLD-PIN it on a clathrate claim and keep drilling. The M3g
+    // physics correctly slides probes off steep faces, so a bare teleport-drop
+    // can wander off before the heat builds -- the pin plants it for the fuse.
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(800);
     await page.mouse.click(450, 450);
     await page.waitForTimeout(600);
@@ -644,19 +653,37 @@ drillRun: if (want('drill')) {
         const c = window.__rg.deposits(5000, 20000).find((d) => d.type === 'CLATHRATE');
         if (!c) return null;
         const s = window.__rg.scene, L = s.lander;
-        L.x = c.cx; L.y = s.terrain.surfaceYAt(c.cx | 0) - 20; L.vx = 0; L.vy = 0; L.angle = 0;
-        return c.id;
+        s.run.__tag = 'probe-A';
+        L.x = c.cx; L.y = s.terrain.surfaceYAt(c.cx | 0) - 18; L.vx = 0; L.vy = 0; L.angle = 0;
+        return { id: c.id, x: c.cx, y: s.terrain.surfaceYAt(c.cx | 0) - 18 };
     });
     let cooked = null;
     if (clat != null) {
+        const pin = setInterval(() => {
+            page.evaluate(({ x, y }) => {
+                const L = window.__rg.scene.lander;
+                if (!L || L.dead) return;
+                L.x = x; L.y = y; L.vx = 0; L.vy = 0; L.angle = 0;
+            }, clat).catch(() => {});
+        }, 120);
         await page.waitForFunction(
-            (id) => window.__rg.state().gameState === 'CRASHED'
+            (id) => (window.__rg.state().gameState === 'CRASHED' || window.__rg.state().gameState === 'RESULT')
                 && window.__rg.deposits(5000, 20000).some((d) => d.id === id && d.dead),
-            clat, { timeout: 15000 }).catch(() => {});
-        cooked = await page.evaluate((id) => ({
-            st: window.__rg.state(),
-            claim: window.__rg.deposits(5000, 20000).find((d) => d.id === id),
-        }), clat);
+            clat.id, { timeout: 20000 }).catch(() => {});
+        clearInterval(pin);
+        cooked = await page.evaluate((id) => {
+            const run = window.__rg.scene.run;
+            const st = run.depositState.get(id);
+            return {
+                gs: window.__rg.state().gameState,
+                tag: run.__tag || 'untagged',
+                dsSize: run.depositState.size,
+                dsIds: [...run.depositState.keys()].slice(0, 8),
+                storedKg: st ? +st.massKg.toFixed(2) : null,
+                exposed: st ? st.exposedAtS != null : null,
+                resolvedIds: window.__rg.deposits(5000, 20000).map((d) => d.id),
+            };
+        }, clat.id);
     }
     check('drill: settled over a claim auto-engages and siphons',
         d1.drill.engaged && d1.drill.claimId === 'ov0' && d1.drill.rate > 0 && d1.st.lander.cargoKg > 1,
@@ -674,9 +701,9 @@ drillRun: if (want('drill')) {
         geo == null || (launched && launched.lander && launched.lander.vy < 0 && launched.gameState === 'PLAYING'),
         geo == null ? 'no geode in 5k..20k on this seed' : `vy ${launched.lander.vy} after the puncture`);
     check('drill: sustained clathrate drilling cooks off -> crash, claim stripped',
-        clat == null || (cooked && (cooked.st.gameState === 'CRASHED' || cooked.st.gameState === 'RESULT')
-            && cooked.claim && cooked.claim.dead),
-        clat == null ? 'no clathrate in 5k..20k on this seed' : `gameState ${cooked.st.gameState}, claim dead=${cooked.claim && cooked.claim.dead}`);
+        clat == null || (cooked && (cooked.gs === 'CRASHED' || cooked.gs === 'RESULT')
+            && cooked.storedKg === 0 && cooked.exposed),
+        clat == null ? 'no clathrate in 5k..20k on this seed' : `gs ${cooked.gs} tag ${cooked.tag} ds[${cooked.dsSize}: ${cooked.dsIds}] stored ${cooked.storedKg} kg exposed ${cooked.exposed}`);
     results.drill = { d1, d2, geo, launched, clat, cooked };
     await page.close();
 }

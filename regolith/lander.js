@@ -121,9 +121,13 @@ export class Lander {
         // legacy-exact scaling: the suspension coefficients are defined per
         // pre-M2 mass unit (0.0101 legacy units per kg) so the ride feel is
         // byte-identical at the reference load.
+        // M3g: kPerKg/dPerKg are applied against the LIVE mass every frame
+        // (see integrate) so static equilibrium sits ~2 px inside the travel
+        // at ANY load — the old once-at-spawn tuning bottomed the legs under
+        // cargo and the hull sank through the pads once landings stopped
+        // freezing the probe.
         this.legK = ship.legTune.kPerKg * this.massKg;      // spring FORCE per px
         this.legDamp = ship.legTune.dPerKg * this.massKg;   // damping FORCE per px/s
-        this.gripPerKg = 0.005555;           // lateral skid grip (0.55 per legacy unit)
         this.inertia = 52.52 * this.massKg;  // leg torque response preserved
         this.legSpan = 20;   // feet splayed 45° out from their mounts (M2h):
                              // horizontal offset == vertical drop (legRest)
@@ -297,6 +301,12 @@ export class Lander {
         let terrain = this.scene.terrain;
         let c = Math.cos(this.angle), s = Math.sin(this.angle);
 
+        // live per-mass suspension (M3g): recomputed every frame so the
+        // spring holds static equilibrium inside its travel at any load —
+        // empty tank or full hold, the resting compression is mass-independent
+        this.legK = this.shipCfg.legTune.kPerKg * this.massKg;
+        this.legDamp = this.shipCfg.legTune.dPerKg * this.massKg;
+
         let totalFx = 0, totalFy = 0, totalTorque = 0;
         let anyContact = false;
 
@@ -325,16 +335,31 @@ export class Lander {
                 // ground forces this much compression
                 let targetComp = Math.min(pen, this.legRest - this.legMin);
                 L.comp += (targetComp - L.comp) * Math.min(1, dt * 30);
-                // spring + damper push the hull UP (screen -y)
-                let fUp = L.comp * this.legK + Math.max(0, this.vy) * this.legDamp;
-                totalFy -= fUp;
-                // lateral grip: shear against horizontal velocity (force units)
-                let grip = -this.vx * this.gripPerKg * this.massKg;
-                if (L.yield) grip *= 0.12; // a stressed skid corner loses grip
-                totalFx += grip;
-                // torque about the center of mass
+                // spring + damper magnitude, directed along the TERRAIN
+                // NORMAL (M3g): on a slope the contact pushes perpendicular
+                // to the surface, not straight up — the uphill component is
+                // what lets the wide stance park on slopes instead of
+                // pivot-creeping downhill forever
+                let fN = L.comp * this.legK + Math.max(0, this.vy) * this.legDamp;
+                const sl = terrain.slopeAt(footX | 0, 4) / 8;   // per-px slope
+                const nl = Math.hypot(sl, 1);
+                const nx = sl / nl, ny = -1 / nl;
+                let fx = fN * nx, fy = fN * ny;
+                // Coulomb friction along the tangent with a static hold
+                // (M3g): skids on regolith grip until the slope exceeds
+                // atan(mu) (~42 deg at mu 0.9); a bent strut loses grip
+                const tx = 1 / nl, ty = sl / nl;
+                const vT = this.vx * tx + this.vy * ty;
+                let fT = -vT * 1.5 * this.massKg;
+                if (Math.abs(vT) < 1.5) fT = -vT * 40 * this.massKg;   // static hold
+                const fMax = this.shipCfg.legTune.mu * fN;
+                if (Math.abs(fT) > fMax) fT = Math.sign(fT) * fMax;
+                if (L.yield) fT *= 0.12;
+                fx += fT * tx; fy += fT * ty;
+                totalFx += fx; totalFy += fy;
+                // torque about the center of mass: r x F
                 let r = this.worldToLocal(footX, footY);
-                totalTorque += r.x * (-fUp) - r.y * grip;
+                totalTorque += r.x * fy - r.y * fx;
                 L.contact = true;
             } else {
                 L.comp += (0 - L.comp) * Math.min(1, dt * 14);
@@ -353,10 +378,13 @@ export class Lander {
 
         // hull crash check: hull vertices. The two bottom vertices beside the
         // leg mounts are the suspension-side vertices -- while a leg has
-        // contact, its vertex is handled by the spring above, not a crash.
+        // contact AND travel left, its vertex is handled by the spring above,
+        // not a crash. A BOTTOMED leg no longer exempts its vertex (M3g):
+        // bottoming under real weight with the hull reaching the ground is a
+        // hull impact, not a free sink-through.
         for (let vi = 0; vi < this.hull.length; vi++) {
-            if (vi === 3 && this.legs[1].contact) continue;
-            if (vi === 4 && this.legs[0].contact) continue;
+            if (vi === 3 && this.legs[1].contact && this.legs[1].comp < this.legRest - this.legMin - 0.5) continue;
+            if (vi === 4 && this.legs[0].contact && this.legs[0].comp < this.legRest - this.legMin - 0.5) continue;
             let v = this.hull[vi];
             let p = this.localToWorld(v.x, v.y);
             if (terrain.solidAt(p.x, p.y)) {

@@ -55,9 +55,9 @@ const terrainStub = {
     setPlume() {}, clearPlume() {}, jetOriginY: null,
 };
 
-function makeLander(inputs) {
+function makeLander(inputs, terrain = terrainStub) {
     const sceneStub = {
-        level: 1, terrain: terrainStub, lander: null,
+        level: 1, terrain, lander: null,
         ship: SHIPS.RL1, world: { gravPx: 10 },
         controls: { stab: true, sample: () => inputs() },
         add: anyStub,
@@ -195,6 +195,114 @@ function check(name, ok, detail = '') {
     const withHold = pred.ascentMargin(SHIPS.RL1.fuelCapacityKg, SHIPS.RL1.holdCapacityKg);
     check('5  ascent margin: massecon full-hold cross-check', withHold.reached && withHold.frac > 0.6 && withHold.frac < 0.85,
         `full hold margin ${(withHold.frac * 100).toFixed(1)}% (massecon band [60, 85])`);
+}
+
+// ------------------------------------------- M3g rest & slope suite --
+// The non-terminal landing flow (M3e) means the probe simulates forever
+// after touchdown, so the contact model must HOLD static equilibrium: live
+// per-mass springs, terrain-normal contact forces, Coulomb friction with a
+// static hold. These are the playtest regressions for that rework (the old
+// model slid forever on slopes and sank through the pads).
+const REST_FLOOR = 1080;
+function restTerrain(tanTheta = 0) {
+    const h = (x) => REST_FLOOR + tanTheta * (x - 714);
+    return {
+        surfaceYAt: (x) => h(x), surfaceY: (x) => h(x),
+        solidAt: (x, y) => y >= h(x),
+        slopeAt: (x, span) => tanTheta * 2 * span,
+        setPlume() {}, clearPlume() {}, jetOriginY: null,
+    };
+}
+// run frames until the probe rests (|vy| < 1 for 0.5 s) or timeout
+function settleRun(L, maxS = 8) {
+    let calm = 0, t = 0;
+    for (; t < maxS; t += DT) {
+        L.update(t, DT, 10);
+        if (L.onGround && Math.abs(L.vy) < 1) { calm += DT; if (calm >= 0.5) break; }
+        else calm = 0;
+    }
+    return t;
+}
+function dropProbe(massKind, tanTheta = 0) {
+    const terrain = restTerrain(tanTheta);
+    const L = makeLander(() => ({ rot: 0, thrust: 0, rcsX: 0, rcsY: 0, jet: false }), terrain);
+    if (massKind === 'empty') { L.fuelKg = 0; L.cargoKg = 0; }
+    if (massKind === 'fullhold') { L.cargoKg = SHIPS.RL1.holdCapacityKg; }
+    L.massKg = SHIPS.RL1.dryMassKg + L.fuelKg + L.cargoKg;
+    L.x = 714; L.y = REST_FLOOR - 60; L.vx = 0; L.vy = 0; L.angle = 0;
+    return { L, terrain };
+}
+
+// [6] rest equilibrium at three loads: settles fast, never sinks, hull stays
+// above ground (the pad sink-through regression)
+{
+    let ok = true, note = '';
+    for (const kind of ['empty', 'reference', 'fullhold']) {
+        const { L } = dropProbe(kind);
+        const t0 = settleRun(L);
+        let minHull = 1e9, maxDrift = 0;
+        const y0 = L.y;
+        let grounded = true;
+        for (let t = t0; t < t0 + 5; t += DT) {
+            L.update(t, DT, 10);
+            if (!L.onGround) grounded = false;
+            minHull = Math.min(minHull, REST_FLOOR - L.y);   // hull height above floor
+            maxDrift = Math.max(maxDrift, Math.abs(L.y - y0));
+        }
+        if (!ok) break;
+        if (!(grounded && minHull > 25 && maxDrift <= 1)) {
+            ok = false;
+            note = `${kind}: grounded=${grounded} minHullAboveGround=${minHull.toFixed(1)} drift=${maxDrift.toFixed(2)}`;
+        }
+    }
+    check('6  rest equilibrium: parks on its skids at 600/1200/1550 kg, never sinks',
+        ok, note || 'settles ≤1 px drift over 5 s, hull ≥25 px clear at every load');
+}
+
+// [7] slide stop: a 30 px/s touchdown on flat ground stops and STAYS stopped
+{
+    const { L, terrain } = dropProbe('reference');
+    L.vx = 30;
+    let t = 0, stoppedAt = -1;
+    for (; t < 6; t += DT) {
+        L.update(t, DT, 10);
+        if (stoppedAt < 0 && L.onGround && Math.abs(L.vx) < 0.5) stoppedAt = t;
+    }
+    const drift = Math.abs(L.x - 714);
+    const still = Math.abs(L.vx) < 0.5;
+    check('7  slide stop: a 30 px/s touchdown stops and stays stopped',
+        stoppedAt >= 0 && stoppedAt < 4 && still && drift < 150,
+        `stopped at ${stoppedAt.toFixed(2)} s, drift ${drift.toFixed(1)} px, final |vx| ${Math.abs(L.vx).toFixed(2)}`);
+}
+
+// [8] slope hold: parks on a 20-degree slope without sliding or tipping
+{
+    const { L } = dropProbe('reference', Math.tan(20 * Math.PI / 180));
+    settleRun(L);
+    const x0 = L.x;
+    let grounded = true;
+    for (let t = 10; t < 16; t += DT) {
+        L.update(t, DT, 10);
+        if (!L.onGround) grounded = false;
+    }
+    const drift = Math.abs(L.x - x0);
+    check('8  slope hold: parks on a 20 deg slope (no slide, no tip)',
+        grounded && drift < 8 && Math.abs(L.angle) < 20 * Math.PI / 180,
+        `drift ${drift.toFixed(1)} px over 6 s, angle ${(L.angle * 180 / Math.PI).toFixed(1)} deg`);
+}
+
+// [9] steep slope: 45 degrees exceeds the mu breakaway (atan 0.9 = 42 deg)
+// -- residual downhill accel g(sin45 - mu*cos45) ~ 0.71 px/s^2: it keeps
+// creeping downhill and never parks
+{
+    const { L } = dropProbe('reference', Math.tan(45 * Math.PI / 180));
+    settleRun(L, 4);
+    const x0 = L.x;
+    for (let t = 10; t < 18; t += DT) L.update(t, DT, 10);
+    const drift = Math.abs(L.x - x0);
+    check('9  steep slope: 45 deg breaks away and keeps sliding (never parks)',
+        drift > 12 && Math.abs(L.vx) > 2,
+        `drift ${drift.toFixed(1)} px over 8 s, vx ${L.vx.toFixed(2)} (residual accel ~0.71 px/s^2)`);
 }
 
 console.log(`\n${failed === 0 ? 'RESULT: PASS (landertest green)' : `RESULT: FAIL (${failed} failed)`}`);

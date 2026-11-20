@@ -68,7 +68,7 @@ class RegolithScene extends Phaser.Scene {
 
             this.controls = new Controls(this);
             this.controls.onAdvance = () => this.advance();
-            this.input.keyboard.on('keydown-R', () => this.requestRestart());
+            this.input.keyboard.on('keydown-ENTER', () => this.requestRestart());
             this.input.keyboard.on('keydown-SPACE', () => this.advance());
 
             this.lander = null;
@@ -551,8 +551,12 @@ class RegolithScene extends Phaser.Scene {
                     else if (!stored.erupts) {
                         // deployT is sticky per probe: a bounce that breaks
                         // settled() must not restart the deploy animation --
-                        // the drill stays out, the siphon resumes
+                        // the drill stays out, the siphon resumes. The drill
+                        // also REVEALS what it hits: a drilled claim is
+                        // discovered, so its exposure stamp can fire once the
+                        // bore surfaces the volatile (the boil clock starts).
                         dr.engaged = stored; dr.fired = false;
+                        stored.discovered = true;
                         this.showFloatText(L2.x, L2.y - 56, 'DRILL DEPLOYED', 0x9fe8ff);
                     }
                 }
