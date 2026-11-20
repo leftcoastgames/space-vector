@@ -15,7 +15,8 @@
     "rego:deposit": "node regolith-devkit/harness/depositest.mjs",
     "rego:ping": "node regolith-devkit/harness/pingtest.mjs",
     "rego:decay": "node regolith-devkit/harness/decaytest.mjs",
-    "rego:drill": "node regolith-devkit/harness/drilltest.mjs"
+    "rego:drill": "node regolith-devkit/harness/drilltest.mjs",
+    "rego:bench": "node regolith-devkit/harness/landbench.mjs"
   },
   "devDependencies": {
     "playwright": "^1.49.0"

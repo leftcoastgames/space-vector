@@ -107,6 +107,11 @@ export class Lander {
         // drill (M3e): deploy animation + siphon render state, driven by the scene
         this.drilling = false;
         this.drillExt = 0;
+        // M3h kinematic anchor: the settle window ends in a pinned rest state
+        this.anchored = false;
+        this.settleT = 0;
+        this.anchorSurfY = 0;
+        this.burialPx = 0;
 
         // two extending legs: hidden spring-damper skids hung below the hull,
         // rendered as struts whose length shows the suspension travel. Mounts
@@ -239,7 +244,7 @@ export class Lander {
         this.rcsFired = [];
         this.rcsActive = false;
         this.rcsUse = 0;
-        if ((inp.rcsX || inp.rcsY) && hasFuel) {
+        if ((inp.rcsX || inp.rcsY) && hasFuel && !this.anchored) {
             this.rcsUse = Math.min(1.5, Math.hypot(inp.rcsX, inp.rcsY) + Math.abs(inp.rot) * 0.5);
             this.vx += inp.rcsX * this.rcsAccel * dt;
             this.vy += inp.rcsY * this.rcsAccel * dt;
@@ -287,6 +292,33 @@ export class Lander {
             this.jetAcc = 0;
         }
 
+        // M3h kinematic anchor: the settle window (both struts loaded, slow,
+        // level) ends in a pinned rest state -- zero rigid-body simulation at
+        // rest is what makes landing reliable and drilling stable. Holding
+        // thrust spools the engine and un-pins back into the flight model;
+        // jettison still works while parked.
+        if (!this.anchored) {
+            // the gate tolerates a foot over a small dip: the anchored hold
+            // conforms down to the deeper support, so both skids meet ground
+            const want = this.onGround
+                && Math.abs(this.vx) < 3 && Math.abs(this.vy) < 5
+                && Math.abs(this.angleNorm(this.angle)) < 26 * Math.PI / 180;
+            this.settleT = want ? (this.settleT || 0) + dt : Math.max(0, (this.settleT || 0) - dt * 2);
+            if (this.settleT >= 0.3) this.doAnchor();
+        }
+        if (this.anchored) {
+            if (inp.thrust && this.spool > 0.25) {
+                // lift-off intent: the engine has authority -- release the pin
+                this.unAnchor();
+            } else {
+                this.anchoredHold(dt);
+                this.updatePlume();
+                this.updateScrape();
+                this.render(time);
+                return;
+            }
+        }
+
         // substep integration for crisp leg contacts
         let sub = 3;
         let sdt = dt / sub;
@@ -301,30 +333,47 @@ export class Lander {
         let terrain = this.scene.terrain;
         let c = Math.cos(this.angle), s = Math.sin(this.angle);
 
-        // live per-mass suspension (M3g): recomputed every frame so the
-        // spring holds static equilibrium inside its travel at any load —
-        // empty tank or full hold, the resting compression is mass-independent
+        // M3h raycast suspension: each strut is a two-force member casting
+        // along its own splayed axis from the mount. Compression = rest length
+        // minus hit distance (continuous, no penetration algebra); legs can
+        // EXTEND past rest (a slope loads the downhill strut and extends the
+        // uphill one instead of tipping), and the 3-ray ~8 px footprint
+        // bridges ripple noise instead of impaling it. Live per-mass
+        // spring/damper constants (M3g) so equilibrium holds at any load.
         this.legK = this.shipCfg.legTune.kPerKg * this.massKg;
         this.legDamp = this.shipCfg.legTune.dPerKg * this.massKg;
 
         let totalFx = 0, totalFy = 0, totalTorque = 0;
         let anyContact = false;
+        const travel = this.legRest - this.legMin;
 
         for (let L of this.legs) {
             let mountW = this.localToWorld(L.x, L.y);
-            // foot = mount + current extension along hull-down
             let outX = L.x < 0 ? -1 : 1;
-            let footLocal = { x: L.x + outX * this.legSpan * c, y: L.y + (this.legRest - L.comp) };
-            // account for hull rotation in the splay: project properly
-            let fx0 = L.x + outX * this.legSpan;
-            let fw = this.localToWorld(fx0, L.y + (this.legRest - L.comp));
-            let footX = fw.x, footY = fw.y;
+            // rest direction: mount -> the splayed rest foot (hull frame)
+            let restW = this.localToWorld(L.x + outX * this.legSpan, L.y + this.legRest);
+            let dvx = restW.x - mountW.x, dvy = restW.y - mountW.y;
+            let restLen = Math.hypot(dvx, dvy);
+            let dX = dvx / restLen, dY = dvy / restLen;
 
-            let groundY = terrain.surfaceYAt(footX | 0);
-            let pen = footY - groundY; // >0 means foot is below the surface
-            let contact = terrain.solidAt(footX, footY);
+            // sphere-bridging raycast: rays across a footprint along the strut
+            // axis, earliest hit wins. A SKIDding foot smears over ripple
+            // noise: the footprint widens with ground speed (M3h)
+            const footW = 4 + Math.min(4, Math.abs(this.vx) * 0.16);
+            let hit = Infinity;
+            for (let off = -footW; off <= footW; off += 4) {
+                const oX = -dY * off, oY = dX * off;
+                for (let l = 6; l <= restLen + this.shipCfg.legTune.ext; l += 2) {
+                    if (terrain.solidAt(mountW.x + dX * l + oX, mountW.y + dY * l + oY)) {
+                        hit = Math.min(hit, l);
+                        break;
+                    }
+                }
+            }
 
-            if (contact && pen >= 0) {
+            const contact = hit < Infinity;
+            let fx = 0, fy = 0;
+            if (contact) {
                 anyContact = true;
                 if (!this.hadContact) {
                     this.hadContact = true;
@@ -332,40 +381,58 @@ export class Lander {
                     this.impactVx = this.vx;
                     this.impactAngle = this.angle;
                 }
-                // ground forces this much compression
-                let targetComp = Math.min(pen, this.legRest - this.legMin);
-                L.comp += (targetComp - L.comp) * Math.min(1, dt * 30);
-                // spring + damper magnitude, directed along the TERRAIN
-                // NORMAL (M3g): on a slope the contact pushes perpendicular
-                // to the surface, not straight up — the uphill component is
-                // what lets the wide stance park on slopes instead of
-                // pivot-creeping downhill forever
-                let fN = L.comp * this.legK + Math.max(0, this.vy) * this.legDamp;
-                const sl = terrain.slopeAt(footX | 0, 4) / 8;   // per-px slope
+                const comp = restLen - hit;               // >0 compressed, <0 extended
+                // spring measured from FULL EXTENSION (the strut's hard stop
+                // bears weight): a leg dangling to lower ground still holds
+                // its share -- this is what lets the probe rest on slopes.
+                // Capped at the bottom: a fully-bottomed strut is a RIGID
+                // LINK -- it holds the hull at that height (the closing
+                // velocity is killed below), it never trampolines.
+                const cExt = Math.min((restLen + this.shipCfg.legTune.ext) - hit,
+                    this.shipCfg.legTune.ext + travel);
+                L.comp = Math.max(-this.shipCfg.legTune.ext, Math.min(travel, comp));
+                // mount-point velocity along the strut axis (damper input)
+                const r = this.worldToLocal(mountW.x, mountW.y);
+                const mvx = this.vx - this.angularVel * r.y;
+                const mvy = this.vy + this.angularVel * r.x;
+                const compRate = mvx * dX + mvy * dY;     // >0 = compressing, <0 = extending
+                // spring + BIDIRECTIONAL damper (a strut resists lengthening
+                // too -- compression-only damping is what made the probe
+                // pogo), no-tension capped (the strut pushes, never pulls)
+                let fN = cExt * this.legK + compRate * this.legDamp;
+                fN = Math.max(0, Math.min(fN, 25 * this.massKg));
+                // rigid stop: a bottomed strut kills any closing velocity --
+                // the hull rests at the stop instead of launching off it
+                if (cExt >= this.shipCfg.legTune.ext + travel) {
+                    const vClose = this.vx * dX + this.vy * dY;
+                    if (vClose > 0) { this.vx -= vClose * dX; this.vy -= vClose * dY; }
+                }
+                // the strut pushes along its own axis, AWAY from the ground
+                // (two-force member: compression pushes the mount up-strut)
+                fx = -fN * dX; fy = -fN * dY;
+                // Coulomb friction along the terrain tangent, with a static
+                // hold: skids grip until the slope exceeds atan(mu) (~42 deg
+                // at mu 0.9); a bent strut loses grip
+                const cx = mountW.x + dX * hit, cy = mountW.y + dY * hit;
+                const sl = terrain.slopeAt(cx | 0, 4) / 8;
                 const nl = Math.hypot(sl, 1);
-                const nx = sl / nl, ny = -1 / nl;
-                let fx = fN * nx, fy = fN * ny;
-                // Coulomb friction along the tangent with a static hold
-                // (M3g): skids on regolith grip until the slope exceeds
-                // atan(mu) (~42 deg at mu 0.9); a bent strut loses grip
                 const tx = 1 / nl, ty = sl / nl;
                 const vT = this.vx * tx + this.vy * ty;
                 let fT = -vT * 1.5 * this.massKg;
-                if (Math.abs(vT) < 1.5) fT = -vT * 40 * this.massKg;   // static hold
+                if (Math.abs(vT) < 1.5) fT = -vT * 40 * this.massKg;
                 const fMax = this.shipCfg.legTune.mu * fN;
                 if (Math.abs(fT) > fMax) fT = Math.sign(fT) * fMax;
                 if (L.yield) fT *= 0.12;
                 fx += fT * tx; fy += fT * ty;
                 totalFx += fx; totalFy += fy;
-                // torque about the center of mass: r x F
-                let r = this.worldToLocal(footX, footY);
-                totalTorque += r.x * fy - r.y * fx;
+                const rc = this.worldToLocal(cx, cy);
+                totalTorque += rc.x * fy - rc.y * fx;
                 L.contact = true;
             } else {
                 L.comp += (0 - L.comp) * Math.min(1, dt * 14);
                 L.contact = false;
             }
-            L.stress = Math.abs(L.comp) / (this.legRest - this.legMin);
+            L.stress = Math.min(1, Math.max(0, L.comp) / travel);
             if (L.contact && this.hadContact && this.impactVy > THRESH.yieldImpact && !L.yield) {
                 if (!L.yield) {
                     L.yield = true;
@@ -376,15 +443,21 @@ export class Lander {
 
         this.onGround = anyContact;
 
+        // skid friction resists rotation while any strut is grounded: the
+        // contact-plane angular brake that lets the settle window converge
+        // (stronger once nearly stopped -- the parked pose locks in)
+        const brake = Math.abs(this.vx) < 8 ? 14 : 8;
+        if (anyContact) this.angularVel *= Math.max(0, 1 - dt * brake);
+
         // hull crash check: hull vertices. The two bottom vertices beside the
-        // leg mounts are the suspension-side vertices -- while a leg has
-        // contact AND travel left, its vertex is handled by the spring above,
-        // not a crash. A BOTTOMED leg no longer exempts its vertex (M3g):
+        // leg mounts are the suspension-side vertices -- while a strut has
+        // contact AND travel left, its vertex is handled by the strut above,
+        // not a crash. A BOTTOMED strut no longer exempts its vertex (M3g):
         // bottoming under real weight with the hull reaching the ground is a
         // hull impact, not a free sink-through.
         for (let vi = 0; vi < this.hull.length; vi++) {
-            if (vi === 3 && this.legs[1].contact && this.legs[1].comp < this.legRest - this.legMin - 0.5) continue;
-            if (vi === 4 && this.legs[0].contact && this.legs[0].comp < this.legRest - this.legMin - 0.5) continue;
+            if (vi === 3 && this.legs[1].contact && this.legs[1].comp < travel - 0.5) continue;
+            if (vi === 4 && this.legs[0].contact && this.legs[0].comp < travel - 0.5) continue;
             let v = this.hull[vi];
             let p = this.localToWorld(v.x, v.y);
             if (terrain.solidAt(p.x, p.y)) {
@@ -443,6 +516,43 @@ export class Lander {
         return this.onGround && !this.dead
             && Math.abs(this.vx) < 3 && Math.abs(this.vy) < 6
             && Math.abs(this.angleNorm(this.angle)) < 12 * Math.PI / 180;
+    }
+
+    // settled (M3h): the drill gate is the ANCHOR -- the pinned rest state,
+    // not a velocity heuristic on a bouncing suspension
+    settled() {
+        return this.anchored && !this.dead;
+    }
+
+    // ----- kinematic anchor (M3h) -----
+    doAnchor() {
+        this.anchored = true;
+        this.anchorSurfY = this.scene.terrain.surfaceYAt(this.x | 0);
+        this.burialPx = 0;
+        this.vx = 0; this.vy = 0; this.angularVel = 0;
+    }
+
+    unAnchor() {
+        this.anchored = false;
+        this.settleT = 0;
+    }
+
+    // the anchored hold: feet ride the (possibly risen) surface, the hull
+    // conforms to the local stance slope, no rigid-body integration at all
+    anchoredHold(dt) {
+        const terrain = this.scene.terrain;
+        const x = this.x | 0;
+        const slopeAngle = Math.atan2(terrain.surfaceYAt(x + 20) - terrain.surfaceYAt(x - 20), 40);
+        const targetAngle = Math.max(-24 * Math.PI / 180, Math.min(24 * Math.PI / 180, slopeAngle));
+        const supportY = Math.max(terrain.surfaceYAt(x - 20), terrain.surfaceYAt(x + 20));
+        const targetY = supportY - 33;                     // skids kissed on the support
+        this.y += (targetY - this.y) * Math.min(1, dt * 8);
+        let da = targetAngle - this.angleNorm(this.angle);
+        this.angle += da * Math.min(1, dt * 6);
+        this.vx = 0; this.vy = 0; this.angularVel = 0;
+        // burial: how far the ground has RISEN around the anchor point --
+        // landslides feeding sand over the skids while the probe sits
+        this.burialPx = Math.max(0, terrain.surfaceYAt(x) - this.anchorSurfY);
     }
 
     assessLanding() {

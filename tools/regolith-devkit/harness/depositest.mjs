@@ -116,7 +116,7 @@ check('6  run merge: touched claims mutate, reset regenerates pure',
     `drained ${near.massKg} -> ${after.massKg} kg, discovered=${after.discovered}; reset -> ${fresh.massKg} kg pristine`);
 
 // [7] tutorial claims: the training overrides are ICE near the pads
-const tutorial = depositsMod.resolveDeposits(run2, SEED, 200, 2100, world)
+const tutorial = depositsMod.resolveDeposits(run2, SEED, 50, 2150, world)
     .filter((d) => d.id.startsWith('ov'));
 const tutOk = tutorial.length === 3 && tutorial.every((d) => d.type === 'ICE'
     && d.massKg >= 80 && d.massKg <= 150

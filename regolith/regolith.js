@@ -1,7 +1,7 @@
 // Regolith - Core Scene
 import { Regolith, LEVELS, W, H, VIEW_W, VIEW_H } from './terrain.js';
 import { getRun, resetRun } from './run.js';
-import { SHIPS, DEPOSITS, DRILL } from './config.js';
+import { SHIPS, DEPOSITS, DRILL, BURIAL } from './config.js';
 import { DepositLayer, resolveDeposits, getDeposit, tickExposure, liveMassKg, claimDead, drainMass } from './deposits.js';
 import { newDrillState, stepDrill, coolDrill, claimUnderProbe } from './drill.js';
 import { RadarState } from './radar.js';
@@ -392,6 +392,7 @@ class RegolithScene extends Phaser.Scene {
         this.terrain.explosion(dx, sy + 12, 26);
         this.terrain.carve(dx, sy + 16, 12, false);
         this.soundManager.playCrash();
+        if (L.anchored) L.unAnchor();          // the blast releases the pin
         L.vy = -DRILL.geodeImpulse;
         L.vx += (Math.random() - 0.5) * 30;
         L.onGround = false;
@@ -591,7 +592,21 @@ class RegolithScene extends Phaser.Scene {
                 : Math.max(0, L2.drillExt - dt / 0.25);
             // §6.6 boil-off hiss: exposed, live claims in the window
             this.soundManager.setHiss(this.boilHissLevel());
-            this.checkLanding(time, dt);
+            // burial (M3h): an anchored probe that let a landslide feed sand over
+        // its skids. Tolerable while shallow (warning); past the limit the
+        // probe is buried and lost -- legible, and it was watchable the
+        // whole time.
+        if (this.lander.anchored && this.lander.burialPx > 0) {
+            if (this.lander.burialPx >= BURIAL.dead) {
+                this.finishCrash({ x: this.lander.x, y: this.lander.y }, 'BURIED');
+            } else if (this.lander.burialPx >= BURIAL.warn && !this.burialWarned) {
+                this.burialWarned = true;
+                this.showFloatText(this.lander.x, this.lander.y - 56, 'SAND RISING -- LIFT OFF', 0xffcc66);
+            }
+        } else if (this.lander.burialPx < BURIAL.warn * 0.5) {
+            this.burialWarned = false;
+        }
+        this.checkLanding(time, dt);
             this.checkFallenDust();
         } else {
             this.predictor.update(time, dt); // clears its graphics

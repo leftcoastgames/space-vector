@@ -9,7 +9,7 @@
 // simtrace --expect check proves the retrofit changed nothing at reference
 // mass. Verified against the design doc's economy shape by
 // tools/regolith-devkit/harness/massecon.mjs (which imports this file).
-import { WORLDS as GEO_WORLDS } from './strata.js';
+import { WORLDS as GEO_WORLDS, surfaceHeightAt } from './strata.js';
 
 export const UNITS = {
     PX_PER_M: 6,          // world scale (1.62 m/s^2 lunar x 6 ~= 10 px/s^2)
@@ -40,7 +40,7 @@ export const SHIPS = {
         // longer legs (rest 20) with the SAME 4 px travel (min = rest - 4) --
         // the ride character is unchanged, the silhouette is bigger; they
         // splay 45 degrees via lander.legSpan (see integrate()).
-        legTune: { kPerKg: 2.5, dPerKg: 1.0, rest: 20, min: 16, mu: 0.9 },
+        legTune: { kPerKg: 2.5, dPerKg: 2.0, rest: 20, min: 16, mu: 0.9, ext: 2 },
     },
 };
 
@@ -52,16 +52,36 @@ export const SHIPS = {
 // §6.3 -- unrevealed claims are invisible and silent. Selection is M5's
 // title screen; stripWorld() resolves the seed.
 export const WORLDS = {
-    TRAINING_GROUNDS: {
-        ...GEO_WORLDS.TRAINING_GROUNDS,
-        gravPx: 10,
-        depositOverrides: [
-            { x: 300, type: 'ICE', massKg: 120 },
-            { x: 1520, type: 'ICE', massKg: 140 },
-            { x: 1900, type: 'ICE', massKg: 100 },
-        ],
-        preRevealDeposits: true,
-    },
+    TRAINING_GROUNDS: (() => {
+        // tutorial claim placement (M3g): each override x resolves to the
+        // FLATTEST nearby site (least relief over +-24 px, clear of the pads
+        // and their ramps) -- a teaching claim on a 42-degree dune face is
+        // not a lesson anyone needs
+        const flat = (x0) => {
+            const st = GEO_WORLDS.TRAINING_GROUNDS.structures || [];
+            const seed = GEO_WORLDS.TRAINING_GROUNDS.seed;
+            let best = x0;
+            let bestS = Math.abs(surfaceHeightAt(seed, x0 + 24) - surfaceHeightAt(seed, x0 - 24));
+            for (let x = x0 - 250; x <= x0 + 250; x += 16) {
+                // span-aware clearance: the claim's +-60 span must clear the
+                // pad's +170 ramp zone too (the M3b reachability contract)
+                if (st.some((s) => x >= s.x0 - 230 && x <= s.x1 + 230)) continue;
+                const rel = Math.abs(surfaceHeightAt(seed, x + 24) - surfaceHeightAt(seed, x - 24));
+                if (rel < bestS) { bestS = rel; best = x; }
+            }
+            return best;
+        };
+        return {
+            ...GEO_WORLDS.TRAINING_GROUNDS,
+            gravPx: 10,
+            depositOverrides: [
+                { x: flat(300), type: 'ICE', massKg: 120 },
+                { x: flat(1520), type: 'ICE', massKg: 140 },
+                { x: flat(1900), type: 'ICE', massKg: 100 },
+            ],
+            preRevealDeposits: true,
+        };
+    })(),
     THE_STRIP: { name: 'THE STRIP', seed: 0, structures: [], gravPx: 10, preRevealDeposits: false },
 };
 
@@ -108,13 +128,21 @@ export const DEPOSITS = {
 // it isn't -- physics does all of it, no direct damage.
 export const DRILL = {
     deployS: 0.4,       // sprite deploy time before siphon starts
-    borePxPerKg: 0.6,   // bore depth carved per kg siphoned
-    boreR: 8,           // thin carve radius at the drill point
+    subsidencePxPerKg: 0.9, // terrain removed from the claim's span per kg pulled
+    footGuard: 28,          // the probe's footing is never directly undermined
     heatPerKg: 0.55,    // heat units per kg siphoned (clathrate cooks at ~5s of centre drilling)
     heatDecay: 6,       // heat units/s cooled while not drilling
     heatIgnite: 14,     // the cook-off threshold
     heatRadius: 40,     // a neighbour claim this close catches the fuse too
     geodeImpulse: 140,  // px/s upward launch on puncture
+};
+
+// burial (M3h): sand sliding over the skids of an anchored probe. A little
+// is tolerable (the sensors foul); too much is the end of that probe --
+// landslides you ignored become your grave marker.
+export const BURIAL = {
+    warn: 10,   // px of rise at the feet: sensors fouling (HUD warning)
+    dead: 18,   // px of rise: BURIED -- probe lost
 };
 
 // radar ping (M3c / §4.2): the search phase's only sensor. Rate-limited by

@@ -157,7 +157,8 @@ function terrain0() {
         `hold ${lander.cargoKg} kg at cap, claim stayed ${before} kg`);
 }
 
-// [5] bore + sink: the surface under the probe drops ~ px/kg (real terrain)
+// [5] extraction subsidence: the probe's footing is PRESERVED and the claim's
+// span subsides instead (real terrain; the M3h footing-preservation contract)
 {
     resetRun();
     const run = getRun();
@@ -166,13 +167,15 @@ function terrain0() {
     const cx = 1500;
     t.slideTo(cx);
     const lander = probe(cx), cl = claimOf('ICE', 120, cx);
-    const surf0 = t.surfaceYAt(cx);
+    const surfAt = (x) => t.surfaceYAt(x);
+    const probe0 = surfAt(cx), far0 = surfAt(cx - 45);   // the cursor's reached side
     tick(drill, lander, t, cl, run);            // deploy
     for (let i = 0; i < 30; i++) tick(drill, lander, t, cl, run);
-    const drop = t.surfaceYAt(cx) - surf0;
-    const expect = lander.cargoKg * DRILL.borePxPerKg;
-    check('5  bore: the surface under the probe drops ~ px/kg drained', drop >= expect - 2 && drop <= expect + 4,
-        `drained ${lander.cargoKg.toFixed(1)} kg -> surface -${drop.toFixed(1)} px (expected ~${expect.toFixed(1)})`);
+    const probeDrop = surfAt(cx) - probe0;      // footing: must be intact
+    const farDrop = surfAt(cx - 45) - far0;     // span: must subside
+    check('5  extraction: footing preserved, the span subsides elsewhere',
+        probeDrop <= 0.5 && farDrop >= 0.3 && lander.cargoKg > 10,
+        `probe col ${probeDrop.toFixed(2)} px (protected), span col @-45 ${farDrop.toFixed(2)} px dropped, ${lander.cargoKg.toFixed(1)} kg pulled`);
 }
 
 // [6] heat cook-off: sustained clathrate drilling ignites once, ~25 kg in.
@@ -279,9 +282,11 @@ function terrain0() {
 {
     resetRun();
     const run = getRun();
-    const found = claimUnderProbe(run, seed, world, 300);
+    const { resolveDeposits } = globalThis.__dep;
+    const ov0 = resolveDeposits(run, seed, 50, 2150, world).find((d) => d.id === 'ov0');
+    const found = claimUnderProbe(run, seed, world, ov0.cx);
     check('11 detection: claimUnderProbe finds the claim (discovery-blind)',
-        found && found.id === 'ov0' && Math.abs(300 - found.cx) <= found.radius,
+        found && found.id === 'ov0' && Math.abs(ov0.cx - found.cx) <= found.radius,
         found ? `${found.id} @${found.cx} (undiscovered: ${!found.discovered})` : 'none');
 }
 

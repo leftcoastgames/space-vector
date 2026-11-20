@@ -25,10 +25,11 @@
     "maxRot": 0.85,
     "legTune": {
       "kPerKg": 2.5,
-      "dPerKg": 1,
+      "dPerKg": 2,
       "rest": 20,
       "min": 16,
-      "mu": 0.9
+      "mu": 0.9,
+      "ext": 2
     }
   },
   "derived": {

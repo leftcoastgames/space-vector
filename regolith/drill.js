@@ -45,7 +45,7 @@ export function claimUnderProbe(run, seed, world, x) {
 
 // mutable drill state, owned by the scene (one per probe)
 export function newDrillState() {
-    return { engaged: null, deployT: 0, rate: 0, heat: 0, boreAcc: 0, fired: false };
+    return { engaged: null, deployT: 0, rate: 0, heat: 0, extractAcc: 0, cursor: 0, fired: false };
 }
 
 // one drilling tick. Events returned on the object, never thrown:
@@ -82,15 +82,27 @@ export function stepDrill(drill, lander, terrain, claim, run, seed, world, dt) {
     // terrain bore happens to reach the band
     if (claim.exposedAtS == null) claim.exposedAtS = run.elapsedS;
 
-    // the bore: each kg deepens the hole at the drill point -- loose sand
-    // the slump CA pulls back in, sinking a lazy probe into its own hole
-    drill.boreAcc += take * DRILL.borePxPerKg;
-    if (drill.boreAcc >= 1) {
-        const dx = Math.round(lander.x);
-        const surf = terrain.surfaceYAt(dx);
-        const deep = Math.min(4, Math.floor(drill.boreAcc));
-        terrain.carve(dx, surf + deep - DRILL.boreR, DRILL.boreR, false);
-        drill.boreAcc -= deep;
+    // extraction subsidence (M3h): pulled mass leaves the claim's surface --
+    // spread by a marching cursor across the span EXCEPT the protected
+    // footing zone -- and the CA turns the subsidence into landslides where
+    // the terrain steepens. The probe's footing is never directly undermined;
+    // a slide reaching it is gameplay (see the burial meter).
+    drill.extractAcc = (drill.extractAcc || 0) + take * DRILL.subsidencePxPerKg;
+    if (drill.extractAcc >= 0.35) {
+        const spanCols = [];
+        for (let x = Math.round(claim.x0); x <= Math.round(claim.x1); x++) {
+            if (Math.abs(x - lander.x) > DRILL.footGuard) spanCols.push(x);
+        }
+        if (spanCols.length) {
+            let budget = Math.min(2, drill.extractAcc);
+            while (budget >= 0.1) {
+                const cx = spanCols[drill.cursor % spanCols.length];
+                const drop = Math.min(budget, 0.9);
+                if (terrain.lowerColumn(cx, drop)) { budget -= drop; drill.extractAcc -= drop; }
+                drill.cursor++;
+            }
+            if (drill.extractAcc < 0) drill.extractAcc = 0;
+        }
     }
 
     // heat: the plume-fringe fuse at lower intensity. Hair trigger is

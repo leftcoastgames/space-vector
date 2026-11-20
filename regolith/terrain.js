@@ -349,6 +349,20 @@ export class Regolith {
         return changed;
     }
 
+    // uniform single-column subsidence (M3h extraction): the siphon pulls
+    // mass out of the claim's span -- NOT under the probe's feet -- and the
+    // overburden settles. Bedrock untouched; the surface material re-derives
+    // from the new depth (exposure contract, M3a).
+    lowerColumn(x, px) {
+        const i = Math.round(x) - this.winX0;
+        if (i < 0 || i >= this.winCols) return false;
+        if (this.mat[i] === BEDROCK) return false;
+        const nh = this.hcol[i] + px;
+        this.hcol[i] = nh;
+        this.mat[i] = surfaceMatAt(this.seed, this.winX0 + i, nh, this.structures);
+        return true;
+    }
+
     explosion(x, y, r) {
         // hull crash: sand craters; bedrock and old glass hold their depth
         this.carve(x, y, r, false);

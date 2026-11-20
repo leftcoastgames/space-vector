@@ -15,7 +15,7 @@
       },
       "cruise": {
         "zoom": 0.5,
-        "offCenter": 0.00012314426248849486,
+        "offCenter": 0.0001234854966014609,
         "alive": true
       },
       "zoomIn": 1.268,
@@ -68,7 +68,7 @@
     "bank": {
       "afterBank": {
         "text": "BANKED",
-        "fuel": 536.9
+        "fuel": 537.1
       },
       "reissued": {
         "gameState": "READY",
@@ -116,18 +116,18 @@
           {
             "x": 714,
             "y": 69,
-            "r": 180
+            "r": 190
           },
           {
             "x": 714,
             "y": 72,
-            "r": 90
+            "r": 100
           }
         ]
       },
       "r2": {
         "charges": 1,
-        "recharge": 0.58,
+        "recharge": 0.56,
         "wavefronts": [
           {
             "x": 714,
@@ -154,7 +154,7 @@
       "ov0": {
         "base": 120,
         "hl": 90,
-        "t0": 0.4328666666666665
+        "t0": 0.4327533333333334
       },
       "ov1": {
         "mass": 118.53,
@@ -165,10 +165,10 @@
         "id": "c12",
         "base": 76,
         "hl": 45,
-        "t0": 2.0801666666666656
+        "t0": 2.0803899999999995
       },
       "far1": {
-        "mass": 67.17,
+        "mass": 67.19,
         "exposed": true,
         "t1": 10.1
       },
@@ -184,43 +184,43 @@
         "drill": {
           "engaged": true,
           "claimId": "ov0",
-          "rate": 4.98,
-          "heat": 0.68,
+          "rate": 5,
+          "heat": 1.78,
           "enabled": true,
-          "cargoKg": 1.245217984869882
+          "cargoKg": 3.244116579051378
         },
         "st": {
           "gameState": "PLAYING",
           "level": 1,
           "score": 0,
           "lastVerdict": 3,
-          "elapsedS": 1.1,
+          "elapsedS": 1.8,
           "sorties": 1,
           "highScore": 0,
           "plume": false,
           "lander": {
-            "x": 300.45,
-            "y": 1091.61,
-            "vx": 1.3,
-            "vy": -4.14,
-            "angle": -0.0926,
+            "x": 50.02,
+            "y": 1024.7,
+            "vx": 0,
+            "vy": 0,
+            "angle": 0.0434,
             "spool": 0,
             "onGround": true,
             "dead": false,
             "legYields": 0,
             "fuelKg": 600,
-            "cargoKg": 1.245217984869882,
-            "massKg": 1201.2,
-            "bingoKg": 138.2,
+            "cargoKg": 3.244116579051378,
+            "massKg": 1203.2,
+            "bingoKg": 134.3,
             "canBank": true
           }
         },
         "ov0": {
           "id": "ov0",
           "type": "ICE",
-          "cx": 300,
+          "cx": 50,
           "baseKg": 120,
-          "massKg": 118.54,
+          "massKg": 116.18,
           "halfLifeS": 90,
           "discovered": true,
           "exposed": true,
@@ -233,34 +233,34 @@
         "drill": {
           "engaged": false,
           "claimId": null,
-          "rate": 4.98,
+          "rate": 5,
           "heat": 0,
           "enabled": true,
-          "cargoKg": 1.5766830366996445
+          "cargoKg": 4.075959288954432
         },
         "st": {
           "gameState": "PLAYING",
           "level": 1,
           "score": 0,
           "lastVerdict": 3,
-          "elapsedS": 2.6,
+          "elapsedS": 3.4,
           "sorties": 1,
           "highScore": 0,
-          "plume": false,
+          "plume": true,
           "lander": {
-            "x": 306.29,
-            "y": 965.65,
-            "vx": 4.03,
-            "vy": -76.57,
-            "angle": -0.2507,
-            "spool": 0,
+            "x": 50.81,
+            "y": 1015.62,
+            "vx": 1.13,
+            "vy": -13.14,
+            "angle": 0.0306,
+            "spool": 0.965,
             "onGround": false,
             "dead": false,
             "legYields": 0,
-            "fuelKg": 600,
-            "cargoKg": 1.5766830366996445,
-            "massKg": 1201.6,
-            "bingoKg": 133,
+            "fuelKg": 589.1,
+            "cargoKg": 4.075959288954432,
+            "massKg": 1193.2,
+            "bingoKg": 131.3,
             "canBank": true
           }
         }
@@ -271,24 +271,24 @@
         "level": 1,
         "score": 0,
         "lastVerdict": 3,
-        "elapsedS": 5.3,
+        "elapsedS": 6,
         "sorties": 1,
         "highScore": 0,
         "plume": false,
         "lander": {
-          "x": 10802.8,
-          "y": 846.88,
-          "vx": -0.77,
-          "vy": -17.24,
-          "angle": 0.0984,
+          "x": 10804.7,
+          "y": 846.76,
+          "vx": 0,
+          "vy": -17.62,
+          "angle": 0,
           "spool": 0,
           "onGround": false,
           "dead": false,
           "legYields": 0,
-          "fuelKg": 600,
-          "cargoKg": 1.5766830366996445,
-          "massKg": 1201.6,
-          "bingoKg": 122.3,
+          "fuelKg": 587.3,
+          "cargoKg": 4.075959288954432,
+          "massKg": 1191.4,
+          "bingoKg": 121.6,
           "canBank": true
         }
       },

@@ -608,7 +608,11 @@ drillRun: if (want('drill')) {
     // The read polls: a suspension bounce can break settled() for a frame,
     // momentarily disengaging the drill -- draining evidence is what counts.
     const bingo0 = await page.evaluate(() => window.__rg.state().lander.bingoKg);
-    await place(300);
+    const ov0x = await page.evaluate(() => {
+        const d = window.__rg.deposits().find((dd) => dd.id === 'ov0');
+        return d ? Math.round(d.cx) : 300;
+    });
+    await place(ov0x);
     let d1 = null;
     for (let i = 0; i < 5; i++) {
         await page.waitForTimeout(700);
@@ -621,10 +625,11 @@ drillRun: if (want('drill')) {
         if (d1.drill.engaged && d1.st.lander.cargoKg > 1) break;
     }
     await page.screenshot({ path: join(RESULTS, 'scenario-drill-deployed.png'), clip: { x: 200, y: 120, width: 420, height: 380 } });
-    // [B] lift off from the bore: the drill disengages, the probe is alive,
-    // and the safe landing NEVER ended the sortie (non-terminal flow, M3e)
-    await page.evaluate(() => { const L = window.__rg.scene.lander; L.vy = -90; L.onGround = false; });
+    // [B] lift off from the bore: hold thrust -- the spool builds, the pin
+    // releases, the probe climbs out of its bore alive
+    await page.keyboard.down('Shift');
     await page.waitForTimeout(1500);
+    await page.keyboard.up('Shift');
     const d2 = await page.evaluate(() => ({
         drill: window.__rg.drill(), st: window.__rg.state(),
     }));
