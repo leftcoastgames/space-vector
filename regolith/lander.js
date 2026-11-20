@@ -32,24 +32,34 @@ export const THRESH = {
 
 // skid contact depth below hull center (the foot rest position). The
 // ballistic predictor probes the ground at this depth.
-export const WINGTIP_Y = 18;
+export const WINGTIP_Y = 29;   // skid rest depth below hull center (M2g hex:
+                               // mount y 14.72 + legRest 14); the predictor's
+                               // ground-contact offset
 
 // hex pod hull: 6-vertex outline, y-down local coords, ~40 px wide.
 // The two BOTTOM vertices (index 3 right, 4 left) sit beside the leg mounts
 // -- while a leg has contact, its neighbor vertex is the suspension point,
 // not a hull impact (see integrate()).
+// M2g: a REGULAR hexagon -- all six sides equal. Circumradius 17 with flat
+// top/bottom and points left/right: vertices at (+/-17, 0) and (+/-8.5,
+// +/-14.72) -- 34 x 29.4 px, near-identical footprint to the old hull so the
+// silhouette mass (and feel) carries over. The two bottom vertices are the
+// suspension-side vertices (see integrate()'s crash-check exemption).
+const HEX_R = 17;
+const HX = HEX_R / 2;           // 8.5
+const HY = HEX_R * Math.sqrt(3) / 2;   // 14.72
 const HULL_PTS = [
-    { x: -14, y: -16 }, { x: 14, y: -16 }, { x: 20, y: -6 },
-    { x: 14, y: 8 }, { x: -14, y: 8 }, { x: -20, y: -6 }
+    { x: -HX, y: -HY }, { x: HX, y: -HY }, { x: HEX_R, y: 0 },
+    { x: HX, y: HY }, { x: -HX, y: HY }, { x: -HEX_R, y: 0 }
 ];
-const HULL_PIPS = [[-5, -11], [5, -11]];        // nose marker pips
-const LEG_MOUNTS = [[-13, 4], [13, 4]];         // left, right (local)
-const SKID_Y = 18;                              // == WINGTIP_Y: foot rest depth
+const HULL_PIPS = [[-5, -10], [5, -10]];        // nose marker pips
+const LEG_MOUNTS = [[-HX, HY], [HX, HY]];       // the two bottom vertices
+const SKID_Y = 29;                              // foot rest depth: mount.y + legRest
 const RCS_PORTS = [
-    [-13, -14, -0.707, -0.707],   // upper-left, exhaust up-left
-    [13, -14, 0.707, -0.707],     // upper-right, exhaust up-right
-    [-16, 4, -0.707, 0.707],      // lower-left, exhaust down-left
-    [16, 4, 0.707, 0.707]         // lower-right, exhaust down-right
+    [-HX, -HY, -0.707, -0.707],   // upper-left vertex, exhaust up-left
+    [HX, -HY, 0.707, -0.707],     // upper-right vertex, exhaust up-right
+    [-HEX_R, 2, -0.707, 0.707],   // left point, exhaust down-left
+    [HEX_R, 2, 0.707, 0.707]      // right point, exhaust down-right
 ];
 const DRILL_MOUNT = { x: 0, y: 8 };             // reserved: M3 drill deploys here
 

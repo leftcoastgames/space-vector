@@ -124,6 +124,16 @@ class RegolithScene extends Phaser.Scene {
                             legYields: L.legs.filter((l) => l.yield).length,
                             fuelKg: +L.fuelKg.toFixed(1), cargoKg: L.cargoKg,
                             massKg: +L.massKg.toFixed(1),
+                            // BINGO: fuel needed to climb to the banking
+                            // ceiling at the current mass (the gauge tick);
+                            // canBank false = the tick is unreachable-red
+                            bingoKg: (s.gameState === 'PLAYING' && s.ascentMarginState)
+                                ? +(Math.max(0, s.ascentMarginState.reached
+                                    ? L.fuelKg - s.ascentMarginState.fuelLeftKg
+                                    : L.fuelKg)).toFixed(1)
+                                : null,
+                            canBank: (s.gameState === 'PLAYING' && s.ascentMarginState)
+                                ? !!s.ascentMarginState.reached : null,
                         } : null,
                     };
                 },
@@ -568,44 +578,57 @@ class RegolithScene extends Phaser.Scene {
         this.uiG.fillStyle(maxStress > 0.8 ? COLOR.danger : COLOR.ui, 0.85);
         this.uiG.fillRect(sx + s, sy + s, Math.max(0, (64 - 2) * s * Math.min(1, maxStress)), 4 * s);
 
-        // fuel gauge (M2d): vertical bar + kg readout, bottom-right of the
-        // HUD cluster. Danger tint under a quarter tank.
+        // fuel + cargo gauge cluster (M2g): two tall vertical bars with the
+        // BINGO tick living inside the fuel bar. BINGO = the fuel needed to
+        // climb to the banking ceiling at the CURRENT mass (the live ascent
+        // solver): filling the hold pushes the tick up, jettison drops it --
+        // the gauge makes the mass->fuel physics visible. Fuel under the tick
+        // = you can no longer bank; bar and tick blink red.
+        const fh = 120, barW = 12;
+        const fx = this.uiX(VIEW_W - 150), fy = this.uiY(28);
+        const cx = this.uiX(VIEW_W - 126);
         const fuelFrac = Math.max(0, Math.min(1, L.fuelKg / this.ship.fuelCapacityKg));
-        const fx = this.uiX(VIEW_W - 96), fy = this.uiY(28);
-        const fh = 48;
+        const cargoFrac = Math.max(0, Math.min(1, L.cargoKg / this.ship.holdCapacityKg));
+        const am = (this.gameState === 'PLAYING') ? this.ascentMarginState : null;
+        const bingoKg = am ? (am.reached ? Math.max(0, L.fuelKg - am.fuelLeftKg) : L.fuelKg) : 0;
+        const bingoFrac = Math.max(0, Math.min(1, bingoKg / this.ship.fuelCapacityKg));
+        // crossed = fuel at/below the tick, OR the solver says the ceiling is
+        // unreachable at all (tick pinned at the top — you need more than you
+        // have). This is the warning state: you can no longer bank.
+        const bingoCrossed = !am || !am.reached || L.fuelKg < bingoKg;
+        const blink = Math.floor(time / 250) % 2 === 0;
+        const warn = bingoCrossed && blink;
+        // fuel bar
         this.uiG.lineStyle(s, COLOR.ui, 0.6);
-        this.uiG.strokeRect(fx, fy, 10 * s, fh * s);
-        this.uiG.fillStyle(fuelFrac < 0.25 ? COLOR.danger : COLOR.ui, 0.85);
-        this.uiG.fillRect(fx + s, fy + fh * s * (1 - fuelFrac) + s, 8 * s, Math.max(0, (fh - 2) * s * fuelFrac));
+        this.uiG.strokeRect(fx, fy, barW * s, fh * s);
+        this.uiG.fillStyle(warn ? COLOR.danger : COLOR.ui, 0.85);
+        this.uiG.fillRect(fx + s, fy + fh * s * (1 - fuelFrac) + s, (barW - 2) * s, Math.max(0, (fh - 2) * s * fuelFrac));
+        // cargo bar (twin; amber = ore)
+        this.uiG.lineStyle(s, COLOR.ui, 0.6);
+        this.uiG.strokeRect(cx, fy, barW * s, fh * s);
+        this.uiG.fillStyle(0xffd24a, 0.85);
+        this.uiG.fillRect(cx + s, fy + fh * s * (1 - cargoFrac) + s, (barW - 2) * s, Math.max(0, (fh - 2) * s * cargoFrac));
+        // BINGO tick: a line across the fuel bar at the climb-burn height
+        const tickY = fy + fh * s * (1 - bingoFrac);
+        this.uiG.lineStyle(2 * s, bingoCrossed ? (blink ? COLOR.danger : COLOR.ui) : 0xffffff, 0.95);
+        this.uiG.lineBetween(fx - 2 * s, tickY, fx + barW * s + 2 * s, tickY);
+        // pooled readouts: combined fuel/cargo line under the bars, BINGO
+        // (with its kg figure) riding at the tick height, right of the bars
+        const underY = this.uiY(28 + fh + 6);
         if (this.labelPool['fuel']) {
-            this.labelPool['fuel'].setPosition(this.uiX(VIEW_W - 96), this.uiY(28 + fh + 4)).setScale(s)
-                .setText('FUEL ' + Math.round(L.fuelKg) + 'kg').setVisible(true);
+            this.labelPool['fuel'].setPosition(fx, underY).setScale(s)
+                .setText('FUEL ' + Math.round(L.fuelKg) + 'kg  CARGO ' + Math.round(L.cargoKg) + 'kg')
+                .setColor(warn ? '#ff4444' : '#00ffcc').setVisible(true);
         } else {
-            this.labelPool['fuel'] = this.add.text(this.uiX(VIEW_W - 96), this.uiY(28 + fh + 4), 'FUEL ' + Math.round(L.fuelKg) + 'kg', { fontFamily: 'Courier New', fontSize: '11px', color: '#00ffcc' }).setOrigin(0).setScale(s).setDepth(62);
+            this.labelPool['fuel'] = this.add.text(fx, underY, 'FUEL ' + Math.round(L.fuelKg) + 'kg  CARGO ' + Math.round(L.cargoKg) + 'kg', { fontFamily: 'Courier New', fontSize: '11px', color: '#00ffcc' }).setOrigin(0).setScale(s).setDepth(62);
         }
-
-        // ascent margin gauge (M2e): live "can I still bank" readout -- the
-        // tank fraction that remains after climbing to the banking ceiling
-        // from right here. Warn color under a quarter, flash under 3s of burn.
-        if (this.gameState === 'PLAYING' && this.ascentMarginState) {
-            const am = this.ascentMarginState;
-            const mdot = this.ship.mainThrustN / (this.ship.mainIspS * 9.80665);
-            const marginSecs = am.reached ? am.fuelLeftKg / mdot : 0;
-            const ax = this.uiX(VIEW_W - 96), ay = this.uiY(28 + fh + 22);
-            const frac = am.reached ? am.frac : 0;
-            const warn = marginSecs <= 3;
-            const blink = Math.floor(time / 250) % 2 === 0;
-            this.uiG.lineStyle(s, warn && blink ? COLOR.danger : COLOR.ui, 0.6);
-            this.uiG.strokeRect(ax, ay, 10 * s, fh * s);
-            this.uiG.fillStyle(warn && blink ? COLOR.danger : 0x66ff66, 0.85);
-            this.uiG.fillRect(ax + s, ay + fh * s * (1 - frac) + s, 8 * s, Math.max(0, (fh - 2) * s * frac));
-            if (this.labelPool['ascent']) {
-                this.labelPool['ascent'].setPosition(this.uiX(VIEW_W - 96), this.uiY(28 + fh * 2 + 26)).setScale(s)
-                    .setText(warn ? 'ASCENT ' + Math.ceil(marginSecs) + 's' : 'ASCENT ' + Math.round(frac * 100) + '%')
-                    .setColor(warn ? '#ff4444' : '#00ffcc').setVisible(true);
-            } else {
-                this.labelPool['ascent'] = this.add.text(this.uiX(VIEW_W - 96), this.uiY(28 + fh * 2 + 26), 'ASCENT', { fontFamily: 'Courier New', fontSize: '11px', color: '#00ffcc' }).setOrigin(0).setScale(s).setDepth(62);
-            }
+        const bingoText = 'BINGO ' + Math.round(bingoKg) + 'kg';
+        const bingoColor = bingoCrossed ? '#ff4444' : '#ffffff';
+        if (this.labelPool['ascent']) {
+            this.labelPool['ascent'].setPosition(cx + barW + 8, tickY - 6).setScale(s)
+                .setText(bingoText).setColor(bingoColor).setVisible(true);
+        } else {
+            this.labelPool['ascent'] = this.add.text(cx + barW + 8, tickY - 6, bingoText, { fontFamily: 'Courier New', fontSize: '11px', color: '#ffffff' }).setOrigin(0).setScale(s).setDepth(62);
         }
 
         // dust opacity warning: sensors fouled

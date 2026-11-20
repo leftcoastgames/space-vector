@@ -20,12 +20,18 @@ export const SHIPS = {
     RL1: {
         name: 'RL-1 Gervin',
         dryMassKg: 600,
-        fuelCapacityKg: 400,       // fuel tracked in MASS (kg), its own weight
+        fuelCapacityKg: 600,       // fuel tracked in MASS (kg), its own weight.
+                                   // M2g torchship retune: 600 kg @ Isp 42 s
+                                   // gives ~59 s of full throttle (was 16.9 s
+                                   // @ 400 kg / 18 s -- playtest: not enough
+                                   // margin for a deposit sortie, let alone a
+                                   // skim-return loop)
         holdCapacityKg: 350,       // volatile cargo cap (fills at M3)
-        mainThrustN: 4174.9175,    // -> 25.0495 px/s^2 at 1000 kg (identity)
-        mainIspS: 18,              // -> mdot ~= 23.7 kg/s at full throttle
+        mainThrustN: 4174.9175,    // -> 25.0495 px/s^2 at 1000 kg (identity;
+                                   // unchanged by M2g -- thrust is the feel)
+        mainIspS: 42,              // -> mdot ~= 10.14 kg/s at full throttle
         rcsThrustN: 474.4224,      // -> 2.8465 px/s^2 (identity)
-        rcsIspS: 22,               // cold-gas attitude/translation reserve
+        rcsIspS: 30,               // cold-gas attitude/translation reserve
         spoolUp: 2.2,              // PB spool lag, kept from the live build
         spoolDown: 5.0,
         rotAccel: 1.25,            // rad/s^2 attitude authority

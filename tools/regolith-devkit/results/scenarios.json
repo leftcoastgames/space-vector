@@ -1,7 +1,7 @@
 {
   "scenarios": {
     "travel": {
-      "distinctWinX0": 9,
+      "distinctWinX0": 7,
       "alive": true,
       "errors": 0
     },
@@ -18,8 +18,8 @@
         "offCenter": 0,
         "alive": true
       },
-      "zoomIn": 1.265,
-      "zoomOut": 0.508
+      "zoomIn": 1.266,
+      "zoomOut": 0.507
     },
     "persist": {
       "dig": {
@@ -31,7 +31,7 @@
         "now": 848.2337036132812,
         "stats": {
           "pages": 5,
-          "columns": 149
+          "columns": 151
         },
         "finite": true
       }
@@ -68,7 +68,7 @@
     "bank": {
       "afterBank": {
         "text": "BANKED",
-        "fuel": 290.2
+        "fuel": 536.5
       },
       "reissued": {
         "gameState": "READY",
@@ -77,7 +77,25 @@
       },
       "jet": {
         "cargo": 9.25,
-        "mass": 1009.3
+        "mass": 1209.3
+      }
+    },
+    "gauges": {
+      "base": {
+        "fuel": 600,
+        "bingo": 126,
+        "cargo": 0,
+        "canBank": true
+      },
+      "loaded": {
+        "bingo": 159,
+        "cargo": 300
+      },
+      "drained": {
+        "fuel": 40,
+        "bingo": 40,
+        "cargo": 0,
+        "canBank": false
       }
     }
   },

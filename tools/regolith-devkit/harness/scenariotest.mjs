@@ -393,6 +393,72 @@ bankRun: if (want('bank')) {
     await page.close();
 }
 
+// ---- scenario: gauges (M2g BINGO cluster: the tick tracks mass — cargo in
+//      pushes it up, jettison drops it; the cargo bar fills; screenshots) ----
+gaugeRun: if (want('gauges')) {
+    console.log('\n== scenario: gauges ==');
+    const errors = [];
+    const page = await openGame(errors);
+    try {
+        await page.waitForFunction(
+            'window.__rg.state().gameState === "PLAYING" && window.__rg.scene.lander', null, { timeout: 5000 });
+    } catch (e) {
+        check('gauges: sortie running', false, 'never reached PLAYING: ' + errors.slice(0, 3).join(' | '));
+        results.gauges = { aborted: true };
+        await page.close();
+        break gaugeRun;
+    }
+    // let the ascent solver tick once (2 Hz) so BINGO is populated, then PIN
+    // the probe at a fixed depth: BINGO depends on altitude too (deeper =
+    // more climb), so pinning isolates the mass effect the gauge must show
+    const pinAt = (y) => page.evaluate((py) => {
+        const L = window.__rg.scene.lander;
+        L.y = py; L.vy = 0;
+    }, y);
+    await pinAt(900);
+    await page.waitForTimeout(900);
+    const base = await page.evaluate(() => {
+        const s = window.__rg.state();
+        return { fuel: s.lander.fuelKg, bingo: s.lander.bingoKg, cargo: s.lander.cargoKg, canBank: s.lander.canBank };
+    });
+    // fill the hold: BINGO must RISE (more mass -> more climb fuel needed)
+    await page.evaluate(() => {
+        const L = window.__rg.scene.lander;
+        L.cargoKg = 300;
+        L.massKg = L.shipCfg.dryMassKg + L.fuelKg + L.cargoKg;
+    });
+    await pinAt(900);
+    await page.waitForTimeout(900);
+    const loaded = await page.evaluate(() => {
+        const s = window.__rg.state();
+        return { bingo: s.lander.bingoKg, cargo: s.lander.cargoKg };
+    });
+    await page.screenshot({ path: join(RESULTS, 'scenario-gauges-loaded.png'), clip: { x: 560, y: 0, width: 340, height: 320 } });
+    // drain the hold (bridge-side, deterministic — hold-J would take minutes
+    // for 300 kg), then cut fuel below BINGO to arm the warning state
+    await page.evaluate(() => {
+        const L = window.__rg.scene.lander;
+        L.cargoKg = 0;
+        L.massKg = L.shipCfg.dryMassKg + L.fuelKg + L.cargoKg;
+        L.fuelKg = 40;
+    });
+    await pinAt(900);
+    await page.waitForTimeout(900);
+    const drained = await page.evaluate(() => {
+        const s = window.__rg.state();
+        return { fuel: s.lander.fuelKg, bingo: s.lander.bingoKg, cargo: s.lander.cargoKg, canBank: s.lander.canBank };
+    });
+    await page.screenshot({ path: join(RESULTS, 'scenario-gauges-warning.png'), clip: { x: 560, y: 0, width: 340, height: 320 } });
+    check('gauges: BINGO rises as the hold fills', loaded.bingo > base.bingo + 8,
+        `bingo ${base.bingo} -> ${loaded.bingo} kg at ${loaded.cargo} kg cargo (pinned depth)`);
+    check('gauges: BINGO falls as cargo leaves', drained.bingo < loaded.bingo - 8,
+        `bingo ${loaded.bingo} -> ${drained.bingo} kg after drain`);
+    check('gauges: fuel below BINGO arms the warning state', !drained.canBank && drained.fuel <= drained.bingo,
+        `fuel ${drained.fuel} vs bingo ${drained.bingo}, canBank ${drained.canBank} (warning screenshots captured)`);
+    results.gauges = { base, loaded, drained };
+    await page.close();
+}
+
 // ---- aggregate ----
 await browser.close();
 server.kill();

@@ -182,15 +182,19 @@ function check(name, ok, detail = '') {
     check('5  ascent margin: full tank climbs to the ceiling', full.reached && full.frac > 0.05,
         `margin ${(full.frac * 100).toFixed(1)}% of tank`);
     check('5  ascent margin: margin shrinks as fuel burns (monotone)',
-        full.frac > mid.frac && mid.frac > half.frac && half.frac === 0,
-        `400kg ${(full.frac * 100).toFixed(0)}% > 300kg ${(mid.frac * 100).toFixed(0)}% > 200kg ${(half.frac * 100).toFixed(0)}% (0 = cannot bank)`);
+        full.frac > mid.frac && mid.frac > half.frac && half.frac > 0,
+        `600kg ${(full.frac * 100).toFixed(0)}% > 450kg ${(mid.frac * 100).toFixed(0)}% > 300kg ${(half.frac * 100).toFixed(0)}%`);
+    const starving = pred.ascentMargin(15, 0);           // a sliver of fuel: cannot bank
+    check('5  ascent margin: a fuel sliver cannot bank', !starving.reached && starving.frac === 0,
+        `15kg margin ${(starving.frac * 100).toFixed(0)}%`);
     check('5  ascent margin: matches the mirrored climb', Math.abs(full.frac - mirror) < 0.01,
         `sim ${(full.frac * 100).toFixed(1)}% vs mirror ${(mirror * 100).toFixed(1)}%`);
     // the massecon-predicted full-hold margin lands in band (cross-validation
-    // with the economy spec: massecon says ~19.8% for a full hold)
+    // with the economy spec: the M2g torchship economy banks at ~72% with a
+    // full hold -- comfortable sortie loops with the cargo lesson intact)
     const withHold = pred.ascentMargin(SHIPS.RL1.fuelCapacityKg, SHIPS.RL1.holdCapacityKg);
-    check('5  ascent margin: massecon full-hold cross-check', withHold.reached && withHold.frac > 0.1 && withHold.frac < 0.35,
-        `full hold margin ${(withHold.frac * 100).toFixed(1)}% (massecon band [10, 35])`);
+    check('5  ascent margin: massecon full-hold cross-check', withHold.reached && withHold.frac > 0.6 && withHold.frac < 0.85,
+        `full hold margin ${(withHold.frac * 100).toFixed(1)}% (massecon band [60, 85])`);
 }
 
 console.log(`\n${failed === 0 ? 'RESULT: PASS (landertest green)' : `RESULT: FAIL (${failed} failed)`}`);

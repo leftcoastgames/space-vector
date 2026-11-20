@@ -8,16 +8,19 @@
 // burn rates from Isp, hover times, the ascent-capacity curve — and asserts
 // the economy's shape invariants from the design doc §5:
 //
-//   A1 feel-continuity : loaded TWR at moon reference in [2.3, 2.7];
-//                        mainAccel in [23, 27] px/s² (the live feel, re-derived)
-//   A2 pacing          : full-throttle endurance in [15, 60] s;
-//                        hover time full tank in [30, 150] s, quarter tank in [8, 60] s
+//   A1 feel-continuity : reference-load accel in [24.5, 25.6] px/s² (the 1000 kg
+//                        identity — thrust is the feel, M2g kept it exact);
+//                        launch (full-tank) TWR in [1.8, 2.4] — the sag widened
+//   A2 pacing          : full-throttle endurance in [40, 90] s (torchship: a
+//                        sortie loop, not one descent);
+//                        hover full tank in [90, 180] s, quarter tank in [8, 60] s
 //   A3 plateau         : capacity == hold cap over a contiguous fuel band >= 20% of tank
-//   A4 the trade       : full tank + full hold banks with <= 30% tank left (tight but
-//                        possible); at 70% tank + full hold the climb FAILS —
-//                        "burn fuel, lift more" is a real lesson, not a caption
+//   A4 the trade       : full tank + full hold banks with >= 60% tank left
+//                        (comfortable loops); below ~BINGO the climb FAILS —
+//                        15% tank + full hold cannot bank, 25% can: "fly below
+//                        your ticket home and you keep the ore forever"
 //   A5 legibility      : the plateau's lower edge (hold-limited -> physics-limited)
-//                        sits in [0.55, 0.90] of the tank — the optimum is interior,
+//                        sits in [0.10, 0.45] of the tank — the optimum is interior,
 //                        never at either extreme
 //
 //   node tools/regolith-devkit/harness/massecon.mjs        # asserts + tables + JSON
@@ -144,17 +147,24 @@ for (const c of curve) {
 const plateauWidthFrac = (bestRun - 1) / N;   // conservative: points strictly inside
 const fullFull = climbSim(S.fuelCapacityKg, S.holdCapacityKg);
 const midFull = climbSim(S.fuelCapacityKg * 0.70, S.holdCapacityKg);
+// M2g BINGO boundary: the tank fraction below which a full hold cannot bank
+const lowFull = climbSim(S.fuelCapacityKg * 0.15, S.holdCapacityKg);
+const quartFull = climbSim(S.fuelCapacityKg * 0.25, S.holdCapacityKg);
+// reference-load accel: the 1000 kg identity anchor (thrust is the feel)
+const accelRefPx = accelPx(S.mainThrustN, 1000);
 
 const asserts = [
-    assertBand('A1 loaded TWR (feel continuity)', twrLoaded, 2.3, 2.7),
-    assertBand('A1 mainAccel px/s² (feel continuity)', accelLoadedPx, 23, 27),
-    assertBand('A2 full-throttle endurance s', enduranceS, 15, 60),
-    assertBand('A2 hover full tank s', fullHoverS, 30, 150),
+    assertBand('A1 launch TWR full tank', twrLoaded, 1.8, 2.4),
+    assertBand('A1 reference-load accel px/s² (identity)', accelRefPx, 24.5, 25.6),
+    assertBand('A1 full-tank accel px/s²', accelLoadedPx, 19, 23),
+    assertBand('A2 full-throttle endurance s', enduranceS, 40, 90),
+    assertBand('A2 hover full tank s', fullHoverS, 90, 180),
     assertBand('A2 hover quarter tank s', quarterHoverS, 8, 60),
     { name: 'A3 plateau width >= 20% of tank', pass: plateauWidthFrac >= 0.20, value: +plateauWidthFrac.toFixed(3), band: [0.2, 1] },
-    { name: 'A4 full tank + full hold banks, <=30% left', pass: fullFull.reached && fullFull.margin <= 0.30, value: fullFull.reached ? +fullFull.margin.toFixed(3) : 'FAIL', band: [0, 0.3] },
-    { name: 'A4 70% tank + full hold fails to bank', pass: !midFull.reached, value: midFull.reached ? 'climbs' : `apex ${Math.round(midFull.apexPx)}/${W.climbPx}px`, band: ['apex<climb'] },
-    assertBand('A5 plateau lower edge (interior optimum)', lowerEdge, 0.55, 0.9),
+    { name: 'A4 full tank + full hold banks, >=60% left', pass: fullFull.reached && fullFull.margin >= 0.60, value: fullFull.reached ? +fullFull.margin.toFixed(3) : 'FAIL', band: [0.6, 1] },
+    { name: 'A4 15% tank + full hold fails to bank (below BINGO)', pass: !lowFull.reached, value: lowFull.reached ? 'climbs' : `apex ${Math.round(lowFull.apexPx)}/${W.climbPx}px`, band: ['apex<climb'] },
+    { name: 'A4 25% tank + full hold banks (BINGO boundary)', pass: quartFull.reached, value: quartFull.reached ? `margin ${(+quartFull.margin.toFixed(3))}` : 'FAIL', band: ['banks'] },
+    assertBand('A5 plateau lower edge (interior optimum)', lowerEdge, 0.10, 0.45),
 ];
 
 // ----- report -----
