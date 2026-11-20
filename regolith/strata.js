@@ -31,8 +31,9 @@
 
 // Material ids. 0/1/2 MUST stay numerically aligned with terrain.js's private
 // SAND/GLASS/BEDROCK so spliced pages render and slump correctly (M1b unifies
-// the constants). ROCK is new with strata and only reachable by digging.
-export const MAT = { SAND: 0, GLASS: 1, BEDROCK: 2, ROCK: 3 };
+// the constants). ROCK is new with strata and only reachable by digging. 4-6
+// are the M3a volatile rock bands (buried, non-slumping, reactive).
+export const MAT = { SAND: 0, GLASS: 1, BEDROCK: 2, ROCK: 3, CO2: 4, CLATHRATE: 5, ICE: 6 };
 
 export const PAGE_COLS = 64;      // columns per materialized page
 export const FEATURE_CELL = 512;  // px per feature-lattice cell
@@ -129,7 +130,67 @@ export function tectonicAt(seed, x) {
     return 0;
 }
 
-// ----------------------------------------------------------- stratigraphy --
+// ------------------------------------------------- volatile bands (M3a) --
+// Volatile rock bands are GENERATED from the seed on their own cell lattice
+// (replacing the launch-time static VOLATILES array): every column can ask
+// bandAtX(seed, x) for its buried pocket -- pure, deterministic, page-parallel
+// (bands sit fully inside their cell, same exclusion discipline as features).
+// Bands live BELOW the regolith (top = surface + regolith + offset), so a
+// pristine page never exposes one: fresh pages still owe the CA nothing, and
+// only digging (a journaled hcol change) can reveal them. Deposit objects
+// (M3b) wrap these same cells into claims, so band and claim always agree.
+
+// per-material behaviour. ablate = px/s the exposed surface sinks into the
+// band (vacuum boil-off, the visible half of Table 3's clocks); plume = the
+// reaction to hot engine exhaust at the plume's ground contact.
+export const VOLATILE_PROPS = {
+    [MAT.CO2]:       { ablate: 1.6, plume: 'sublimate', label: 'FROZEN CO2' },
+    [MAT.CLATHRATE]: { ablate: 0.9, plume: 'ignite',    label: 'CLATHRATE' },
+    [MAT.ICE]:       { ablate: 0.35, plume: 'none',     label: 'WATER ICE' },
+};
+export const isVolatile = (m) => m >= MAT.CO2 && m <= MAT.ICE;
+
+const VOL_CELL = 384;         // px per volatile-lattice cell (own lattice)
+const VOL_TUNE = {
+    CHANCE: 0.55,             // fraction of cells that carry a band
+    TYPE_ROLL: [              // cumulative type mix of the bands that exist
+        { upTo: 0.40, mat: MAT.ICE },
+        { upTo: 0.75, mat: MAT.CO2 },
+        { upTo: 1.00, mat: MAT.CLATHRATE },
+    ],
+    WIDTH: [90, 200],         // px span, fully inside the cell
+    DEPTH: [14, 60],          // px below the local regolith bottom
+    THICK: [24, 64],          // px of band thickness
+};
+
+// one band per cell max, fully inside the cell behind an 8 px margin
+export function volatileAtCell(seed, ci) {
+    const roll = u01(h32(seed, ci, 401));
+    if (roll >= VOL_TUNE.CHANCE) return null;
+    const tr = u01(h32(seed, ci, 402));
+    let material = MAT.ICE;
+    for (const t of VOL_TUNE.TYPE_ROLL) { if (tr < t.upTo) { material = t.mat; break; } }
+    const w = VOL_TUNE.WIDTH[0] + u01(h32(seed, ci, 403)) * (VOL_TUNE.WIDTH[1] - VOL_TUNE.WIDTH[0]);
+    const margin = 8;
+    const cx = ci * VOL_CELL + w / 2 + margin
+        + u01(h32(seed, ci, 404)) * (VOL_CELL - w - 2 * margin);
+    const depth = VOL_TUNE.DEPTH[0] + u01(h32(seed, ci, 405)) * (VOL_TUNE.DEPTH[1] - VOL_TUNE.DEPTH[0]);
+    const thick = VOL_TUNE.THICK[0] + u01(h32(seed, ci, 406)) * (VOL_TUNE.THICK[1] - VOL_TUNE.THICK[0]);
+    return { material, cx, halfW: w / 2, depth, thick };
+}
+
+// the buried band under world column x (absolute depths: top/bottom measured
+// from the local pristine surface), or null. O(1): the band lies inside its
+// own cell, so only the containing cell can cover x.
+export function bandAtX(seed, x) {
+    const b = volatileAtCell(seed, Math.floor(x / VOL_CELL));
+    if (!b || Math.abs(x - b.cx) > b.halfW) return null;
+    const surf = surfaceHeightAt(seed, x);
+    const top = surf + regolithDepthAt(seed, x) + b.depth;
+    return { material: b.material, cx: b.cx, x0: b.cx - b.halfW, x1: b.cx + b.halfW, top, bottom: top + b.thick, depth: b.depth, thick: b.thick };
+}
+
+// ------------------------------------------------------- stratigraphy --
 
 export function regolithDepthAt(seed, x) {
     return T.REGOLITH_MIN + valueNoise1D(seed, x, T.REGOLITH_WL, 51) * (T.REGOLITH_MAX - T.REGOLITH_MIN);
@@ -139,9 +200,8 @@ export function bedrockTopAt(seed, x) {
     return (WORLD_H - 30) - valueNoise1D(seed, x, T.BEDROCK_WL, 61) * 50;
 }
 
-// M3 extension point: bands shaped { material, topAt(seed,x), bottomAt(seed,x) }.
-// geologyAt scans these before falling through to ROCK. Empty at launch.
-export const VOLATILES = [];
+// (The launch-time static VOLATILES array is gone: bands are generated from
+// the seed per volatileAtCell/bandAtX above -- same extension role, now pure.)
 
 // World specs (ledger #9). The tutorial world is a FIXED seed with its pads
 // encoded as structures: they regenerate as part of the base state at zero
@@ -161,16 +221,27 @@ export const WORLDS = {
 
 // What material is the rock made of at world (x, y)? Depth is measured from
 // the (final, feature-inclusive) surface. Above-surface queries read SAND.
+// Volatile bands are scanned between the regolith and the bedrock (M3a).
 export function geologyAt(seed, x, y) {
     const surf = surfaceHeightAt(seed, x);
     if (y < surf) return MAT.SAND;
     if (y - surf < regolithDepthAt(seed, x)) return MAT.SAND;
-    for (let i = 0; i < VOLATILES.length; i++) {
-        const band = VOLATILES[i];
-        if (y >= band.topAt(seed, x) && y < band.bottomAt(seed, x)) return band.material;
-    }
+    const band = bandAtX(seed, x);
+    if (band && y >= band.top && y < band.bottom) return band.material;
     if (y >= bedrockTopAt(seed, x)) return MAT.BEDROCK;
     return MAT.ROCK;
+}
+
+// The surface material for a column KNOWN to be dug to height h (terrain's
+// journaled hcol). The pristine page's material comes from sampleColumn; this
+// answers the dig: past the pristine surface the stratigraphy takes over, so
+// carving into a band exposes the volatile and ablation through it exposes
+// the caprock. Derived, never stored -- journals only carry heights, and the
+// material follows them for free on replay (M3a contract).
+export function surfaceMatAt(seed, x, h, structures = null) {
+    const pristine = sampleColumn(seed, x, structures);
+    if (h <= pristine.h + 0.25) return pristine.mat;
+    return geologyAt(seed, x, h);
 }
 
 // ---------------------------------------------------------------- features --

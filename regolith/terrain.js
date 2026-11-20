@@ -17,7 +17,7 @@
 // never see window indices. M1b scope note: window columns are regenerated
 // pristine on eviction -- edits persist only while in-window until M1c's
 // edit journals arrive (asserted as truth by seamtest).
-import { sampleColumn, PAGE_COLS as PAGE } from './strata.js';
+import { sampleColumn, PAGE_COLS as PAGE, MAT, VOLATILE_PROPS, isVolatile, surfaceMatAt } from './strata.js';
 
 export const W = 1600;      // camera reference width: the min-zoom view (zoom 0.5)
                             // frames exactly this span; NOT a world bound anymore
@@ -29,8 +29,11 @@ export const VIEW_H = 600;
 export const WIN_COLS = W + 640;   // 2240 columns, i.e. ±320 px of margin
 const WIN_MARGIN = 320;
 
-// materials (ids aligned with strata.MAT -- see that file's note)
+// materials (ids aligned with strata.MAT -- see that file's note). 4-6 are
+// the M3a volatile bands: reactive, non-slumping, rendered with their own
+// surface tones.
 const SAND = 0, GLASS = 1, BEDROCK = 2;
+const MAT_COL = [0xffffff, 0x9fdcff, 0x2faab8, 0x9a9a9a, 0xd8d0ff, 0xaaffee, 0x9fc8ff];
 
 const SAND_REPOSE = 1.55;   // max px drop per column before sand flows
 const FLOOR = H - 8;        // terrain can never dig past here
@@ -272,6 +275,26 @@ export class Regolith {
         let r = 26 * power; // plume scales with the 2x hull
         let changed = this.carve(ix, iy, r, true, 3);
 
+        // M3a volatile reactions at the plume's ground contact: frozen CO2
+        // flashes off (wide sublimation bowl + dust burst), clathrate
+        // IGNITES (cooldown-paced so a continuous hover burns once, not
+        // every rock tick), water ice ignores the exhaust.
+        const wi = Math.round(ix) - this.winX0;
+        if (wi >= 0 && wi < this.winCols && isVolatile(this.mat[wi])) {
+            const props = VOLATILE_PROPS[this.mat[wi]];
+            this.igniteCd = Math.max(0, (this.igniteCd || 0) - 1 / 12);
+            if (props.plume === 'sublimate') {
+                this.carve(ix, iy, r * 2.0, false, 12);
+                this.dust.burst(ix, iy, r, 60);
+            } else if (props.plume === 'ignite' && !(this.igniteCd > 0)) {
+                this.igniteCd = 0.5;
+                this.explosion(ix, iy, 30);
+                if (this.scene && this.scene.onVolatileIgnite) {
+                    this.scene.onVolatileIgnite(ix, iy, props.label);
+                }
+            }
+        }
+
         let jetLen = (this.jetOriginY !== null && this.jetOriginY !== undefined)
             ? Math.max(0, Math.min(1, (iy - this.jetOriginY) / 90)) : 0.5;
         let n = 1 + (Math.random() * (3 + 9 * jetLen) * power | 0) + (changed > 0 ? 3 : 0);
@@ -303,7 +326,13 @@ export class Regolith {
             let nh = Math.min(Math.max(this.hcol[i], blastBot), this.hcol[i] + maxDig, FLOOR);
             if (nh > this.hcol[i] + 0.25) {
                 this.hcol[i] = nh;
-                if (vitrify) this.mat[i] = GLASS;
+                // M3a: the surface material is DERIVED from the new depth --
+                // digging into a buried volatile band exposes it (and vitrify
+                // only fuses sand/rock, never a volatile: its reaction rules
+                // take over instead).
+                let m = surfaceMatAt(this.seed, this.winX0 + i, nh, this.structures);
+                if (vitrify && !isVolatile(m)) m = GLASS;
+                this.mat[i] = m;
                 changed++;
             }
         }
@@ -320,6 +349,20 @@ export class Regolith {
 
     update(time, dt) {
         this.slump();
+        // vacuum ablation (M3a): exposed volatile surfaces sink into their
+        // band at the material's rate -- the visible half of Table 3's clocks.
+        // 1 Hz pass over the window; only volatile-mat columns advance (and
+        // re-derive: sinking past the band's bottom exposes the caprock).
+        this.ablAcc = (this.ablAcc || 0) + dt;
+        if (this.ablAcc >= 1) {
+            this.ablAcc -= 1;
+            for (let i = 0; i < this.winCols; i++) {
+                const m = this.mat[i];
+                if (!isVolatile(m)) continue;
+                this.hcol[i] = Math.min(FLOOR, this.hcol[i] + VOLATILE_PROPS[m].ablate);
+                this.mat[i] = surfaceMatAt(this.seed, this.winX0 + i, this.hcol[i], this.structures);
+            }
+        }
         // plume carving is paced at the old rock-tick rate with a per-column
         // dig cap -- otherwise a hovering ship raycasts into its own deepening
         // crater and drills a shaft to the floor
@@ -400,13 +443,14 @@ export class Regolith {
             }
         }
 
-        // surface line: white over sand, cyan over bedrock, pale blue over glass
+        // surface line: per-material tones (M2g palette lookup -- sand white,
+        // glass pale blue, bedrock cyan, rock gray, volatiles their own tints)
         let px = xA, py = this.hcol[0], seg = this.mat[0];
         for (let x = xA + 1; x < xZ; x++) {
             let m = this.mat[x - xA];
-            let lineCol = m === GLASS ? 0x9fdcff : (m === BEDROCK ? 0x2faab8 : 0xffffff);
+            let lineCol = MAT_COL[m] || 0xffffff;
             if (m !== seg) {
-                g.lineStyle(2, seg === GLASS ? 0x9fdcff : (seg === BEDROCK ? 0x2faab8 : 0xffffff), 1);
+                g.lineStyle(2, MAT_COL[seg] || 0xffffff, 1);
                 g.lineBetween(px, py, x, py);
                 px = x; py = this.hcol[x - xA]; seg = m;
                 g.lineStyle(2, lineCol, 1);
@@ -416,6 +460,25 @@ export class Regolith {
             g.lineStyle(2, lineCol, 1);
             g.lineBetween(px, py, x, this.hcol[x - xA]);
             px = x; py = this.hcol[x - xA];
+        }
+
+        // volatile bands: one translucent band per exposed volatile column at
+        // its own height (same visual grammar as glass -- frozen surfaces read
+        // as continuous slabs instead of dot-staircases)
+        g.fillStyle(0xaaffee, 0.55);
+        let prevVolX = -2, prevVolY = 0;
+        for (let x = xA; x < xZ; x++) {
+            if (isVolatile(this.mat[x - xA])) {
+                let y = this.hcol[x - xA];
+                g.fillRect(x - 1, y - 1, 3, 5);
+                if (prevVolX === x - 1) {
+                    g.lineStyle(2, MAT_COL[this.mat[x - xA]] || 0xaaffee, 0.7);
+                    g.lineBetween(prevVolX, prevVolY, x, y);
+                }
+                prevVolX = x; prevVolY = y;
+            } else {
+                prevVolX = -2;
+            }
         }
 
         // glass: one translucent band per vitrified column at its own height,

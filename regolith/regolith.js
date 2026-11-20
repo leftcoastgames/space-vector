@@ -277,7 +277,7 @@ class RegolithScene extends Phaser.Scene {
         this.refreshHUD();
     }
 
-    finishCrash(p) {
+    finishCrash(p, cause = 'HULL INTEGRITY LOST') {
         this.gameState = 'CRASHED';
         this.lander.dead = true;
         this.terrain.clearPlume();
@@ -285,8 +285,19 @@ class RegolithScene extends Phaser.Scene {
         this.soundManager.stopEngine();
         this.soundManager.playCrash();
         this.saveHighScore();
-        this.showResult('CRASHED', '#ff4444', 'HULL INTEGRITY LOST', true);
+        this.showResult('CRASHED', '#ff4444', cause, true);
         this.refreshHUD();
+    }
+
+    // volatile ignition (M3a): terrain has already blasted the pocket; the
+    // scene's job is legibility (§4.1: the death names its cause in one line)
+    // and the physical consequence -- a probe inside the blast dies of it.
+    onVolatileIgnite(x, y, label) {
+        if (this.gameState !== 'PLAYING') return;
+        this.igniteFlash = { text: label + ' IGNITION', until: this.time.now + 1200 };
+        if (this.lander && Math.hypot(this.lander.x - x, this.lander.y - y) < 48) {
+            this.finishCrash({ x: this.lander.x, y: this.lander.y }, label + ' IGNITION');
+        }
     }
 
     finishLanding(verdict) {
@@ -644,6 +655,17 @@ class RegolithScene extends Phaser.Scene {
                 } else {
                     this.labelPool['sensors'] = this.add.text(this.uiX(VIEW_W / 2 - 86), this.uiY(10), 'SENSORS FOULED', { fontFamily: 'Courier New', fontSize: '11px', color: '#000000' }).setOrigin(0).setScale(s).setDepth(62);
                 }
+            }
+        }
+
+        // volatile ignition flash (M3a): the one-line cause, center screen
+        if (this.igniteFlash && time < this.igniteFlash.until) {
+            const t = this.labelPool['ignite'];
+            const ix = this.uiX(VIEW_W / 2), iy = this.uiY(110);
+            if (t) {
+                t.setPosition(ix, iy).setScale(s).setText(this.igniteFlash.text).setColor('#ff8844').setVisible(true);
+            } else {
+                this.labelPool['ignite'] = this.add.text(ix, iy, this.igniteFlash.text, { fontFamily: 'Courier New', fontSize: '14px', color: '#ff8844' }).setOrigin(0.5, 0).setScale(s).setDepth(64);
             }
         }
     }

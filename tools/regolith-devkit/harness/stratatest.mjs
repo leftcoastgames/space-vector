@@ -45,6 +45,7 @@ for (let x = 0; x < 1600; x++) {
 
 const { h32, valueNoise1D, sampleColumn, surfaceHeightAt, generatePage, geologyAt,
     tectonicAt, regolithDepthAt, bedrockTopAt, featureAtCell,
+    bandAtX, volatileAtCell, VOLATILE_PROPS, isVolatile,
     PAGE_COLS, FEATURE_CELL, MAT, STRATA_TUNE, WORLDS } = strata;
 
 // ---- stats helpers ----
@@ -235,7 +236,60 @@ try {
     }
     check('11 structures: pads flat BEDROCK at spec tops, ramps cliff-free', padsOk, padNote || `${TW.structures.length} pads verified (fixed seed ${TW.seed})`);
 
-    // profile line for eyeballing (every ~1000 px)
+    // [12] volatile bands (M3a): determinism, containment, stratigraphy and
+    // the pristine-burial invariant (a generated page must NEVER expose one --
+    // fresh pages still owe the CA nothing)
+    {
+        // determinism: two passes over a sweep agree exactly
+        let detOk = true;
+        const XA = -8000, XB = 12000;
+        let bands = 0, cells = 0;
+        const firstPass = [];
+        for (let x = XA; x <= XB; x += 7) {
+            firstPass.push(bandAtX(SEED, x));
+        }
+        let j = 0;
+        for (let x = XA; x <= XB && detOk; x += 7, j++) {
+            const b2 = bandAtX(SEED, x);
+            const b1 = firstPass[j];
+            if ((b1 === null) !== (b2 === null)) detOk = false;
+            else if (b1 && (b1.material !== b2.material || b1.top !== b2.top || b1.bottom !== b2.bottom)) detOk = false;
+        }
+        // containment + density: bands sit inside their 384px cells; density
+        // in [0.35, 0.75] of cells
+        for (let ci = Math.floor(XA / 384); ci <= Math.floor(XB / 384); ci++) {
+            const b = volatileAtCell(SEED, ci);
+            cells++;
+            if (!b) continue;
+            bands++;
+            const cx0 = ci * 384, cx1 = cx0 + 384;
+            if (b.cx - b.halfW < cx0 + 8 || b.cx + b.halfW > cx1 - 8) detOk = false;
+        }
+        const density = bands / cells;
+        check('12a volatile bands: deterministic, contained, density banded',
+            detOk && density > 0.35 && density < 0.75,
+            `${bands}/${cells} cells banded (${(density * 100).toFixed(1)}%), all inside cells`);
+
+        // stratigraphy: geologyAt answers the band material within
+        // [top, bottom) and the caprock below; pristine sampleColumn never
+        // exposes one
+        let geoOk = true, pristineOk = true, geoNote = '';
+        let seenVolatile = 0;
+        for (let x = XA; x <= XB; x += 13) {
+            const s = sampleColumn(SEED, x);
+            if (isVolatile(s.mat)) pristineOk = false;
+            const b = bandAtX(SEED, x);
+            if (!b) continue;
+            seenVolatile++;
+            if (geologyAt(SEED, x, b.top + 1) !== b.material) { geoOk = false; geoNote = `band material wrong at x=${x}`; }
+            if (geologyAt(SEED, x, b.bottom + 2) === b.material) { geoOk = false; geoNote = `band leaks below bottom at x=${x}`; }
+            if (b.top <= s.h) { geoOk = false; geoNote = `band exposed at pristine surface x=${x}`; }
+        }
+        check('12b volatile bands: buried, geologyAt answers them, pristine never shows one',
+            geoOk && pristineOk && seenVolatile > 50, geoNote || `${seenVolatile} band columns probed, all buried`);
+    }
+
+
     const prof = [];
     for (let x = X0; x <= X1; x += 1000) {
         const s = sampleColumn(SEED, x);

@@ -63,7 +63,7 @@ const tex = {
 };
 
 const { Regolith, LEVELS, WIN_COLS } = await import(pathToFileURL(join(ROOT, 'regolith', 'terrain.js')));
-const { sampleColumn, WORLDS, PAGE_COLS } = await import(pathToFileURL(join(ROOT, 'regolith', 'strata.js')));
+const { sampleColumn, surfaceHeightAt, regolithDepthAt, WORLDS, PAGE_COLS } = await import(pathToFileURL(join(ROOT, 'regolith', 'strata.js')));
 const runMod = await import(pathToFileURL(join(ROOT, 'regolith', 'run.js')));
 
 const world = WORLDS.TRAINING_GROUNDS;
@@ -382,6 +382,103 @@ check('15 run holder: singleton survives calls, reset starts fresh',
 // hitches the frame cadence during fast travel.
 const avgSlide = slides ? slideMs / slides : 99;
 check('16 perf guard: slide cost bounded', avgSlide <= 5, `avg slide ${avgSlide.toFixed(2)} ms over ${slides} slides`);
+
+// [17-19] volatile band reactions (M3a): exposure, ablation, plume rules.
+// The window slides to each composition so every rule is testable wherever
+// the seed put its bands.
+const { bandAtX, isVolatile, MAT: MATS, VOLATILE_PROPS } = await import(pathToFileURL(join(ROOT, 'regolith', 'strata.js')));
+
+// find the nearest band of each material to the origin (scan +-20k px),
+// skipping bands that sit under a pad span or its ramps -- pads are BEDROCK
+// landmarks (carve-proof), so those pockets are unreachable by design (M3b's
+// deposit generation applies the same filter).
+const nearestBand = (mat) => {
+    const underPad = (b) => world.structures.some(
+        (st) => b.x1 >= st.x0 - 170 && b.x0 <= st.x1 + 170);
+    for (let d = 0; d <= 20000; d += 24) {
+        for (const s of [d, -d]) {
+            const b = bandAtX(seed, s);
+            if (b && b.material === mat && !underPad(b)) return b;
+        }
+    }
+    return null;
+};
+const volBands = [MATS.CO2, MATS.CLATHRATE, MATS.ICE].map((m) => ({ mat: m, band: nearestBand(m) }));
+if (volBands.some((v) => !v.band)) {
+    check('17-19 volatile bands located', false, 'a composition is missing from +-20k px');
+} else {
+    // [17] dig into each band -> the surface material is DERIVED from the
+    // depth: carved columns read the volatile, and the journal replays it.
+    // The band's absolute top follows the dunes per-column -- targets are
+    // computed per-column (top at the dig x), never from the scan column.
+    const regolithAt = (x) => regolithDepthAt(seed, x);
+    const colTop = (x, b) => surfaceHeightAt(seed, x) + regolithAt(x) + b.depth;
+    let expOk = true, expNote = '';
+    for (const { mat, band } of volBands) {
+        terrain.slideTo(band.cx);
+        const digX = Math.round(band.cx);
+        const surf = terrain.surfaceYAt(digX);
+        const target = colTop(digX, band) + 8;          // 8px into the band
+        terrain.carve(digX, target - 6, 6, false);      // bowl bottom == target
+        const wi = digX - terrain.winX0;
+        if (terrain.mat[wi] !== mat) { expOk = false; expNote = `x=${digX}: mat ${terrain.mat[wi]} != ${mat}`; }
+    }
+    // journal round-trip: teleport away (captures) and back (replays)
+    for (const { band } of volBands) {
+        terrain.slideTo(band.cx + 2600);
+        terrain.slideTo(band.cx);
+        const wi = Math.round(band.cx) - terrain.winX0;
+        if (!isVolatile(terrain.mat[wi])) { expOk = false; expNote = `replay lost the volatile at x=${band.cx}`; }
+    }
+    check('17 exposure: digging into a band surfaces the volatile, replay keeps it',
+        expOk, expNote || `3 compositions exposed + replayed`);
+
+    // [18] ablation: exposed volatile columns sink at their rate; the mat
+    // re-derives as the surface moves through (and out of) the band
+    let ablOk = true, ablNote = '';
+    for (const { mat, band } of volBands) {
+        terrain.slideTo(band.cx);
+        const wi = Math.round(band.cx) - terrain.winX0;
+        if (!isVolatile(terrain.mat[wi])) continue;   // already ablated past in [17]
+        const h0 = terrain.hcol[wi];
+        const rate = VOLATILE_PROPS[mat].ablate;
+        for (let t = 0; t < 6; t++) terrain.update(1000 * t, 1.05);   // 6 ablation ticks
+        const advanced = terrain.hcol[wi] - h0;
+        if (Math.abs(advanced - rate * 6) > 1.5) { ablOk = false; ablNote = `mat ${mat}: advanced ${advanced.toFixed(2)}, expected ~${(rate * 6).toFixed(2)}`; }
+        const colBottom = colTop(band.cx, band) + band.thick;
+        if (terrain.hcol[wi] < colBottom && terrain.mat[wi] !== mat) { ablOk = false; ablNote = `mat ${mat}: surface left the band early`; }
+    }
+    check('18 ablation: exposed volatiles sink at their rate, mat re-derives', ablOk, ablNote || '3 compositions advanced at rate over 6 ticks');
+
+    // [19] plume rules: CO2 sublimates (extra carve), clathrate ignites
+    // (scene hook + blast), ice ignores the exhaust
+    let igniteCount = 0;
+    sceneStub.onVolatileIgnite = () => { igniteCount++; };
+    const plumeAt = async (mat) => {
+        const { band } = volBands.find((v) => v.mat === mat);
+        terrain.slideTo(band.cx);
+        // re-expose the band (previous tests ablated it): carve to mid-band
+        const surf = terrain.surfaceYAt(band.cx);
+        const mid = Math.min(colTop(band.cx, band) + 10, colTop(band.cx, band) + band.thick - 2);
+        terrain.carve(band.cx, mid - 8, 8, false);
+        const wi = Math.round(band.cx) - terrain.winX0;
+        const h0 = terrain.hcol[wi];
+        terrain.setPlume(band.cx, terrain.hcol[wi] + 2, 1.0);
+        terrain.applyPlumeCarve();
+        terrain.applyPlumeCarve();
+        return { h0, h1: terrain.hcol[wi], m: terrain.mat[wi], wi };
+    };
+    const co2 = await plumeAt(MATS.CO2);
+    const cl = await plumeAt(MATS.CLATHRATE);
+    const ice = await plumeAt(MATS.ICE);
+    const sublimateOk = (co2.h1 - co2.h0) >= 8;
+    const igniteOk = igniteCount >= 1 && (cl.h1 - cl.h0) >= 15;
+    const iceOk = (ice.h1 - ice.h0) < 8 && igniteCount === 1;   // ice plume must NOT ignite
+    check('19 plume rules: CO2 sublimates, clathrate ignites, ice ignores',
+        sublimateOk && igniteOk && iceOk,
+        `CO2 +${(co2.h1 - co2.h0).toFixed(1)}px, clathrate +${(cl.h1 - cl.h0).toFixed(1)}px, ice +${(ice.h1 - ice.h0).toFixed(1)}px, ignitions ${igniteCount}`);
+    delete sceneStub.onVolatileIgnite;
+}
 
 // perf summary
 console.log(`\nperf: slide avg ${slides ? (slideMs / slides).toFixed(2) : '-'} ms (${slides} slides) | update avg ${(updMs / frames).toFixed(2)} ms/frame over ${frames} frames (${cols} cols)`);
