@@ -138,6 +138,10 @@ export class DepositLayer {
         const deposits = resolveDeposits(this.run, scene.world.seed, x0, x1, scene.world);
         for (const d of deposits) {
             if (d.erupts) continue;   // geodes are silent hazards
+            // two visibility rules: beacons where the world shows them (the
+            // teaching world), discovered claims everywhere (the radar's work,
+            // M3c). Undiscovered claims on THE STRIP render nothing (§6.3).
+            if (!d.discovered && !scene.world.showDepositBeacons) continue;
             const sy = scene.terrain.surfaceYAt(Math.round(d.cx));
             const y = sy - 34 - 6 * Math.sin(time / 300 + d.cx);
             const col = [0xffffff, 0x9fdcff, 0x2faab8, 0x9a9a9a, 0xd8d0ff, 0xaaffee, 0x9fc8ff][d.mat] || 0x9fc8ff;

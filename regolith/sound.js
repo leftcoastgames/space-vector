@@ -47,6 +47,8 @@ export class SoundManager {
             this.gameOverBuffer = this.generateGameOverBuffer();
             this.warnBuffer = this.generateWarnBuffer();
             this.clickBuffer = this.generateClickBuffer();
+            this.pingBuffer = this.generatePingBuffer();
+            this.revealBuffer = this.generateRevealBuffer();
         } catch (err) {
             console.error("SoundManager failed to initialize. Running mute.", err);
             this.disabled = true;
@@ -225,6 +227,40 @@ export class SoundManager {
     }
 
     // ----- buffers -----
+    // radar ping (M3c): a downward chirp -- the search phase's voice.
+    generatePingBuffer() {
+        let sr = this.ctx.sampleRate;
+        let dur = 0.35;
+        let n = Math.floor(sr * dur);
+        let buf = this.ctx.createBuffer(1, n, sr);
+        let data = buf.getChannelData(0);
+        let phase = 0;
+        for (let i = 0; i < n; i++) {
+            const t = i / n;
+            phase += (2 * Math.PI * (1200 - 850 * t)) / sr;
+            data[i] = Math.sin(phase) * 0.45 * (1 - t * 0.55);
+        }
+        return buf;
+    }
+
+    // claim reveal: a short clean blip; playSFX rate scales pitch with the
+    // claim's mass (bigger pocket = lower voice -- size is audible, §4.2)
+    generateRevealBuffer() {
+        let sr = this.ctx.sampleRate;
+        let dur = 0.14;
+        let n = Math.floor(sr * dur);
+        let buf = this.ctx.createBuffer(1, n, sr);
+        let data = buf.getChannelData(0);
+        for (let i = 0; i < n; i++) {
+            const t = i / n;
+            data[i] = Math.sin(2 * Math.PI * 900 * t) * 0.4 * (1 - t);
+        }
+        return buf;
+    }
+
+    playPing() { this.playSFX(this.pingBuffer, 'ping', 1); }
+    playReveal(rate) { this.playSFX(this.revealBuffer, 'reveal', rate); }
+
     generateTouchdownBuffer() {
         let sr = this.ctx.sampleRate;
         let dur = 0.5;

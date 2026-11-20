@@ -6,8 +6,8 @@
 // Each scenario opens a fresh page — a fresh page load resets run.js module
 // state, so scenarios stay independent.
 //
-//   node tools/regolith-devkit/harness/scenariotest.mjs                       # all six (~3 min)
-//   node tools/regolith-devkit/harness/scenariotest.mjs --only camera,bank
+//   node tools/regolith-devkit/harness/scenariotest.mjs                       # all eight (~4 min)
+//   node tools/regolith-devkit/harness/scenariotest.mjs --only camera,bank,gauges,ping
 //   node tools/regolith-devkit/harness/scenariotest.mjs --soak-secs 90
 //
 // Exit 0 only when every requested scenario passes.
@@ -456,6 +456,59 @@ gaugeRun: if (want('gauges')) {
     check('gauges: fuel below BINGO arms the warning state', !drained.canBank && drained.fuel <= drained.bingo,
         `fuel ${drained.fuel} vs bingo ${drained.bingo}, canBank ${drained.canBank} (warning screenshots captured)`);
     results.gauges = { base, loaded, drained };
+    await page.close();
+}
+
+// ---- scenario: ping (M3c radar: charges drain/refill, the tutorial claim
+//      reveals and STAYS discovered across a probe reissue) ----
+pingRun: if (want('ping')) {
+    console.log('\n== scenario: ping ==');
+    const errors = [];
+    const page = await openGame(errors);
+    try {
+        await page.waitForFunction(
+            'window.__rg.state().gameState === "PLAYING" && window.__rg.scene.lander', null, { timeout: 5000 });
+    } catch (e) {
+        check('ping: sortie running', false, 'never reached PLAYING');
+        results.ping = { aborted: true };
+        await page.close();
+        break pingRun;
+    }
+    const r0 = await page.evaluate(() => window.__rg.radar());
+    // drain all three charges
+    for (let i = 0; i < 3; i++) {
+        await page.keyboard.press('x');
+        await page.waitForTimeout(150);
+    }
+    const r1 = await page.evaluate(() => window.__rg.radar());
+    // recharge: 2.6 s later exactly one charge is back
+    await page.waitForTimeout(2600);
+    const r2 = await page.evaluate(() => window.__rg.radar());
+    await page.screenshot({ path: join(RESULTS, 'scenario-ping-wavefronts.png'), clip: { x: 250, y: 100, width: 650, height: 500 } });
+    // the tutorial ICE at x=300 is ~414 px from the spawn: the fired fronts
+    // must have crossed and DISCOVERED it (in the run state)
+    const disc = await page.evaluate(() => {
+        const d = window.__rg.deposits().find((dd) => dd.id === 'ov0');
+        return d ? { discovered: d.discovered, mass: d.massKg } : null;
+    });
+    // reissue: the discovery lives in the RUN, not the probe
+    await page.keyboard.press('r');
+    await page.waitForTimeout(900);
+    await page.mouse.click(450, 450);
+    await page.waitForTimeout(600);
+    const disc2 = await page.evaluate(() => {
+        const d = window.__rg.deposits().find((dd) => dd.id === 'ov0');
+        return { discovered: d.discovered, charges: window.__rg.radar().charges };
+    });
+    check('ping: charges drain 3 -> 0', r0.charges === 3 && r1.charges === 0,
+        `charges ${r0.charges} -> ${r1.charges}, fronts live ${r1.wavefronts.length}`);
+    check('ping: recharge restores exactly one charge', r2.charges === 1,
+        `after 2.6s charges ${r2.charges} (recharge ${r2.recharge}s into the next)`);
+    check('ping: the front crossing discovers the claim', disc && disc.discovered,
+        `ov0 discovered=${disc && disc.discovered} (${disc && disc.mass}kg)`);
+    check('ping: discovery survives the probe reissue, charges reset', disc2.discovered && disc2.charges === 3,
+        `after R: ov0 discovered=${disc2.discovered}, fresh probe charges=${disc2.charges}`);
+    results.ping = { r0, r1, r2, disc, disc2 };
     await page.close();
 }
 

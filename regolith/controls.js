@@ -31,9 +31,10 @@ export class Controls {
 
         let K = scene.input.keyboard;
         if (K) {
-            this.keys = K.addKeys('W,A,S,D,Q,E,SHIFT,SPACE,R,T,J');
-            K.addCapture('W,A,S,D,Q,E,SHIFT,SPACE,R,T,J');
+            this.keys = K.addKeys('W,A,S,D,Q,E,SHIFT,SPACE,R,T,J,X');
+            K.addCapture('W,A,S,D,Q,E,SHIFT,SPACE,R,T,J,X');
             K.on('keydown-T', () => this.toggleStab());
+            K.on('keydown-X', () => { if (this.scene.tryPing) this.scene.tryPing(); });
         }
 
         scene.input.on('pointerdown', (p) => this.onDown(p));

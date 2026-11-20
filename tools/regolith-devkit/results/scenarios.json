@@ -15,7 +15,7 @@
       },
       "cruise": {
         "zoom": 0.5,
-        "offCenter": 0.0001231870355695719,
+        "offCenter": 0,
         "alive": true
       },
       "zoomIn": 1.268,
@@ -31,7 +31,7 @@
         "now": 848.2337036132812,
         "stats": {
           "pages": 5,
-          "columns": 149
+          "columns": 151
         },
         "finite": true
       }
@@ -96,6 +96,47 @@
         "bingo": 40,
         "cargo": 0,
         "canBank": false
+      }
+    },
+    "ping": {
+      "r0": {
+        "charges": 3,
+        "recharge": 0,
+        "wavefronts": []
+      },
+      "r1": {
+        "charges": 0,
+        "recharge": 0.47,
+        "wavefronts": [
+          {
+            "x": 714,
+            "y": 66,
+            "r": 280
+          },
+          {
+            "x": 714,
+            "y": 69,
+            "r": 180
+          },
+          {
+            "x": 714,
+            "y": 72,
+            "r": 90
+          }
+        ]
+      },
+      "r2": {
+        "charges": 1,
+        "recharge": 0.58,
+        "wavefronts": []
+      },
+      "disc": {
+        "discovered": true,
+        "mass": 120
+      },
+      "disc2": {
+        "discovered": true,
+        "charges": 3
       }
     }
   },

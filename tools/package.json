@@ -12,7 +12,8 @@
     "rego:seam": "node regolith-devkit/harness/seamtest.mjs",
     "rego:scenario": "node regolith-devkit/harness/scenariotest.mjs",
     "rego:lander": "node regolith-devkit/harness/landertest.mjs",
-    "rego:deposit": "node regolith-devkit/harness/depositest.mjs"
+    "rego:deposit": "node regolith-devkit/harness/depositest.mjs",
+    "rego:ping": "node regolith-devkit/harness/pingtest.mjs"
   },
   "devDependencies": {
     "playwright": "^1.49.0"

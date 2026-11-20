@@ -2,7 +2,8 @@
 import { Regolith, LEVELS, W, H, VIEW_W, VIEW_H } from './terrain.js';
 import { getRun, resetRun } from './run.js';
 import { SHIPS } from './config.js';
-import { DepositLayer, resolveDeposits } from './deposits.js';
+import { DepositLayer, resolveDeposits, getDeposit } from './deposits.js';
+import { RadarState } from './radar.js';
 import { Lander, LAND_VERDICTS, THRESH } from './lander.js';
 import { Predictor } from './prediction.js';
 import { SoundManager } from './sound.js';
@@ -142,6 +143,15 @@ class RegolithScene extends Phaser.Scene {
                     const t = rgScene.terrain;
                     return t && t.journalStats ? t.journalStats() : null;
                 },
+                // radar state (M3c): charges, recharge progress, live fronts
+                radar() {
+                    const r = rgScene.radar;
+                    return r ? {
+                        charges: r.charges,
+                        recharge: +r.recharge.toFixed(2),
+                        wavefronts: r.wavefronts.map((w) => ({ x: Math.round(w.x), y: Math.round(w.y), r: Math.round(w.r) })),
+                    } : null;
+                },
                 // claim markers in the current window (M3b): resolved view
                 // (generation + overrides + run state) for T2 assertions
                 deposits() {
@@ -193,6 +203,8 @@ class RegolithScene extends Phaser.Scene {
         // run and terrain share one journal Map.
         this.terrain.buildStrip(this.run.world, this.levelConf.spawn.x, this.run.journals);
         this.depositLayer = new DepositLayer(this, this.run);   // claim markers (M3b)
+        this.radar = new RadarState();                          // ping charges + wavefronts (M3c)
+        this.radarGfx = this.add.graphics().setDepth(7);        // wavefront rings, world space
         this.run.journals = this.terrain.journals;
         // pad marker slabs sit ON the terrain (drawn under dust)
         this.padG.clear();
@@ -221,6 +233,7 @@ class RegolithScene extends Phaser.Scene {
         this.soundManager.resume();
 
         let sp = this.levelConf.spawn;
+        this.radar.reset();                     // fresh probe, fresh charges
         this.lander = new Lander(this, sp.x, sp.y, sp.vx, sp.vy);
         this.gameState = 'PLAYING';
         this.run.sorties++;
@@ -298,6 +311,14 @@ class RegolithScene extends Phaser.Scene {
         this.saveHighScore();
         this.showResult('CRASHED', '#ff4444', cause, true);
         this.refreshHUD();
+    }
+
+    // radar ping (M3c): X / the PING button. Fires from the probe's position;
+    // the crossing reveal happens in update() when the wavefront passes a claim.
+    tryPing() {
+        if (this.gameState !== 'PLAYING' || !this.lander) return;
+        const w = this.radar.fire(this.lander.x, this.lander.y);
+        if (w) this.soundManager.playPing();
     }
 
     // volatile ignition (M3a): terrain has already blasted the pocket; the
@@ -454,6 +475,26 @@ class RegolithScene extends Phaser.Scene {
         this.twinkle.update(time, dt);
         this.terrain.slideTo(this.followX);   // window follows the probe (page-granular)
         if (this.depositLayer) this.depositLayer.update(time);   // claim markers (M3b)
+        // radar (M3c): wavefronts advance; a claim the front crosses flips its
+        // discovered flag IN THE RUN (survives reissue) and chirps back -- the
+        // reveal blip's pitch scales with the pocket's mass (size is audible).
+        if (this.gameState === 'PLAYING' && this.radar) {
+            const revealed = this.radar.update(dt,
+                (x0, x1) => resolveDeposits(this.run, this.world.seed, x0, x1, this.world),
+                (x) => this.terrain.surfaceYAt(x | 0));
+            for (const d of revealed) {
+                const live = getDeposit(this.run, this.world.seed, d.id, this.world, d.cx - 400, d.cx + 400);
+                if (live) live.discovered = true;
+                this.soundManager.playReveal(1 + 1.5 / Math.max(20, d.massKg));
+            }
+            const rg = this.radarGfx;
+            rg.clear();
+            for (const w of this.radar.wavefronts) {
+                const fade = Math.max(0, 1 - w.r / this.radar.tune.maxR);
+                rg.lineStyle(2, 0x7fd4ff, 0.25 + 0.45 * fade);
+                rg.strokeCircle(w.x, w.y, w.r);
+            }
+        }
         this.terrain.update(time, dt);
 
         if (this.gameState === 'PLAYING' && this.lander) {
@@ -644,6 +685,20 @@ class RegolithScene extends Phaser.Scene {
                 .setColor(warn ? '#ff4444' : '#00ffcc').setVisible(true);
         } else {
             this.labelPool['fuel'] = this.add.text(fx, underY, 'FUEL ' + Math.round(L.fuelKg) + 'kg  CARGO ' + Math.round(L.cargoKg) + 'kg', { fontFamily: 'Courier New', fontSize: '11px', color: '#00ffcc' }).setOrigin(0).setScale(s).setDepth(62);
+        }
+        // radar charge pips (M3c): the information budget, visible at a glance
+        if (this.radar) {
+            const pips = '◆'.repeat(this.radar.charges)
+                + '◇'.repeat(this.radar.tune.max - this.radar.charges);
+            const pct = this.radar.charges < this.radar.tune.max
+                ? Math.round((this.radar.recharge / this.radar.tune.rechargeS) * 100) : 0;
+            const pingText = 'PING ' + pips + (pct ? ' ' + pct + '%' : '');
+            const px = this.uiX(VIEW_W - 150), py = this.uiY(28 + fh + 22);
+            if (this.labelPool['ping']) {
+                this.labelPool['ping'].setPosition(px, py).setScale(s).setText(pingText).setVisible(true);
+            } else {
+                this.labelPool['ping'] = this.add.text(px, py, pingText, { fontFamily: 'Courier New', fontSize: '11px', color: '#7fd4ff' }).setOrigin(0).setScale(s).setDepth(62);
+            }
         }
         const bingoText = 'BINGO ' + Math.round(bingoKg) + 'kg';
         const bingoColor = bingoCrossed ? '#ff4444' : '#ffffff';

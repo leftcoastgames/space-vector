@@ -92,3 +92,13 @@ export const DEPOSITS = {
     ],
     GEODE_CHANCE: 0.08,   // bandless cells that carry a geode instead
 };
+
+// radar ping (M3c / §4.2): the search phase's only sensor. Rate-limited by
+// recharge, not fuel -- the decision to ping is about information, not the
+// ascent budget. maxR ~2.3 s of travel: a bit past the min-zoom view.
+export const PING = {
+    max: 3,          // charges held
+    rechargeS: 2.5,  // one charge at a time
+    speed: 600,      // wavefront px/s
+    maxR: 1400,      // wavefront expiry radius
+};
