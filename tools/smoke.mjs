@@ -72,7 +72,7 @@ const context = await browser.newContext({ viewport: { width: 900, height: 900 }
 await context.route('**/phaser*min.js', route =>
     route.fulfill({ status: 200, contentType: 'application/javascript', body: bundleBody }));
 
-const KEYS = ['w', 'a', 's', 'd', 'q', 'e', ' ', 'p', 't', 'Shift'];
+const KEYS = ['w', 'a', 's', 'd', 'q', 'e', ' ', 'p', 't', 'Shift', 'j'];
 const results = [];
 
 for (const game of games) {

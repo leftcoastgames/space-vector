@@ -1,13 +1,15 @@
-// Regolith - Lander Module (rigid body + hidden spring-damper skids)
-// Force-based physics: engine and RCS are PB-derived forces divided by a
-// tunable mass; gravity comes from the level (terrain.js LEVELS).
-// TWR = thrustForce/(mass * grav) ~= 2.5 at moon gravity -- the engine can
-// NOT stop on a dime (PB spool lag included), which is what makes the
-// predictor's point-of-no-return markers mean something.
-// It touches down on its own hull corners: two invisible spring-damper skids
-// at the wingtips absorb the impact, so asymmetric touchdowns still produce
-// real torque and tilt.
+// Regolith - Lander Module (hex pod: rigid body + spring-damper legs + fuel)
+// M2 probe retrofit: the ship is a hexagonal pod that extends a pair of
+// landing legs down. Config-driven physics (config.js SHIPS.RL1): real units
+// under the hood (kg, newtons, Isp) expressed in px world units through the
+// 6 px/m scale. The mass model is dry + fuel + cargo -- fuel is tracked in
+// MASS and burns through Isp (main and RCS have separate rates), so a heavy
+// probe genuinely flies heavier: TWR sags as the tank fills and rises as it
+// burns. Thrust values in SHIPS.RL1 are derived for exact feel identity with
+// the pre-M2 chevron (TUNE main 253/10.1 = 25.0495 px/s^2 at the 1000 kg
+// reference load) -- proven by the simtrace --expect baseline.
 import { LEVELS } from './terrain.js';
+import { SHIPS, UNITS } from './config.js';
 
 export const LAND_VERDICTS = {
     VSAFE: 0,      // clean touchdown
@@ -28,41 +30,36 @@ export const THRESH = {
     slopeDamage: 0.6 // slope fraction that counts as damage
 };
 
-// Physics model: PB-derived forces over a tunable mass. Gravity is per-level
-// (terrain.js LEVELS). Derived accelerations:
-//   mainAccel = thrustForce / mass  ->  TWR = mainAccel / grav (2.5 @ g=10)
-//   rcsAccel  = rcsForce  / mass
-export const TUNE = {
-    thrustForce: 253,   // PB main engine (controls.js mainAccel, as a force)
-    rcsForce:    28.75, // PB maneuvering thrusters, quartered (115 / 4)
-    mass:        10.1,  // tuned: TWR = 253/(10.1 x 10) ~= 2.5
-    spoolUp:     2.2,   // PB thrust lag: fraction/s toward 1 on ignition
-    spoolDown:   5.0,   // ...and toward 0 on cutoff
-    rotAccel:    1.25,  // PB 5.0 / 4: rad/s^2 of attitude authority
-    maxRot:      0.85   // PB 3.4 / 4: spin limit
-};
-export const WINGTIP_Y = 18; // skid contact depth below hull center (2x scale)
+// skid contact depth below hull center (the foot rest position). The
+// ballistic predictor probes the ground at this depth.
+export const WINGTIP_Y = 18;
 
-// Ship identity: the Platinum Belt player ship (phosphor wireframe chevron),
-// rotated -90 deg into lander orientation (nose up, engine exhaust out the
-// tail notch between the skids): (x, y) -> (y, -x) at 2x the PB scale (PB
-// renders at 1.5x of base; we render at 3.0x). Same colors, same render rules
-// as collisteroids' drawShip/drawEngineFx, plume lengths scaled to match.
-const SHIP_PTS = [[0, -24], [15, 18], [7.5, 13.5], [-7.5, 13.5], [-15, 18]];
-const SHIP_PIPS = [[-2, -18], [2, -18]];
+// hex pod hull: 6-vertex outline, y-down local coords, ~40 px wide.
+// The two BOTTOM vertices (index 3 right, 4 left) sit beside the leg mounts
+// -- while a leg has contact, its neighbor vertex is the suspension point,
+// not a hull impact (see integrate()).
+const HULL_PTS = [
+    { x: -14, y: -16 }, { x: 14, y: -16 }, { x: 20, y: -6 },
+    { x: 14, y: 8 }, { x: -14, y: 8 }, { x: -20, y: -6 }
+];
+const HULL_PIPS = [[-5, -11], [5, -11]];        // nose marker pips
+const LEG_MOUNTS = [[-13, 4], [13, 4]];         // left, right (local)
+const SKID_Y = 18;                              // == WINGTIP_Y: foot rest depth
+const RCS_PORTS = [
+    [-13, -14, -0.707, -0.707],   // upper-left, exhaust up-left
+    [13, -14, 0.707, -0.707],     // upper-right, exhaust up-right
+    [-16, 4, -0.707, 0.707],      // lower-left, exhaust down-left
+    [16, 4, 0.707, 0.707]         // lower-right, exhaust down-right
+];
+const DRILL_MOUNT = { x: 0, y: 8 };             // reserved: M3 drill deploys here
+
+// ship identity: the phosphor wireframe look (PB heritage), hex pod edition.
+// Same stroke/pip colors, same hard-snap 80ms flicker on every plume.
 const SHIP_STROKE = 0x5fff8a;
 const SHIP_PIP = 0xaaffcc;
 const FLAME_COLOR = 0xff8800;
 const RCS_COLOR = 0xbfffd0;
-
-// RCS ports: [px, py, exx, exy] -- mount point + unit exhaust direction in
-// local coords (Platinum Belt's RCS_PORTS rotated the same way, positions 2x).
-const RCS_PORTS = [
-    [-4.5, -14, -0.707, -0.707], // nose-port flank, exhaust up-left
-    [-13, 15, -0.707, 0.707],    // lower wingtip-left, exhaust down-left
-    [13, 15, 0.707, 0.707],      // lower wingtip-right, exhaust down-right
-    [4.5, -14, 0.707, -0.707]    // nose-starboard flank, exhaust up-right
-];
+const LEG_COLOR = 0x4fd8a0;
 
 // discrete plume flicker: a new size every ~80ms, hard snap (PB parity).
 // time is Phaser ms; phase staggers the ports so they never pulse in sync.
@@ -73,33 +70,48 @@ function flick(time, phase) {
 export class Lander {
     constructor(scene, x, y, vx, vy) {
         this.scene = scene;
+        const ship = scene.ship || SHIPS.RL1;   // config-driven (scene.ship wins)
+        this.shipCfg = ship;
         this.x = x; this.y = y;
         this.vx = vx; this.vy = vy;
         this.angle = 0;
         this.angularVel = 0;
 
-        // rigid-body params: PB-derived forces over a tunable mass
-        this.mass = TUNE.mass;
-        this.inertia = 5200 * this.mass; // scales with mass: leg torque response preserved
-        this.thrustForce = TUNE.thrustForce; // main engine (PB)
-        this.rcsForce = TUNE.rcsForce;       // maneuvering thrusters (PB/4)
-        this.mainAccel = this.thrustForce / this.mass; // ~25 px/s^2 @ mass 10.1
-        this.rcsAccel = this.rcsForce / this.mass;     // ~2.85 px/s^2
+        // mass model (M2): dry + fuel + cargo, all kg. Launches with a full
+        // tank. massKg feeds every force division in the sim -- the TWR sag
+        // IS the economy.
+        this.fuelKg = ship.fuelCapacityKg;
+        this.cargoKg = 0;
+        this.massKg = ship.dryMassKg + this.fuelKg + this.cargoKg;
+        // noBurn: identity-baseline flag for the simtrace harness (fuel is
+        // frozen so the flight reproduces the pre-fuel reference exactly)
+        this.noBurn = false;
 
-        // hull geometry (local coords, y-down): the PB chevron outline
-        this.hull = SHIP_PTS.map(p => ({ x: p[0], y: p[1] }));
-        // invisible spring-damper skids: the hull's own wingtips are the feet.
-        // mounts sit high in the hull so the rest position (mount.y + legRest)
-        // puts the skids exactly at the wingtips (y=18): the chevron rests ON
-        // the terrain. Travel is capped at 4px so the tail-notch vertices
-        // (4.5px above the wingtips) never sink into the ground on landing.
+        // derived accelerations in px world units (recomputed as mass changes)
+        this.mainAccel = this.accelMain(this.massKg);
+        this.rcsAccel = this.accelRcs(this.massKg);
+
+        // hex hull geometry (local coords, y-down)
+        this.hull = HULL_PTS.map(p => ({ x: p.x, y: p.y }));
+        this.drillMount = { ...DRILL_MOUNT };
+
+        // two extending legs: hidden spring-damper skids hung below the hull,
+        // rendered as struts whose length shows the suspension travel. Mounts
+        // sit high so the rest position puts the skids exactly at SKID_Y.
+        // Travel is capped at 4px so the adjacent hull vertices never sink.
         this.mounts = [
-            { x: -15, y: 14 }, { x: 15, y: 14 }
+            { x: LEG_MOUNTS[0][0], y: LEG_MOUNTS[0][1] },
+            { x: LEG_MOUNTS[1][0], y: LEG_MOUNTS[1][1] }
         ];
-        this.legRest = 4;    // skid travel at rest (foot rests at the wingtip)
-        this.legMin = 0;     // fully compressed (hull sunk 4px)
-        this.legK = 60 * this.mass;    // spring FORCE per px (true forces now)
-        this.legDamp = 14 * this.mass; // damping FORCE per px/s
+        this.legRest = ship.legTune.rest;    // skid travel at rest (foot at SKID_Y)
+        this.legMin = ship.legTune.min;      // fully compressed
+        // legacy-exact scaling: the suspension coefficients are defined per
+        // pre-M2 mass unit (0.0101 legacy units per kg) so the ride feel is
+        // byte-identical at the reference load.
+        this.legK = ship.legTune.kPerKg * this.massKg;      // spring FORCE per px
+        this.legDamp = ship.legTune.dPerKg * this.massKg;   // damping FORCE per px/s
+        this.gripPerKg = 0.005555;           // lateral skid grip (0.55 per legacy unit)
+        this.inertia = 52.52 * this.massKg;  // leg torque response preserved
         this.legSpan = 0;    // feet directly below their mounts (no splay)
         this.legs = this.mounts.map(m => ({ x: m.x, y: m.y, comp: 0, stress: 0, yield: false, contact: false }));
 
@@ -117,9 +129,19 @@ export class Lander {
         this.thrusting = false;
         this.rcsFired = [];      // RCS ports firing this frame (for plumes)
         this.rcsActive = false;  // true while thrusters burn (drives the hiss)
+        this.rcsUse = 0;         // maneuvering magnitude this frame (drives RCS fuel)
+        this.jetAcc = 0;         // jettison stage timer (M2f)
         this.scrapeSparks = [];
         this.render(0);
     }
+
+    // derived accelerations (px/s^2) at a given total mass
+    accelMain(massKg) { return (this.shipCfg.mainThrustN / massKg) * UNITS.PX_PER_M; }
+    accelRcs(massKg) { return (this.shipCfg.rcsThrustN / massKg) * UNITS.PX_PER_M; }
+
+    // fuel mass flow (kg/s) at full throttle for each system
+    mdotMain() { return this.shipCfg.mainThrustN / (this.shipCfg.mainIspS * UNITS.G0); }
+    mdotRcs() { return this.shipCfg.rcsThrustN / (this.shipCfg.rcsIspS * UNITS.G0); }
 
     worldToLocal(wx, wy) {
         let c = Math.cos(this.angle), s = Math.sin(this.angle);
@@ -131,7 +153,7 @@ export class Lander {
         return { x: this.x + lx * c - ly * s, y: this.y + lx * s + ly * c };
     }
 
-    // fire the 1-2 RCS ports whose thrust axis best matches the desired
+        // fire the 1-2 RCS ports whose thrust axis best matches the desired
     // acceleration direction given the current facing. Records the firing
     // nozzles; the vector plume is drawn from the record (PB logic verbatim).
     selectRcsPorts(dirX, dirY) {
@@ -159,9 +181,14 @@ export class Lander {
         this.dead = false;
         this.onGround = false;
         this.hadContact = false;
+        this.fuelKg = this.shipCfg.fuelCapacityKg;   // fresh tank
+        this.cargoKg = 0;
+        this.massKg = this.shipCfg.dryMassKg + this.fuelKg + this.cargoKg;
         this.spool = 0;
         this.rcsFired = [];
         this.rcsActive = false;
+        this.rcsUse = 0;
+        this.jetAcc = 0;
         this.scrapeSparks = [];
         for (let L of this.legs) { L.comp = 0; L.stress = 0; L.contact = false; }
         this.render(0);
@@ -174,42 +201,73 @@ export class Lander {
         // attitude: PB scheme -- accelerate toward the key, spin cap, no
         // auto-damping. Stab (default on) brakes with attitude authority
         // (PB's 0.7 factor) once the key is released.
-        this.angularVel += inp.rot * TUNE.rotAccel * dt;
-        this.angularVel = Math.max(-TUNE.maxRot, Math.min(TUNE.maxRot, this.angularVel));
+        this.angularVel += inp.rot * this.shipCfg.rotAccel * dt;
+        this.angularVel = Math.max(-this.shipCfg.maxRot, Math.min(this.shipCfg.maxRot, this.angularVel));
         if (!inp.rot && this.scene.controls.stab) {
-            let brake = TUNE.rotAccel * 0.7 * dt;
+            let brake = this.shipCfg.rotAccel * 0.7 * dt;
             if (Math.abs(this.angularVel) <= brake) this.angularVel = 0;
             else this.angularVel -= Math.sign(this.angularVel) * brake;
         }
         this.angle += this.angularVel * dt;
 
+        // fuel (M2d): propellant is shared -- the engine burns at main mdot
+        // through the spool, the maneuvering thrusters at RCS mdot on input.
+        // An empty tank cuts both: the spool decays and the thrust block
+        // gates off (the sound dies through the updateEngine alive hook).
+        const hasFuel = this.noBurn || this.fuelKg > 0;
+
         // RCS maneuvering thrusters: screen-relative translation (W is always
         // screen-up), instant -- no spool (PB parity)
         this.rcsFired = [];
         this.rcsActive = false;
-        if (inp.rcsX || inp.rcsY) {
+        this.rcsUse = 0;
+        if ((inp.rcsX || inp.rcsY) && hasFuel) {
+            this.rcsUse = Math.min(1.5, Math.hypot(inp.rcsX, inp.rcsY) + Math.abs(inp.rot) * 0.5);
             this.vx += inp.rcsX * this.rcsAccel * dt;
             this.vy += inp.rcsY * this.rcsAccel * dt;
             this.rcsActive = true;
             // half of frames record a puff so the plumes flicker (PB parity)
             if (Math.random() < 0.5) this.selectRcsPorts(inp.rcsX, inp.rcsY);
+            if (!this.noBurn) {
+                this.fuelKg = Math.max(0, this.fuelKg - this.mdotRcs() * this.rcsUse * dt);
+                this.massKg = this.shipCfg.dryMassKg + this.fuelKg + this.cargoKg;
+                this.rcsAccel = this.accelRcs(this.massKg);
+            }
         }
 
         // main engine: PB spool lag -- the physics follows the spool, not the
         // key. It spools up at 2.2/s, spools down at 5.0/s after cutoff.
-        let target = inp.thrust === 1 ? 1 : 0;
-        let rate = target > this.spool ? TUNE.spoolUp : TUNE.spoolDown;
+        let target = (inp.thrust === 1 && hasFuel) ? 1 : 0;
+        let rate = target > this.spool ? this.shipCfg.spoolUp : this.shipCfg.spoolDown;
         this.spool += (target - this.spool) * Math.min(1, rate * dt);
         if (!Number.isFinite(this.spool)) this.spool = 0; // NaN dt must not latch the engine open
-        this.thrusting = this.spool > 0.02;
+        this.thrusting = this.spool > 0.02 && hasFuel;
         if (this.thrusting) {
             let c = Math.cos(this.angle), s = Math.sin(this.angle);
-            let accel = this.mainAccel * this.spool;
+            let accel = this.accelMain(this.massKg) * this.spool;
             this.vx += s * accel * dt;
             this.vy -= c * accel * dt;
+            if (!this.noBurn) {
+                this.fuelKg = Math.max(0, this.fuelKg - this.spool * this.mdotMain() * dt);
+                this.massKg = this.shipCfg.dryMassKg + this.fuelKg + this.cargoKg;
+            }
         }
 
         this.vy += grav * dt;
+
+        // jettison (M2f): hold J to shed cargo in 0.25 kg stages, 0.4s apart
+        // -- a lighter probe lifts more (the whole point of the economy).
+        // M3 makes the shed ore land as journaled terrain deposits.
+        if (inp.jet && this.cargoKg > 0) {
+            this.jetAcc = (this.jetAcc || 0) + dt;
+            if (this.jetAcc >= 0.4) {
+                this.jetAcc -= 0.4;
+                this.cargoKg = Math.max(0, this.cargoKg - 0.25);
+                this.massKg = this.shipCfg.dryMassKg + this.fuelKg + this.cargoKg;
+            }
+        } else {
+            this.jetAcc = 0;
+        }
 
         // substep integration for crisp leg contacts
         let sub = 3;
@@ -257,7 +315,7 @@ export class Lander {
                 let fUp = L.comp * this.legK + Math.max(0, this.vy) * this.legDamp;
                 totalFy -= fUp;
                 // lateral grip: shear against horizontal velocity (force units)
-                let grip = -this.vx * 0.55 * this.mass;
+                let grip = -this.vx * this.gripPerKg * this.massKg;
                 if (L.yield) grip *= 0.12; // a stressed skid corner loses grip
                 totalFx += grip;
                 // torque about the center of mass
@@ -279,11 +337,11 @@ export class Lander {
 
         this.onGround = anyContact;
 
-        // hull crash check: nose + tail-notch vertices. The wingtips are the
-        // touchdown skids -- while a skid is in contact, its own vertex is the
-        // suspension point (handled by the spring above), not a hull impact.
+        // hull crash check: hull vertices. The two bottom vertices beside the
+        // leg mounts are the suspension-side vertices -- while a leg has
+        // contact, its vertex is handled by the spring above, not a crash.
         for (let vi = 0; vi < this.hull.length; vi++) {
-            if (vi === 1 && this.legs[1].contact) continue;
+            if (vi === 3 && this.legs[1].contact) continue;
             if (vi === 4 && this.legs[0].contact) continue;
             let v = this.hull[vi];
             let p = this.localToWorld(v.x, v.y);
@@ -293,10 +351,9 @@ export class Lander {
             }
         }
 
-        this.vx += (totalFx / this.mass) * dt;
-        this.vy += (totalFy / this.mass) * dt;
-        this.angularVel += totalTorque / this.inertia * dt;
-
+        this.vx += (totalFx / this.massKg) * dt;
+        this.vy += (totalFy / this.massKg) * dt;
+        this.angularVel += (totalTorque / this.inertia) * dt;
         this.x += this.vx * dt;
         this.y += this.vy * dt;
 
@@ -307,14 +364,15 @@ export class Lander {
     updatePlume() {
         let terrain = this.scene.terrain;
         if (this.spool > 0.1) {
-            // raycast down along the engine axis to the ground (2x reach)
+            // raycast down along the engine axis to the ground (2x reach);
+            // origin is the hull's bottom edge (the drill mount, M3)
             let c = Math.cos(this.angle), s = Math.sin(this.angle);
-            let ox = this.x - s * 13, oy = this.y + c * 13;
+            let ox = this.x - s * 8, oy = this.y + c * 8;
             let dx = -s, dy = c;
             let maxLen = 220;
             let hitX = ox + dx * maxLen, hitY = oy + dy * maxLen;
             let len = maxLen;
-            for (let l = 14; l < maxLen; l += 2) {
+            for (let l = 10; l < maxLen; l += 2) {
                 let px = ox + dx * l, py = oy + dy * l;
                 if (terrain.solidAt(px, py)) { hitX = px; hitY = py; len = l; break; }
             }
@@ -344,18 +402,17 @@ export class Lander {
 
         // zone check: pads for level 1, target zone for level 2
         let onZone = false;
-        let cx = this.x;
         if (level.pads && level.pads.length > 0) {
-            for (let p of level.pads) if (cx >= p.x0 && cx <= p.x1) onZone = true;
+            for (let p of level.pads) {
+                if (this.x >= p.x0 && this.x <= p.x1) onZone = true;
+            }
         }
         if (level.target) {
-            let d = Math.hypot(cx - level.target.cx, (this.y + 18) - level.target.cy);
+            let d = Math.hypot(this.x - level.target.cx, this.y - level.target.cy);
             if (d <= level.target.r) onZone = true;
         }
-
-        let slope = terrain.slopeAt(cx | 0, 6);
+        let slope = terrain.slopeAt(this.x | 0, 6);
         let slopePenalty = Math.abs(slope) / 6;
-
         if (!onZone) return LAND_VERDICTS.VOFFTARGET;
         if (vS > THRESH.vDamage || hS > THRESH.hDamage || tilt > THRESH.tiltDamage || slopePenalty > THRESH.slopeDamage) return LAND_VERDICTS.VDAMAGED;
         if (vS > THRESH.vLand || hS > THRESH.hLand || tilt > THRESH.tiltLand || slopePenalty > THRESH.slopeOK) return LAND_VERDICTS.VDAMAGED;
@@ -370,47 +427,64 @@ export class Lander {
     }
 
     // ----- rendering -----
-    // Ship identity: Platinum Belt's phosphor wireframe chevron + stroked
-    // vector exhaust (no fill, no glow, no drift) with the hard-snap 80ms
-    // flicker. lineBetween is the one stroke API confirmed in this build.
+    // hex pod: phosphor wireframe (PB heritage), two extending legs whose
+    // visible length tracks the suspension travel, vector exhaust with the
+    // hard-snap 80ms flicker, scrape sparks while sliding on a bent leg.
     render(time) {
         let g = this.bodyGfx;
         g.clear();
-
-        // hull: closed wireframe outline via explicit segments. Stroke is 4
-        // world px: PB renders a 2px stroke at 1.5x base scale, we render the
-        // same shape at 3.0x base scale -- 4px keeps the identical ratio.
         let c = Math.cos(this.angle), s = Math.sin(this.angle);
-        let toWorld = (p) => ({ x: this.x + (p[0] * c - p[1] * s), y: this.y + (p[0] * s + p[1] * c) });
+        let toWorld = (p) => ({ x: this.x + p[0] * c - p[1] * s, y: this.y + p[0] * s + p[1] * c });
+
+        // landing legs first (behind the hull): strut from mount to skid plus
+        // a foot pad. Length shows compression live.
+        g.lineStyle(3, LEG_COLOR, 1);
+        for (let li = 0; li < this.legs.length; li++) {
+            const m = this.mounts[li];
+            const skidLocal = { x: m.x, y: m.y + this.legRest - this.legs[li].comp };
+            const mw = toWorld([m.x, m.y]);
+            const sw = toWorld([skidLocal.x, skidLocal.y]);
+            g.lineBetween(mw.x, mw.y, sw.x, sw.y);
+            const padEnd = toWorld([skidLocal.x + (m.x < 0 ? -5 : 5), skidLocal.y]);
+            g.lineBetween(sw.x, sw.y, padEnd.x, padEnd.y);   // foot pad
+        }
+
+        // hull: closed wireframe outline via explicit segments, 4px stroke
+        // (PB renders 2px at 1.5x base scale; the pod renders at 3.0x)
         g.lineStyle(4, SHIP_STROKE, 1);
-        let pts = SHIP_PTS.map(toWorld);
-        for (let i = 0; i < pts.length; i++) {
-            let a = pts[i], b = pts[(i + 1) % pts.length];
+        const hexWorld = this.hull.map(v => this.localToWorld(v.x, v.y));
+        for (let i = 0; i < hexWorld.length; i++) {
+            const a = hexWorld[i], b = hexWorld[(i + 1) % hexWorld.length];
             g.lineBetween(a.x, a.y, b.x, b.y);
         }
         // nose pips
         g.fillStyle(SHIP_PIP, 1);
-        for (let p of SHIP_PIPS) {
+        for (let p of HULL_PIPS) {
             let w = toWorld(p);
             g.fillRect(Math.round(w.x) - 2, Math.round(w.y) - 2, 4, 4);
         }
+        // drill mount notch (reserved, M3): a small bracket between the legs
+        const dm = toWorld([this.drillMount.x, this.drillMount.y]);
+        g.lineStyle(2, SHIP_STROKE, 0.8);
+        g.lineBetween(dm.x - 5, dm.y, dm.x - 2, dm.y);
+        g.lineBetween(dm.x + 2, dm.y, dm.x + 5, dm.y);
 
-        // exhaust: stroked triangles snapped to discrete flicker sizes,
+            // exhaust: stroked triangle snapped to discrete flicker sizes,
         // growing straight out of the hull wireframe edges
         let fg = this.flameGfx;
         fg.clear();
 
-        // main engine plume: base spans the tail notch of the hull wireframe
-        // (shared corners = connected), apex snaps down toward the skids.
-        // gated on live spool so the plume lingers while the engine winds down
+        // main engine plume: base spans the hull's bottom edge, apex snaps
+        // down toward the skids. Gated on live spool so the plume lingers
+        // while the engine winds down.
         if (this.spool > 0.02) {
             let size = flick(time, 0);
-            let apex = toWorld([0, 13.5 + 28 * size]);
-            let a = toWorld(SHIP_PTS[2]);
-            let b = toWorld(SHIP_PTS[3]);
+            const baseL = toWorld([-13, 8]);
+            const baseR = toWorld([13, 8]);
+            const apex = toWorld([0, 8 + 26 * size]);
             fg.lineStyle(3, FLAME_COLOR, 0.95);
-            fg.lineBetween(a.x, a.y, apex.x, apex.y);
-            fg.lineBetween(apex.x, apex.y, b.x, b.y);
+            fg.lineBetween(baseL.x, baseL.y, apex.x, apex.y);
+            fg.lineBetween(apex.x, apex.y, baseR.x, baseR.y);
         }
 
         // rcs plumes: stroked triangle per firing port, apex out at ~1/3 hull
@@ -418,7 +492,7 @@ export class Lander {
         this.rcsFired.forEach((p, idx) => {
             let size = flick(time, 1 + idx * 0.33);
             let len = 8 + 6 * size;
-            let bx = -p.ey * 4, by = p.ex * 4;   // base half-width, ⟂ exhaust
+            let bx = -p.ey * 4, by = p.ex * 4;   // base half-width, perpendicular exhaust
             fg.lineBetween(p.nx + bx, p.ny + by, p.nx + p.ex * len, p.ny + p.ey * len);
             fg.lineBetween(p.nx + p.ex * len, p.ny + p.ey * len, p.nx - bx, p.ny - by);
         });
@@ -436,7 +510,7 @@ export class Lander {
 
     spawnScrapeSpark() {
         if (this.scrapeSparks.length < 30) {
-            this.scrapeSparks.push({ x: this.x + (Math.random() * 18 - 9), y: this.y + 16, life: 1 });
+            this.scrapeSparks.push({ x: this.x + (Math.random() * 18 - 9), y: this.y + 20, life: 1 });
         }
     }
 
@@ -446,3 +520,10 @@ export class Lander {
         this.scrapeGfx.destroy();
     }
 }
+
+
+
+
+
+
+

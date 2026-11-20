@@ -11,21 +11,31 @@
     "climbM": 156.66666666666666
   },
   "ship": {
-    "name": "RL-1 Gervin (launch probe, proposed)",
+    "name": "RL-1 Gervin",
     "dryMassKg": 600,
     "fuelCapacityKg": 400,
     "holdCapacityKg": 350,
-    "mainThrustN": 4200,
+    "mainThrustN": 4174.9175,
     "mainIspS": 18,
-    "rcsThrustN": 478,
-    "rcsIspS": 22
+    "rcsThrustN": 474.4224,
+    "rcsIspS": 22,
+    "spoolUp": 2.2,
+    "spoolDown": 5,
+    "rotAccel": 1.25,
+    "maxRot": 0.85,
+    "legTune": {
+      "kPerKg": 0.606,
+      "dPerKg": 0.1414,
+      "rest": 14,
+      "min": 10
+    }
   },
   "derived": {
-    "mainBurnKgS": 23.793,
-    "rcsBurnKgS": 2.216,
+    "mainBurnKgS": 23.651,
+    "rcsBurnKgS": 2.199,
     "loadedMassKg": 1000,
-    "twrLoaded": 2.52,
-    "enduranceS": 16.8,
+    "twrLoaded": 2.505,
+    "enduranceS": 16.9,
     "fullHoverS": 42.4
   },
   "capacityCurve": [
@@ -82,7 +92,7 @@
     {
       "fuelKg": 220,
       "frac": 0.55,
-      "maxCargoKg": 45
+      "maxCargoKg": 49
     },
     {
       "fuelKg": 240,
@@ -92,12 +102,12 @@
     {
       "fuelKg": 260,
       "frac": 0.65,
-      "maxCargoKg": 210
+      "maxCargoKg": 212
     },
     {
       "fuelKg": 280,
       "frac": 0.7,
-      "maxCargoKg": 288
+      "maxCargoKg": 289
     },
     {
       "fuelKg": 300,
@@ -219,7 +229,7 @@
       "fuelKg": 300,
       "frac": 0.75,
       "reached": true,
-      "margin": 0.004
+      "margin": 0.005
     },
     {
       "fuelKg": 320,
@@ -237,7 +247,7 @@
       "fuelKg": 360,
       "frac": 0.9,
       "reached": true,
-      "margin": 0.122
+      "margin": 0.121
     },
     {
       "fuelKg": 380,
@@ -282,7 +292,7 @@
     {
       "name": "A1 loaded TWR (feel continuity)",
       "pass": true,
-      "value": 2.52,
+      "value": 2.505,
       "band": [
         2.3,
         2.7
@@ -291,7 +301,7 @@
     {
       "name": "A1 mainAccel px/s² (feel continuity)",
       "pass": true,
-      "value": 25.2,
+      "value": 25.05,
       "band": [
         23,
         27
@@ -300,7 +310,7 @@
     {
       "name": "A2 full-throttle endurance s",
       "pass": true,
-      "value": 16.811,
+      "value": 16.912,
       "band": [
         15,
         60

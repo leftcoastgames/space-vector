@@ -5,7 +5,10 @@
 // survives probe reissue, sortie ends, and R presses without ever rebuilding.
 // M3/M4 grow deposits, the swarm, banked score and lives into this object;
 // M5's title screen and __rg.newRun() call resetRun() for a fresh run.
-import { WORLDS } from './strata.js';
+// The world spec is CONFIG's merged world (geology + gravPx) -- not strata's
+// geology-only world: scene.update passes world.gravPx into the lander every
+// frame, and a spec missing it would poison the probe with NaN on takeoff.
+import { WORLDS } from './config.js';
 
 let state = null;
 

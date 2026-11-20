@@ -1,7 +1,7 @@
 {
   "scenarios": {
     "travel": {
-      "distinctWinX0": 8,
+      "distinctWinX0": 9,
       "alive": true,
       "errors": 0
     },
@@ -18,7 +18,7 @@
         "offCenter": 0,
         "alive": true
       },
-      "zoomIn": 1.266,
+      "zoomIn": 1.265,
       "zoomOut": 0.508
     },
     "persist": {
@@ -31,7 +31,7 @@
         "now": 848.2337036132812,
         "stats": {
           "pages": 5,
-          "columns": 151
+          "columns": 149
         },
         "finite": true
       }
@@ -60,10 +60,25 @@
       }
     },
     "soak": {
-      "sorties": 3,
+      "sorties": 4,
       "heapMB": 0,
       "errors": 0,
       "painted": true
+    },
+    "bank": {
+      "afterBank": {
+        "text": "BANKED",
+        "fuel": 290.2
+      },
+      "reissued": {
+        "gameState": "READY",
+        "title": "SORTIE 2",
+        "prompt": "CLICK OR TAP TO LAUNCH"
+      },
+      "jet": {
+        "cargo": 9.25,
+        "mass": 1009.3
+      }
     }
   },
   "failed": 0

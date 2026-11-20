@@ -1,7 +1,7 @@
 // Regolith - Core Scene
 import { Regolith, LEVELS, W, H, VIEW_W, VIEW_H } from './terrain.js';
-import { WORLDS } from './strata.js';
 import { getRun, resetRun } from './run.js';
+import { SHIPS } from './config.js';
 import { Lander, LAND_VERDICTS, THRESH } from './lander.js';
 import { Predictor } from './prediction.js';
 import { SoundManager } from './sound.js';
@@ -42,6 +42,8 @@ class RegolithScene extends Phaser.Scene {
             this.highScore = 0;
             this.run = getRun();            // the run outlives probes (M1d)
             this.sorties = this.run.sorties;
+            this.world = this.run.world;    // world spec: geology + gravPx (M2c)
+            this.ship = SHIPS.RL1;          // ship spec: thrust/mass/Isp (M2c)
             this.legsYielded = 0;
             try { this.highScore = parseInt(localStorage.getItem('regolithHighScore') || '0', 10) || 0; } catch (e) {}
 
@@ -120,6 +122,8 @@ class RegolithScene extends Phaser.Scene {
                             angle: +L.angle.toFixed(4), spool: +L.spool.toFixed(3),
                             onGround: L.onGround, dead: L.dead,
                             legYields: L.legs.filter((l) => l.yield).length,
+                            fuelKg: +L.fuelKg.toFixed(1), cargoKg: L.cargoKg,
+                            massKg: +L.massKg.toFixed(1),
                         } : null,
                     };
                 },
@@ -250,6 +254,17 @@ class RegolithScene extends Phaser.Scene {
             this.lander.vy = -Math.abs(this.lander.vy) * 0.25;
             this.lander.y -= 2;
         }
+    }
+
+    finishBanked() {
+        // M2f: climbed out of the world top -- the haul is banked aboard the
+        // off-screen ship. Score is purely banked cargo value (M3 wires the
+        // volatile prices; at M2 the hold is empty, so banking is a clean
+        // sortie end and the reissue flow takes over).
+        this.terrain.clearPlume();
+        this.soundManager.stopEngine();
+        this.showResult('BANKED', '#66ff66', 'HAUL SECURED -- CLIMB AND REPEAT', false);
+        this.refreshHUD();
     }
 
     finishCrash(p) {
@@ -398,7 +413,11 @@ class RegolithScene extends Phaser.Scene {
     // ----- per-frame -----
 
     update(time, delta) {
+        // frame-delta guard: a non-finite or negative delta (Phaser's first
+        // frame after a context loss can deliver one) would poison the whole
+        // sim with NaN in a single pass -- skip the frame instead.
         let dt = Math.min(delta / 1000, 0.05);
+        if (!Number.isFinite(dt) || dt <= 0) return;
 
         this.twinkle.update(time, dt);
         this.terrain.slideTo(this.followX);   // window follows the probe (page-granular)
@@ -406,7 +425,15 @@ class RegolithScene extends Phaser.Scene {
 
         if (this.gameState === 'PLAYING' && this.lander) {
             this.followX = this.lander.x;
-            this.lander.update(time, dt, this.levelConf.grav);
+            this.lander.update(time, dt, this.world.gravPx);
+            // banking (M2f): climbed out of the world top with upward speed
+            if (this.lander.y <= 0 && this.lander.vy < 0) this.finishBanked();
+            // ascent margin cache (M2e): the climb sim runs at ~2Hz, not per frame
+            this.marginT = (this.marginT || 0) + dt;
+            if (this.marginT >= 0.5 || this.ascentMarginState === undefined) {
+                this.marginT = 0;
+                this.ascentMarginState = this.predictor.ascentMargin(this.lander.fuelKg, this.lander.cargoKg);
+            }
             this.predictor.update(time, dt);
             this.soundManager.updateEngine(this.lander.spool, !this.lander.dead && !this.lander.onGround);
             this.soundManager.setRcs(this.lander.rcsActive);
@@ -540,6 +567,46 @@ class RegolithScene extends Phaser.Scene {
         }
         this.uiG.fillStyle(maxStress > 0.8 ? COLOR.danger : COLOR.ui, 0.85);
         this.uiG.fillRect(sx + s, sy + s, Math.max(0, (64 - 2) * s * Math.min(1, maxStress)), 4 * s);
+
+        // fuel gauge (M2d): vertical bar + kg readout, bottom-right of the
+        // HUD cluster. Danger tint under a quarter tank.
+        const fuelFrac = Math.max(0, Math.min(1, L.fuelKg / this.ship.fuelCapacityKg));
+        const fx = this.uiX(VIEW_W - 96), fy = this.uiY(28);
+        const fh = 48;
+        this.uiG.lineStyle(s, COLOR.ui, 0.6);
+        this.uiG.strokeRect(fx, fy, 10 * s, fh * s);
+        this.uiG.fillStyle(fuelFrac < 0.25 ? COLOR.danger : COLOR.ui, 0.85);
+        this.uiG.fillRect(fx + s, fy + fh * s * (1 - fuelFrac) + s, 8 * s, Math.max(0, (fh - 2) * s * fuelFrac));
+        if (this.labelPool['fuel']) {
+            this.labelPool['fuel'].setPosition(this.uiX(VIEW_W - 96), this.uiY(28 + fh + 4)).setScale(s)
+                .setText('FUEL ' + Math.round(L.fuelKg) + 'kg').setVisible(true);
+        } else {
+            this.labelPool['fuel'] = this.add.text(this.uiX(VIEW_W - 96), this.uiY(28 + fh + 4), 'FUEL ' + Math.round(L.fuelKg) + 'kg', { fontFamily: 'Courier New', fontSize: '11px', color: '#00ffcc' }).setOrigin(0).setScale(s).setDepth(62);
+        }
+
+        // ascent margin gauge (M2e): live "can I still bank" readout -- the
+        // tank fraction that remains after climbing to the banking ceiling
+        // from right here. Warn color under a quarter, flash under 3s of burn.
+        if (this.gameState === 'PLAYING' && this.ascentMarginState) {
+            const am = this.ascentMarginState;
+            const mdot = this.ship.mainThrustN / (this.ship.mainIspS * 9.80665);
+            const marginSecs = am.reached ? am.fuelLeftKg / mdot : 0;
+            const ax = this.uiX(VIEW_W - 96), ay = this.uiY(28 + fh + 22);
+            const frac = am.reached ? am.frac : 0;
+            const warn = marginSecs <= 3;
+            const blink = Math.floor(time / 250) % 2 === 0;
+            this.uiG.lineStyle(s, warn && blink ? COLOR.danger : COLOR.ui, 0.6);
+            this.uiG.strokeRect(ax, ay, 10 * s, fh * s);
+            this.uiG.fillStyle(warn && blink ? COLOR.danger : 0x66ff66, 0.85);
+            this.uiG.fillRect(ax + s, ay + fh * s * (1 - frac) + s, 8 * s, Math.max(0, (fh - 2) * s * frac));
+            if (this.labelPool['ascent']) {
+                this.labelPool['ascent'].setPosition(this.uiX(VIEW_W - 96), this.uiY(28 + fh * 2 + 26)).setScale(s)
+                    .setText(warn ? 'ASCENT ' + Math.ceil(marginSecs) + 's' : 'ASCENT ' + Math.round(frac * 100) + '%')
+                    .setColor(warn ? '#ff4444' : '#00ffcc').setVisible(true);
+            } else {
+                this.labelPool['ascent'] = this.add.text(this.uiX(VIEW_W - 96), this.uiY(28 + fh * 2 + 26), 'ASCENT', { fontFamily: 'Courier New', fontSize: '11px', color: '#00ffcc' }).setOrigin(0).setScale(s).setDepth(62);
+            }
+        }
 
         // dust opacity warning: sensors fouled
         if (this.gameState === 'PLAYING') {

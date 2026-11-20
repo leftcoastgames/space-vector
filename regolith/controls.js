@@ -31,8 +31,8 @@ export class Controls {
 
         let K = scene.input.keyboard;
         if (K) {
-            this.keys = K.addKeys('W,A,S,D,Q,E,SHIFT,SPACE,R,T');
-            K.addCapture('W,A,S,D,Q,E,SHIFT,SPACE,R,T');
+            this.keys = K.addKeys('W,A,S,D,Q,E,SHIFT,SPACE,R,T,J');
+            K.addCapture('W,A,S,D,Q,E,SHIFT,SPACE,R,T,J');
             K.on('keydown-T', () => this.toggleStab());
         }
 
@@ -145,7 +145,7 @@ export class Controls {
             }
             this.showJoystick();
         }
-        return { rot, thrust, rcsX, rcsY };
+        return { rot, thrust, rcsX, rcsY, jet: !!(this.keys && this.keys.J && this.keys.J.isDown) };
     }
 
     showJoystick() {

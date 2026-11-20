@@ -10,7 +10,7 @@
 //     longer save the hull (burn by here or crash)
 // The dust field is rendered ABOVE this layer: kicked-up dust occludes the
 // prediction, so you fly the final approach by feel with fouled sensors.
-import { THRESH, LAND_VERDICTS, TUNE, WINGTIP_Y } from './lander.js';
+import { THRESH, LAND_VERDICTS, WINGTIP_Y } from './lander.js';
 import { LEVELS } from './terrain.js';
 
 const SIM_STEP = 0.05;       // ballistic forward-sim step
@@ -51,7 +51,7 @@ export class Predictor {
 
     simulateBallistic() {
         let lander = this.scene.lander;
-        let grav = LEVELS[this.scene.level].grav;
+        let grav = this.scene.world.gravPx;
         let pts = [];
         let x = lander.x, y = lander.y;
         let vx = lander.vx, vy = lander.vy;
@@ -121,9 +121,9 @@ export class Predictor {
         // PNR markers price in the real engine's ramp-up. Judged on hull
         // survival only (verdictAtHull): the zone is scored separately at the
         // impact marker, so off-zone paths still get honest burn deadlines.
-        let grav = LEVELS[this.scene.level].grav;
+        let grav = this.scene.world.gravPx;
         let lander = this.scene.lander;
-        let accel = lander.thrustForce / lander.mass;
+        let accel = lander.accelMain(lander.massKg);   // current-mass main accel
 
         let x = state.x, y = state.y, vx = state.vx, vy = state.vy;
         let angle = state.angle;
@@ -131,7 +131,7 @@ export class Predictor {
         let terrain = this.scene.terrain;
         let spool = 0;
         while (t < MAX_RETRO_TIME) {
-            spool += (1 - spool) * Math.min(1, TUNE.spoolUp * RETRO_BURN_SIM_STEP);
+            spool += (1 - spool) * Math.min(1, lander.shipCfg.spoolUp * RETRO_BURN_SIM_STEP);
             let c = Math.cos(angle), s = Math.sin(angle);
             vx += s * accel * spool * RETRO_BURN_SIM_STEP;
             vy -= c * accel * spool * RETRO_BURN_SIM_STEP;
@@ -157,7 +157,7 @@ export class Predictor {
     }
 
     ballisticImpact(x, y, vx, vy) {
-        let grav = LEVELS[this.scene.level].grav;
+        let grav = this.scene.world.gravPx;
         let terrain = this.scene.terrain;
         let t = 0;
         while (t < HORIZON * 2) {
@@ -178,7 +178,7 @@ export class Predictor {
         // no longer avoid a crash = CRASH PNR; first that can no longer land
         // undamaged = DAMAGE PNR.
         let lander = this.scene.lander;
-        let grav = LEVELS[this.scene.level].grav;
+        let grav = this.scene.world.gravPx;
         let x = lander.x, y = lander.y, vx = lander.vx, vy = lander.vy;
         let angle = lander.angle;
         let t = 0;
@@ -308,6 +308,35 @@ export class Predictor {
             let lt = this.scene.resetTextPool(key, label, col, p.x + 20 * k, p.y - 20 * k);
             lt.setScale(k);
         }
+    }
+
+    // ----- ascent margin (M2e) -----
+    // "Can I still bank from here?" -- a full-thrust vertical climb from REST
+    // at the probe's current altitude, with mass and fuel evolving (Isp burn).
+    // Conservative by design: no current velocity credit, no pitch. Returns
+    // { reached, fuelLeftKg, frac } where frac is the tank fraction remaining
+    // at the banking ceiling -- the live readout behind the HUD gauge, and the
+    // number massecon's economy spec predicts.
+    ascentMargin(fuelKg, cargoKg) {
+        const ship = this.scene.ship, PX_PER_M = 6;
+        const g = this.scene.world.gravPx / PX_PER_M;
+        const burn = ship.mainThrustN / (ship.mainIspS * 9.80665);
+        const dt = 1 / 60;
+        let fuel = Math.max(0, fuelKg);
+        let y = this.scene.lander ? this.scene.lander.y : 0;
+        let vy = 0, t = 0, apexFuel = fuel;
+        while (fuel > 0 && t < 600) {
+            const a = ship.mainThrustN / (ship.dryMassKg + fuel + cargoKg) - g;
+            vy += a * dt;
+            y -= vy * PX_PER_M * dt;
+            if (y <= 0) {
+                return { reached: true, fuelLeftKg: fuel, frac: fuel / ship.fuelCapacityKg };
+            }
+            if (vy < 0) break;                        // falling back: apex passed
+            fuel -= burn * dt;
+            t += dt;
+        }
+        return { reached: false, fuelLeftKg: Math.max(0, fuel), frac: 0 };
     }
 }
 

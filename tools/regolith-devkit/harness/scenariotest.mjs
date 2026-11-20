@@ -6,8 +6,8 @@
 // Each scenario opens a fresh page — a fresh page load resets run.js module
 // state, so scenarios stay independent.
 //
-//   node tools/regolith-devkit/harness/scenariotest.mjs                       # all five (~2.5 min)
-//   node tools/regolith-devkit/harness/scenariotest.mjs --only camera,soak
+//   node tools/regolith-devkit/harness/scenariotest.mjs                       # all six (~3 min)
+//   node tools/regolith-devkit/harness/scenariotest.mjs --only camera,bank
 //   node tools/regolith-devkit/harness/scenariotest.mjs --soak-secs 90
 //
 // Exit 0 only when every requested scenario passes.
@@ -217,6 +217,26 @@ if (want('reissue')) {
     }));
     await page.mouse.click(450, 450);      // launch sortie 2 (fresh probe at spawn)
     await page.waitForTimeout(400);
+    // arm the NaN trap on the FRESH probe: names the exact failing writer
+    await page.evaluate(() => {
+        const L = window.__rg.scene.lander;
+        const trap = (obj, prop) => {
+            let v = obj[prop];
+            Object.defineProperty(obj, prop, {
+                get() { return v; },
+                set(nv) {
+                    if (!Number.isFinite(nv) && Number.isFinite(v)) {
+                        window.__nanTrap = { prop, from: v, to: String(nv), stack: new Error().stack };
+                        nv = 0;
+                    }
+                    v = nv;
+                },
+                configurable: true,
+            });
+        };
+        trap(L, 'vy');
+        trap(L, 'y');
+    });
     const verify = await page.evaluate((x) => {
         const t = window.__rg.scene.terrain;
         return { now: Math.fround(t.surfaceY(x)), stats: window.__rg.journalStats() };
@@ -265,6 +285,111 @@ if (want('soak')) {
     check('soak: heap growth bounded', growthMB < 40, `${growthMB.toFixed(1)} MB growth over ${soakSecs}s${heap.length ? '' : ' (no performance.memory)'}`);
     check('soak: sorties keep flowing through the reissue loop', sorties >= 2, `${sorties} sorties in ${soakSecs}s`);
     results.soak = { sorties, heapMB: +growthMB.toFixed(1), errors: errors.length, painted };
+    await page.close();
+}
+
+// ---- scenario: bank (ascent through the ceiling -> BANKED -> reissue;
+//      jettison stages shrink mass through the injected cargo) ----
+bankRun: if (want('bank')) {
+    console.log('\n== scenario: bank ==');
+    const errors = [];
+    const page = await openGame(errors);
+    // wait for the live sortie (openGame's click launched it); if it never
+    // comes up, dump the state so the failure is diagnosable
+    try {
+        await page.waitForFunction(
+            'window.__rg.state().gameState === "PLAYING" && window.__rg.scene.lander', null, { timeout: 5000 });
+    } catch (e) {
+        const st = await page.evaluate(() => ({
+            gs: window.__rg.state().gameState,
+            lander: !!window.__rg.scene.lander,
+            prompt: window.__rg.scene.promptText.text,
+            result: window.__rg.scene.resultText.text,
+            errors: errors.slice(0, 4),
+        }));
+        check('bank: sortie 1 running', false, 'state: ' + JSON.stringify(st));
+        results.bank = { aborted: st };
+        await page.close();
+        break bankRun;
+    }
+    // inject cargo so the jettison machinery has something to shed, then
+    // climb straight up through the world top (y <= 0, vy < 0 -> BANKED)
+    const inj = await page.evaluate(() => {
+        const L = window.__rg.scene.lander;
+        if (!L) {
+            return {
+                aborted: true,
+                gs: window.__rg.state().gameState,
+                prompt: window.__rg.scene.promptText.text,
+                result: window.__rg.scene.resultText.text,
+                title: window.__rg.scene.titleText.text,
+                sortie: window.__rg.state().sorties,
+                errors: errors.slice(0, 4),
+            };
+        }
+        L.cargoKg = 10;
+        return { aborted: false, y: L.y, fuel: L.fuelKg };
+    });
+    if (inj.aborted) {
+        check('bank: sortie 1 running', false, 'inject-time state: ' + JSON.stringify(inj));
+        results.bank = { aborted: inj };
+        await page.close();
+        break bankRun;
+    }
+    await page.keyboard.down('Shift');
+    await page.keyboard.down('w');
+    let banked = false;
+    for (let i = 0; i < 16 && !banked; i++) {
+        await page.waitForTimeout(500);
+        banked = await page.evaluate(() =>
+            window.__rg.state().gameState === 'RESULT'
+            && window.__rg.scene.resultText.text.indexOf('BANKED') >= 0);
+    }
+    await page.keyboard.up('Shift');
+    await page.keyboard.up('w');
+    const afterBank = await page.evaluate(() => ({
+        text: window.__rg.scene.resultText.text,
+        fuel: window.__rg.state().lander ? window.__rg.state().lander.fuelKg : null,
+    }));
+    // continue: reissue -> sortie 2 ready (the run, world and journals
+    // persist). The RESULT screen also arms the 700ms input cooldown —
+    // wait it out before the click-through.
+    await page.waitForTimeout(800);
+    await page.mouse.click(450, 450);
+    await page.waitForTimeout(400);
+    const reissued = await page.evaluate(() => ({
+        gameState: window.__rg.state().gameState,
+        title: window.__rg.scene.titleText.text,
+        prompt: window.__rg.scene.promptText.text,
+    }));
+    // launch sortie 2 and inject cargo again: hold J stages mass away.
+    // reissueProbe disables input for 700ms ("terrain settle beat") — wait
+    // it out before the launch click, then wait for the live probe.
+    await page.waitForTimeout(800);
+    await page.mouse.click(450, 450);      // READY -> launch sortie 2
+    await page.waitForFunction('window.__rg.state().gameState === "PLAYING" && window.__rg.scene.lander', null, { timeout: 5000 });
+    // inject cargo AND recompute mass exactly as the lander does (the direct
+    // field write alone leaves massKg stale, which would fake a "mass gain")
+    await page.evaluate(() => {
+        const L = window.__rg.scene.lander;
+        L.cargoKg = 10;
+        L.massKg = L.shipCfg.dryMassKg + L.fuelKg + L.cargoKg;
+    });
+    const massBefore = await page.evaluate(() => window.__rg.state().lander.massKg);
+    await page.keyboard.down('j');
+    await page.waitForTimeout(1300);
+    await page.keyboard.up('j');
+    const jet = await page.evaluate(() => {
+        const L = window.__rg.state().lander;
+        return { cargo: L.cargoKg, mass: L.massKg };
+    });
+    check('bank: climb through the ceiling -> BANKED result', banked && /BANKED/.test(afterBank.text),
+        `result text "${afterBank.text}"${afterBank.fuel !== null ? ', fuel left ' + afterBank.fuel + ' kg' : ''}`);
+    check('bank: continue reissues the probe into the same run', reissued.gameState === 'READY'
+        && /SORTIE 2/.test(reissued.title), `title "${reissued.title}", prompt "${reissued.prompt}"`);
+    check('bank: jettison stages cargo away (lighter probe)', jet.cargo < 10 && jet.mass < massBefore,
+        `cargo ${jet.cargo.toFixed(2)} kg, mass ${jet.mass.toFixed(0)} kg (was ${massBefore.toFixed(0)})`);
+    results.bank = { afterBank, reissued, jet };
     await page.close();
 }
 

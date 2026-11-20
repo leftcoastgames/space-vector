@@ -71,8 +71,8 @@ const tex = {
 globalThis.Phaser = { Textures: { FilterMode: { NEAREST: 0 } } };
 
 const { Regolith, LEVELS, W } = await import(pathToFileURL(join(ROOT, 'regolith', 'terrain.js')));
-const { WORLDS } = await import(pathToFileURL(join(ROOT, 'regolith', 'strata.js')));
 const { Lander } = await import(pathToFileURL(join(ROOT, 'regolith', 'lander.js')));
+const { SHIPS, WORLDS: CONFIG_WORLDS } = await import(pathToFileURL(join(ROOT, 'regolith', 'config.js')));
 
 // ----- scripted input program: [frameFrom, frameTo, {rot, thrust, rcsX, rcsY}] -----
 const DT = 1 / 60;
@@ -102,6 +102,8 @@ const sceneStub = {
     level: 1,
     terrain: null,
     lander: null,
+    ship: SHIPS.RL1,                       // config-driven lander (M2c)
+    world: CONFIG_WORLDS.TRAINING_GROUNDS, // gravPx for the sim (M2c)
     controls: {
         stab: true,
         sample() { return inputAt(frame); },
@@ -115,9 +117,10 @@ const sceneStub = {
 // build the world exactly like RegolithScene.create() does
 const terrain = new Regolith(sceneStub);
 sceneStub.terrain = terrain;
-terrain.buildStrip(WORLDS.TRAINING_GROUNDS, LEVELS[1].spawn.x);
+terrain.buildStrip(CONFIG_WORLDS.TRAINING_GROUNDS, LEVELS[1].spawn.x);
 const spawn = LEVELS[1].spawn;
 const lander = new Lander(sceneStub, spawn.x, spawn.y, spawn.vx, spawn.vy);
+lander.noBurn = true;   // identity-baseline flag: fuel frozen at the reference load
 sceneStub.lander = lander;
 
 // ----- digest: quantized live state -> FNV-1a over a byte stream -----

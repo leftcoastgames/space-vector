@@ -364,15 +364,18 @@ const stats14After = terrainC.journalStats();
 check('14 periodic capture: stationary edits journal themselves', stats14After.columns > 0,
     `before ${stats14Before} -> after ${stats14After.columns} cols / ${stats14After.pages} pages (no slides ran)`);
 
-// [15] run holder: module singleton + reset + world spec
+// [15] run holder: module singleton + reset + world spec. The run's world is
+// CONFIG's merged spec (geology + gravPx — the M2 fix): assert the physics
+// field is present, not object identity with strata's geology-only world.
 const runA = runMod.getRun();
 const runB = runMod.getRun();
 const runC = runMod.resetRun();
 const runD = runMod.getRun();
 check('15 run holder: singleton survives calls, reset starts fresh',
-    runA === runB && runC !== runA && runD === runC && runD.world === WORLDS.TRAINING_GROUNDS
+    runA === runB && runC !== runA && runD === runC
+    && runD.world.gravPx === 10 && Array.isArray(runD.world.structures)
     && runD.sorties === 0 && runD.journals === null,
-    `world ${runD.world.name}, fresh counters`);
+    `world ${runD.world.name} gravPx ${runD.world.gravPx}, fresh counters`);
 
 // [16] perf guard: slide cost bounded — the dust slide-repaint optimization
 // (M1e: shift pixel buffer + one native blit) must not regress; a slow slide

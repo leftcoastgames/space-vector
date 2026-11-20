@@ -25,10 +25,11 @@
 // Exit 0 only when every assert passes. Deterministic: no RNG anywhere.
 
 import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { writeFileSync, mkdirSync } from 'node:fs';
 
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(TOOLDIR, '..', '..', '..');   // tools/regolith-devkit/harness -> repo root
 const RESULTS = join(TOOLDIR, '..', 'results');
 
 // ----- units -----
@@ -46,17 +47,10 @@ export const WORLD_MOON = {
     get climbM() { return this.climbPx / UNITS.PX_PER_M; },  // ≈ 156.7 m
 };
 
-// ----- launch ship (proposed; feel-continuous with the live build) -----
-export const SHIP_LAUNCH = {
-    name: 'RL-1 Gervin (launch probe, proposed)',
-    dryMassKg: 600,
-    fuelCapacityKg: 400,
-    holdCapacityKg: 350,      // volatile cargo cap (kg)
-    mainThrustN: 4200,        // -> accel 4.2 m/s² = 25.2 px/s² loaded (live: 25.05)
-    mainIspS: 18,             // -> mdot ≈ 23.8 kg/s, full burn ≈ 16.8 s
-    rcsThrustN: 478,          // PB maneuvering thrusters, quartered (live: 28.75 units)
-    rcsIspS: 22,              // cold-gas attitude/translation reserve
-};
+// ----- launch ship (M2c: imported from the game's config -- this harness
+// always verifies the SHIPPED constants, never a stale local copy) -----
+const { SHIPS } = await import(pathToFileURL(join(ROOT, 'regolith', 'config.js')));
+const SHIP_LAUNCH = SHIPS.RL1;
 
 // CONT-PHYSICS
 // ----- physics -----
