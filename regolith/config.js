@@ -45,8 +45,50 @@ export const SHIPS = {
 };
 
 // world specs = geology (strata: seed/structures) + physics (grav).
-// The per-run-seeded STRIP world (no structures) arrives with M3's deposits;
-// until then every sortie flies the fixed-seed training ground.
+// TRAINING_GROUNDS is the fixed-seed teaching world: its tutorial claims are
+// explicit overrides (forgiving ice pockets at clear, non-pad spots) and are
+// VISIBLE as beacons here -- it is the teaching world. THE_STRIP is the
+// per-run-seeded main-game world (no structures): radar-only sensing per
+// §6.3 -- unrevealed claims are invisible and silent. Selection is M5's
+// title screen; stripWorld() resolves the seed.
 export const WORLDS = {
-    TRAINING_GROUNDS: { ...GEO_WORLDS.TRAINING_GROUNDS, gravPx: 10 },
+    TRAINING_GROUNDS: {
+        ...GEO_WORLDS.TRAINING_GROUNDS,
+        gravPx: 10,
+        depositOverrides: [
+            { x: 300, type: 'ICE', massKg: 120 },
+            { x: 1520, type: 'ICE', massKg: 140 },
+            { x: 1900, type: 'ICE', massKg: 100 },
+        ],
+        showDepositBeacons: true,
+    },
+    THE_STRIP: { name: 'THE STRIP', seed: 0, structures: [], gravPx: 10, showDepositBeacons: false },
+};
+
+// per-run THE STRIP world: same spec, the run's own seed
+export function stripWorld(seed) {
+    return { ...WORLDS.THE_STRIP, seed };
+}
+
+// --------------------------------------------------- deposits (M3b/Table 4) --
+// The launch bestiary as data (Table 4 anchors; §5.4). massKg ranges are
+// hashed per claim at generation; half-life drives the boil-off clock (M3d,
+// decaying from ping); erupts marks the geode wildcard (drill puncture, M3e).
+// SIPHON is the throughput by landing offset from the claim centre (§5.4: a
+// sloppy landing costs a third of throughput -- and on a contested claim,
+// the race).
+export const DEPOSITS = {
+    TYPES: {
+        ICE:       { massKg: [80, 150], valueCr: 1, halfLifeS: 90, erupts: false, label: 'WATER ICE' },
+        CO2:       { massKg: [60, 100], valueCr: 2, halfLifeS: 45, erupts: false, label: 'FROZEN CO2' },
+        CLATHRATE: { massKg: [40, 80], valueCr: 4, halfLifeS: 25, erupts: false, label: 'CLATHRATE' },
+        GEODE:     { massKg: [0, 0], valueCr: 0, halfLifeS: null, erupts: true, label: 'GEODE' },
+    },
+    SIPHON: [
+        { frac: 0, rate: 5.0 },
+        { frac: 0.25, rate: 4.4 },
+        { frac: 0.5, rate: 3.8 },
+        { frac: 0.75, rate: 3.1 },
+    ],
+    GEODE_CHANCE: 0.08,   // bandless cells that carry a geode instead
 };

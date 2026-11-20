@@ -11,7 +11,8 @@
     "rego:strata": "node regolith-devkit/harness/stratatest.mjs",
     "rego:seam": "node regolith-devkit/harness/seamtest.mjs",
     "rego:scenario": "node regolith-devkit/harness/scenariotest.mjs",
-    "rego:lander": "node regolith-devkit/harness/landertest.mjs"
+    "rego:lander": "node regolith-devkit/harness/landertest.mjs",
+    "rego:deposit": "node regolith-devkit/harness/depositest.mjs"
   },
   "devDependencies": {
     "playwright": "^1.49.0"

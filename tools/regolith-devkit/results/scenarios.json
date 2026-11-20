@@ -15,11 +15,11 @@
       },
       "cruise": {
         "zoom": 0.5,
-        "offCenter": 0,
+        "offCenter": 0.0001231870355695719,
         "alive": true
       },
-      "zoomIn": 1.267,
-      "zoomOut": 0.507
+      "zoomIn": 1.268,
+      "zoomOut": 0.508
     },
     "persist": {
       "dig": {
@@ -31,7 +31,7 @@
         "now": 848.2337036132812,
         "stats": {
           "pages": 5,
-          "columns": 151
+          "columns": 149
         },
         "finite": true
       }
@@ -44,7 +44,7 @@
       },
       "statsBefore": {
         "pages": 5,
-        "columns": 151
+        "columns": 149
       },
       "reissueState": {
         "gameState": "READY",
@@ -55,7 +55,7 @@
         "now": 848.2337036132812,
         "stats": {
           "pages": 5,
-          "columns": 151
+          "columns": 149
         }
       }
     },
@@ -68,7 +68,7 @@
     "bank": {
       "afterBank": {
         "text": "BANKED",
-        "fuel": 536.5
+        "fuel": 537.1
       },
       "reissued": {
         "gameState": "READY",

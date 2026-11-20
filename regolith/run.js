@@ -17,6 +17,10 @@ export function getRun() {
         state = {
             world: WORLDS.TRAINING_GROUNDS, // M5 adds the world choice
             journals: null,                 // attached to terrain post-buildStrip
+            depositState: new Map(),        // touched claims only (M3b): id ->
+                                            // {discovered, massKg, ...} -- the
+                                            // entity-clock state (M3d ticks it
+                                            // whether the page is in-window or not)
             sorties: 0,
             banked: 0,                      // M2: banked cargo value
             lives: 3,                       // M4: refit screen consumes this

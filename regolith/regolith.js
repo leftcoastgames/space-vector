@@ -2,6 +2,7 @@
 import { Regolith, LEVELS, W, H, VIEW_W, VIEW_H } from './terrain.js';
 import { getRun, resetRun } from './run.js';
 import { SHIPS } from './config.js';
+import { DepositLayer, resolveDeposits } from './deposits.js';
 import { Lander, LAND_VERDICTS, THRESH } from './lander.js';
 import { Predictor } from './prediction.js';
 import { SoundManager } from './sound.js';
@@ -141,6 +142,15 @@ class RegolithScene extends Phaser.Scene {
                     const t = rgScene.terrain;
                     return t && t.journalStats ? t.journalStats() : null;
                 },
+                // claim markers in the current window (M3b): resolved view
+                // (generation + overrides + run state) for T2 assertions
+                deposits() {
+                    const s = rgScene;
+                    if (!s.terrain || !s.world) return null;
+                    const x0 = s.terrain.winX0, x1 = x0 + s.terrain.winCols;
+                    return resolveDeposits(s.run, s.world.seed, x0, x1, s.world)
+                        .map((d) => ({ id: d.id, type: d.type, cx: +d.cx.toFixed(1), massKg: d.massKg, discovered: !!d.discovered, erupts: d.erupts }));
+                },
                 // fresh run: resets run state and restarts the scene on it
                 // (debug/title-screen seam; the only remaining scene.restart)
                 newRun() {
@@ -182,6 +192,7 @@ class RegolithScene extends Phaser.Scene {
         // your digging outlives your landings, and re-attached post-build so
         // run and terrain share one journal Map.
         this.terrain.buildStrip(this.run.world, this.levelConf.spawn.x, this.run.journals);
+        this.depositLayer = new DepositLayer(this, this.run);   // claim markers (M3b)
         this.run.journals = this.terrain.journals;
         // pad marker slabs sit ON the terrain (drawn under dust)
         this.padG.clear();
@@ -442,6 +453,7 @@ class RegolithScene extends Phaser.Scene {
 
         this.twinkle.update(time, dt);
         this.terrain.slideTo(this.followX);   // window follows the probe (page-granular)
+        if (this.depositLayer) this.depositLayer.update(time);   // claim markers (M3b)
         this.terrain.update(time, dt);
 
         if (this.gameState === 'PLAYING' && this.lander) {
