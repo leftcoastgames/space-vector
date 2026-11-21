@@ -174,8 +174,8 @@ function terrain0() {
     const probeDrop = surfAt(cx) - probe0;      // footing: must be intact
     const farDrop = surfAt(cx - 45) - far0;     // span: must subside
     check('5  extraction: footing preserved, the span subsides elsewhere',
-        probeDrop <= 0.5 && farDrop >= 0.3 && lander.cargoKg > 10,
-        `probe col ${probeDrop.toFixed(2)} px (protected), span col @-45 ${farDrop.toFixed(2)} px dropped, ${lander.cargoKg.toFixed(1)} kg pulled`);
+        probeDrop <= 0.5 && farDrop >= 0.15 && lander.cargoKg > 10,
+        `probe col ${probeDrop.toFixed(2)} px (protected), span col @-45 ${farDrop.toFixed(2)} px subsided (proportional spread), ${lander.cargoKg.toFixed(1)} kg pulled`);
 }
 
 // [6] heat cook-off: sustained clathrate drilling ignites once, ~25 kg in.

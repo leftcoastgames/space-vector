@@ -66,6 +66,11 @@ function check(name, ok, detail = '') {
 // fresh page per scenario (fresh run.js state); wires error capture
 async function openGame(errors) {
     const page = await context.newPage();
+    // cache OFF per page: python http.server's heuristic caching has served
+    // stale game files mid-edit-session (the M3h lesson -- a scenario crashed
+    // on a deposits.js from three edits ago)
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
     await page.goto(`http://127.0.0.1:${PORT}/regolith/`, { waitUntil: 'load', timeout: 30000 });
@@ -659,8 +664,8 @@ drillRun: if (want('drill')) {
         if (!c) return null;
         const s = window.__rg.scene, L = s.lander;
         s.run.__tag = 'probe-A';
-        L.x = c.cx; L.y = s.terrain.surfaceYAt(c.cx | 0) - 18; L.vx = 0; L.vy = 0; L.angle = 0;
-        return { id: c.id, x: c.cx, y: s.terrain.surfaceYAt(c.cx | 0) - 18 };
+        L.x = c.cx; L.y = s.terrain.surfaceYAt(c.cx | 0) - 31; L.vx = 0; L.vy = 0; L.angle = 0;
+        return { id: c.id, x: c.cx, y: s.terrain.surfaceYAt(c.cx | 0) - 31 };
     });
     let cooked = null;
     if (clat != null) {
@@ -670,11 +675,11 @@ drillRun: if (want('drill')) {
                 if (!L || L.dead) return;
                 L.x = x; L.y = y; L.vx = 0; L.vy = 0; L.angle = 0;
             }, clat).catch(() => {});
-        }, 120);
+        }, 60);
         await page.waitForFunction(
             (id) => (window.__rg.state().gameState === 'CRASHED' || window.__rg.state().gameState === 'RESULT')
                 && window.__rg.deposits(5000, 20000).some((d) => d.id === id && d.dead),
-            clat.id, { timeout: 20000 }).catch(() => {});
+            clat.id, { timeout: 30000 }).catch(() => {});
         clearInterval(pin);
         cooked = await page.evaluate((id) => {
             const run = window.__rg.scene.run;

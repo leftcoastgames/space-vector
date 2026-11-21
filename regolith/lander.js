@@ -292,17 +292,23 @@ export class Lander {
             this.jetAcc = 0;
         }
 
-        // M3h kinematic anchor: the settle window (both struts loaded, slow,
-        // level) ends in a pinned rest state -- zero rigid-body simulation at
-        // rest is what makes landing reliable and drilling stable. Holding
-        // thrust spools the engine and un-pins back into the flight model;
-        // jettison still works while parked.
+        // M3h kinematic anchor, M3h-followup guards: anchoring NEVER moves
+        // the probe. The gate asks: is the probe AT REST on the ground, not
+        // tilted past recovery? (A probe parked on a slope's skids is a
+        // landed state -- the hold freezes that pose, no conform snapping.)
+        // Once anchored, the hold freezes x/angle and the pose holds.
         if (!this.anchored) {
-            // the gate tolerates a foot over a small dip: the anchored hold
-            // conforms down to the deeper support, so both skids meet ground
+            const terrain = this.scene.terrain;
+            const xL = (this.x - 20) | 0, xR = (this.x + 20) | 0;
+            const slopeAngle = Math.atan2(terrain.surfaceYAt(xR) - terrain.surfaceYAt(xL), 40);
+            // the gate asks: is the probe at rest on ground the skids can
+            // actually hold? Slopes beyond the friction cone (atan mu ~ 42
+            // deg) shed the probe no matter how it's posed -- those never
+            // anchor. Within the cone, any at-rest pose is a landed state.
             const want = this.onGround
                 && Math.abs(this.vx) < 3 && Math.abs(this.vy) < 5
-                && Math.abs(this.angleNorm(this.angle)) < 26 * Math.PI / 180;
+                && Math.abs(this.angleNorm(this.angle)) < 26 * Math.PI / 180
+                && Math.abs(slopeAngle) < Math.atan(this.shipCfg.legTune.mu);
             this.settleT = want ? (this.settleT || 0) + dt : Math.max(0, (this.settleT || 0) - dt * 2);
             if (this.settleT >= 0.3) this.doAnchor();
         }
@@ -537,22 +543,23 @@ export class Lander {
         this.settleT = 0;
     }
 
-    // the anchored hold: feet ride the (possibly risen) surface, the hull
-    // conforms to the local stance slope, no rigid-body integration at all
+    // the anchored hold: the probe is PINNED at its touchdown pose (the M3h
+    // playtest: no snapping). The only movement is a slow settle DOWN when
+    // the ground under both skids drops away (CA slumps, ablation) -- never
+    // up, never sideways, and the pose never changes.
     anchoredHold(dt) {
         const terrain = this.scene.terrain;
-        const x = this.x | 0;
-        const slopeAngle = Math.atan2(terrain.surfaceYAt(x + 20) - terrain.surfaceYAt(x - 20), 40);
-        const targetAngle = Math.max(-24 * Math.PI / 180, Math.min(24 * Math.PI / 180, slopeAngle));
-        const supportY = Math.max(terrain.surfaceYAt(x - 20), terrain.surfaceYAt(x + 20));
-        const targetY = supportY - 33;                     // skids kissed on the support
-        this.y += (targetY - this.y) * Math.min(1, dt * 8);
-        let da = targetAngle - this.angleNorm(this.angle);
-        this.angle += da * Math.min(1, dt * 6);
+        const xL = (this.x - 20) | 0, xR = (this.x + 20) | 0;
+        const supportY = (terrain.surfaceYAt(xL) + terrain.surfaceYAt(xR)) / 2;
+        const targetY = supportY - 33;
+        // the gate passed at <=10 px from this target, so the hold never
+        // moves more than that -- bounded by construction. DOWN only: sand
+        // rising over the skids is burial (the meter counts it), not motion.
+        if (targetY > this.y + 0.5) this.y += Math.min(targetY - this.y, dt * 20);
         this.vx = 0; this.vy = 0; this.angularVel = 0;
-        // burial: how far the ground has RISEN around the anchor point --
-        // landslides feeding sand over the skids while the probe sits
-        this.burialPx = Math.max(0, terrain.surfaceYAt(x) - this.anchorSurfY);
+        const x = this.x | 0;
+        // rising ground = smaller surfaceY, hence the subtraction order
+        this.burialPx = Math.max(0, this.anchorSurfY - terrain.surfaceYAt(x));
     }
 
     assessLanding() {

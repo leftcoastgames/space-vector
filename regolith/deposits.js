@@ -9,7 +9,7 @@
 // STRIP the radar (M3c) is the only sense; on TRAINING_GROUNDS the tutorial
 // claims render as beacons so the teaching world can be learned by eye.
 // No Phaser here except the thin DepositLayer view at the bottom.
-import { volatileAtCell, MAT, h32, regolithDepthAt } from './strata.js';
+import { volatileAtCell, MAT, h32, regolithDepthAt, surfaceHeightAt } from './strata.js';
 import { DEPOSITS } from './config.js';
 
 const u01 = (h) => (h >>> 0) / 4294967296;
@@ -24,12 +24,20 @@ const underPad = (x0, x1, structures) =>
     structures ? structures.some((st) => x1 >= st.x0 - 170 && x0 <= st.x1 + 170) : false;
 
 // one deposit per cell max: the band's claim, or (on bandless cells) the
-// geode wildcard. `structures` filters unreachable pockets.
+// geode wildcard. `structures` filters unreachable pockets. Claims must be
+// LANDABLE (M3h): a span whose relief exceeds 10 px is a steep face the
+// anchored probe correctly refuses to settle on -- generate no claim there
+// (the same contract the tutorial overrides' flattest-site logic applies).
+const spanRelief = (seed, x0, x1) =>
+    Math.abs(surfaceHeightAt(seed, x1) - surfaceHeightAt(seed, x0));
+const LANDABLE_RELIEF = 10;
+
 export function depositAtCell(seed, ci, structures = null) {
     const band = volatileAtCell(seed, ci);
     if (band) {
         const x0 = band.cx - band.halfW, x1 = band.cx + band.halfW;
         if (underPad(x0, x1, structures)) return null;
+        if (spanRelief(seed, x0, x1) > LANDABLE_RELIEF) return null;
         const type = TYPE_BY_MAT[band.material];
         const spec = DEPOSITS.TYPES[type];
         const massKg = Math.round(spec.massKg[0]
@@ -45,11 +53,12 @@ export function depositAtCell(seed, ci, structures = null) {
         };
     }
     // geode wildcard: a bandless cell, hashed span, zero ore, drill puncture
-    // erupts it (M3e). Hazard, or a free launch if ridden.
+    // erupts it (M3e). Hazard, or a free launch if ridden. Landable too.
     if (u01(h32(seed, ci, 412)) < DEPOSITS.GEODE_CHANCE) {
         const cx = ci * 384 + 20 + u01(h32(seed, ci, 413)) * (384 - 40);
         const x0 = cx - 20, x1 = cx + 20;
         if (underPad(x0, x1, structures)) return null;
+        if (spanRelief(seed, x0, x1) > LANDABLE_RELIEF) return null;
         return {
             id: 'c' + ci, ci, type: 'GEODE', mat: null,
             cx, x0, x1, radius: 20,

@@ -15,10 +15,10 @@
       },
       "cruise": {
         "zoom": 0.5,
-        "offCenter": 0.0001234854966014609,
+        "offCenter": 0,
         "alive": true
       },
-      "zoomIn": 1.268,
+      "zoomIn": 1.266,
       "zoomOut": 0.507
     },
     "persist": {
@@ -31,7 +31,7 @@
         "now": 848.2337036132812,
         "stats": {
           "pages": 5,
-          "columns": 151
+          "columns": 149
         },
         "finite": true
       }
@@ -44,7 +44,7 @@
       },
       "statsBefore": {
         "pages": 5,
-        "columns": 151
+        "columns": 149
       },
       "reissueState": {
         "gameState": "READY",
@@ -55,7 +55,7 @@
         "now": 848.2337036132812,
         "stats": {
           "pages": 5,
-          "columns": 151
+          "columns": 149
         }
       }
     },
@@ -68,7 +68,7 @@
     "bank": {
       "afterBank": {
         "text": "BANKED",
-        "fuel": 537.1
+        "fuel": 536.7
       },
       "reissued": {
         "gameState": "READY",
@@ -106,22 +106,22 @@
       },
       "r1": {
         "charges": 0,
-        "recharge": 0.47,
+        "recharge": 0.45,
         "wavefronts": [
           {
             "x": 714,
             "y": 66,
-            "r": 280
+            "r": 270
           },
           {
             "x": 714,
             "y": 69,
-            "r": 190
+            "r": 180
           },
           {
             "x": 714,
             "y": 72,
-            "r": 100
+            "r": 90
           }
         ]
       },
@@ -154,7 +154,7 @@
       "ov0": {
         "base": 120,
         "hl": 90,
-        "t0": 0.4327533333333334
+        "t0": 0.4327599999999999
       },
       "ov1": {
         "mass": 118.53,
@@ -162,18 +162,18 @@
         "t1": 2
       },
       "far": {
-        "id": "c12",
-        "base": 76,
-        "hl": 45,
-        "t0": 2.0803899999999995
+        "id": "c15",
+        "base": 96,
+        "hl": 90,
+        "t0": 2.0802566666666675
       },
       "far1": {
-        "mass": 67.19,
+        "mass": 90.26,
         "exposed": true,
         "t1": 10.1
       },
       "far2": {
-        "mass": 65.02,
+        "mass": 88.79,
         "exposed": true,
         "dead": false,
         "t2": 12.2
@@ -187,7 +187,7 @@
           "rate": 5,
           "heat": 1.78,
           "enabled": true,
-          "cargoKg": 3.244116579051378
+          "cargoKg": 3.2450496060738168
         },
         "st": {
           "gameState": "PLAYING",
@@ -200,18 +200,18 @@
           "plume": false,
           "lander": {
             "x": 50.02,
-            "y": 1024.7,
+            "y": 1035.8,
             "vx": 0,
             "vy": 0,
-            "angle": 0.0434,
+            "angle": 0,
             "spool": 0,
             "onGround": true,
             "dead": false,
             "legYields": 0,
             "fuelKg": 600,
-            "cargoKg": 3.244116579051378,
+            "cargoKg": 3.2450496060738168,
             "massKg": 1203.2,
-            "bingoKg": 134.3,
+            "bingoKg": 135,
             "canBank": true
           }
         },
@@ -236,7 +236,7 @@
           "rate": 5,
           "heat": 0,
           "enabled": true,
-          "cargoKg": 4.075959288954432
+          "cargoKg": 3.993904643755065
         },
         "st": {
           "gameState": "PLAYING",
@@ -248,19 +248,19 @@
           "highScore": 0,
           "plume": true,
           "lander": {
-            "x": 50.81,
-            "y": 1015.62,
-            "vx": 1.13,
-            "vy": -13.14,
-            "angle": 0.0306,
-            "spool": 0.965,
-            "onGround": false,
+            "x": 50.01,
+            "y": 1033.51,
+            "vx": 0.05,
+            "vy": -0.87,
+            "angle": 0.0064,
+            "spool": 0.967,
+            "onGround": true,
             "dead": false,
             "legYields": 0,
-            "fuelKg": 589.1,
-            "cargoKg": 4.075959288954432,
-            "massKg": 1193.2,
-            "bingoKg": 131.3,
+            "fuelKg": 588.9,
+            "cargoKg": 3.993904643755065,
+            "massKg": 1192.9,
+            "bingoKg": 132.2,
             "canBank": true
           }
         }
@@ -277,17 +277,17 @@
         "plume": false,
         "lander": {
           "x": 10804.7,
-          "y": 846.76,
+          "y": 846.71,
           "vx": 0,
-          "vy": -17.62,
+          "vy": -17.64,
           "angle": 0,
           "spool": 0,
           "onGround": false,
           "dead": false,
           "legYields": 0,
-          "fuelKg": 587.3,
-          "cargoKg": 4.075959288954432,
-          "massKg": 1191.4,
+          "fuelKg": 587.2,
+          "cargoKg": 3.993904643755065,
+          "massKg": 1191.2,
           "bingoKg": 121.6,
           "canBank": true
         }
@@ -295,7 +295,7 @@
       "clat": {
         "id": "c21",
         "x": 8205.7,
-        "y": 737.4673221013144
+        "y": 724.4673221013144
       },
       "cooked": {
         "gs": "RESULT",
@@ -308,31 +308,14 @@
         "storedKg": 0,
         "exposed": true,
         "resolvedIds": [
-          "c12",
           "c15",
-          "c16",
-          "c18",
           "c20",
           "c21",
-          "c22",
-          "c24",
           "c28",
           "c29",
-          "c31",
-          "c32",
-          "c33",
-          "c34",
-          "c37",
-          "c38",
           "c39",
-          "c40",
           "c41",
-          "c42",
           "c43",
-          "c44",
-          "c46",
-          "c47",
-          "c48",
           "c50"
         ]
       }

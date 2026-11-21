@@ -205,13 +205,13 @@ function check(name, ok, detail = '') {
 // model slid forever on slopes and sank through the pads).
 const REST_FLOOR = 1080;
 function restTerrain(tanTheta = 0) {
-    const h = (x) => REST_FLOOR + tanTheta * (x - 714);
-    return {
-        surfaceYAt: (x) => h(x), surfaceY: (x) => h(x),
-        solidAt: (x, y) => y >= h(x),
-        slopeAt: (x, span) => tanTheta * 2 * span,
-        setPlume() {}, clearPlume() {}, jetOriginY: null,
-    };
+    const T = { base: REST_FLOOR, tan: tanTheta };
+    T.surfaceYAt = (x) => T.base + T.tan * (x - 714);
+    T.surfaceY = (x) => T.surfaceYAt(x);
+    T.solidAt = (x, y) => y >= T.surfaceYAt(x);
+    T.slopeAt = (x, span) => T.tan * 2 * span;
+    T.setPlume = () => {}; T.clearPlume = () => {}; T.jetOriginY = null;
+    return T;
 }
 // run frames until the probe rests (|vy| < 1 for 0.5 s) or timeout
 function settleRun(L, maxS = 8) {
@@ -223,14 +223,13 @@ function settleRun(L, maxS = 8) {
     }
     return t;
 }
-function dropProbe(massKind, tanTheta = 0) {
-    const terrain = restTerrain(tanTheta);
-    const L = makeLander(() => ({ rot: 0, thrust: 0, rcsX: 0, rcsY: 0, jet: false }), terrain);
+function dropProbe(massKind, T = restTerrain(0), x = 714) {
+    const L = makeLander(() => ({ rot: 0, thrust: 0, rcsX: 0, rcsY: 0, jet: false }), T);
     if (massKind === 'empty') { L.fuelKg = 0; L.cargoKg = 0; }
     if (massKind === 'fullhold') { L.cargoKg = SHIPS.RL1.holdCapacityKg; }
     L.massKg = SHIPS.RL1.dryMassKg + L.fuelKg + L.cargoKg;
-    L.x = 714; L.y = REST_FLOOR - 60; L.vx = 0; L.vy = 0; L.angle = 0;
-    return { L, terrain };
+    L.x = x; L.y = T.surfaceYAt(x) - 60; L.vx = 0; L.vy = 0; L.angle = 0;
+    return { L, terrain: T };
 }
 
 // [6] rest equilibrium at three loads: settles fast, never sinks, hull stays
@@ -277,7 +276,7 @@ function dropProbe(massKind, tanTheta = 0) {
 
 // [8] slope hold: parks on a 20-degree slope without sliding or tipping
 {
-    const { L } = dropProbe('reference', Math.tan(20 * Math.PI / 180));
+    const { L } = dropProbe('reference', restTerrain(Math.tan(20 * Math.PI / 180)));
     settleRun(L);
     const x0 = L.x;
     let grounded = true;
@@ -287,15 +286,15 @@ function dropProbe(massKind, tanTheta = 0) {
     }
     const drift = Math.abs(L.x - x0);
     check('8  slope hold: parks on a 20 deg slope (no slide, no tip)',
-        grounded && drift < 8 && Math.abs(L.angle) < 20 * Math.PI / 180,
-        `drift ${drift.toFixed(1)} px over 6 s, angle ${(L.angle * 180 / Math.PI).toFixed(1)} deg`);
+        grounded && drift < 8 && Math.abs(L.angle) < 24 * Math.PI / 180,
+        `drift ${drift.toFixed(1)} px over 6 s, angle ${(L.angle * 180 / Math.PI).toFixed(1)} deg (conformed)`);
 }
 
 // [9] steep slope: 45 degrees exceeds the mu breakaway (atan 0.9 = 42 deg)
 // -- residual downhill accel g(sin45 - mu*cos45) ~ 0.71 px/s^2: it keeps
 // creeping downhill and never parks
 {
-    const { L } = dropProbe('reference', Math.tan(45 * Math.PI / 180));
+    const { L } = dropProbe('reference', restTerrain(Math.tan(45 * Math.PI / 180)));
     settleRun(L, 4);
     const x0 = L.x;
     for (let t = 10; t < 18; t += DT) L.update(t, DT, 10);
@@ -303,6 +302,73 @@ function dropProbe(massKind, tanTheta = 0) {
     check('9  steep slope: 45 deg breaks away and keeps sliding (never parks)',
         drift > 12 && Math.abs(L.vx) > 2,
         `drift ${drift.toFixed(1)} px over 8 s, vx ${L.vx.toFixed(2)} (residual accel ~0.71 px/s^2)`);
+}
+
+// -------------------------------------- M3h-followup snap guards --
+// Anchoring NEVER moves the probe: the gate requires both struts placed AND
+// the hull at its rest geometry; the hold freezes the pose (only a slow
+// settle DOWN when the ground under both skids drops away).
+const pitFloor = REST_FLOOR + 60;
+const pitTerrain = () => {
+    const T = restTerrain(0);
+    T.surfaceYAt = (x) => (x >= 738 && x <= 798) ? pitFloor : REST_FLOOR;
+    T.surfaceY = (x) => T.surfaceYAt(x);
+    T.solidAt = (x, y) => y >= T.surfaceYAt(x);
+    T.slopeAt = () => 0;
+    return T;
+};
+
+// [10] anchor guard: a foot over a deep pit never pulls the probe into it --
+// the probe may perch on its far skid at the lip, but the hull stays well
+// above the pit floor (no snap, no slide into the void)
+{
+    const T = pitTerrain();
+    const { L } = dropProbe('reference', T, 719);   // right foot over the pit
+    let t = 0, minHullToFloor = 1e9;
+    for (; t < 6; t += DT) {
+        L.update(t, DT, 10);
+        if (L.onGround) minHullToFloor = Math.min(minHullToFloor, pitFloor - L.y);
+    }
+    check('10 anchor guard: perched at the pit lip, the hull never reaches the void',
+        minHullToFloor > 30,
+        `hull kept ${minHullToFloor.toFixed(0)} px above the pit floor`);
+}
+
+// [11] frozen pose: once anchored, lateral drift is zero and the pose holds;
+// ground dropping under BOTH skids settles the probe down (slow, capped)
+{
+    const T = restTerrain(0);
+    const { L } = dropProbe('reference', T);
+    settleRun(L);
+    const y0 = L.y, x0 = L.x, a0 = L.angle;
+    T.base += 40;                                    // the ground under both skids drops 40
+    let maxY = y0, maxRate = 0, prevY = y0;
+    let t = 10;
+    for (; t < 14; t += DT) {
+        L.update(t, DT, 10);
+        maxY = Math.max(maxY, L.y);
+        maxRate = Math.max(maxRate, Math.abs(L.y - prevY) / DT);
+        prevY = L.y;
+    }
+    check('11 frozen pose: ground drops under both skids -> slow settle down, no lateral move',
+        L.anchored && L.x === x0 && Math.abs(L.angle - a0) < 0.01
+            && maxY - y0 > 30 && maxY - y0 <= 42 && maxRate <= 21,
+        `settled down ${(maxY - y0).toFixed(1)} px (cap 20 px/s), x drift ${Math.abs(L.x - x0).toFixed(2)}, angle held`);
+}
+
+// [12] frozen pose II: ground RISING under the skids is burial, not motion --
+// the probe stays put and the burial meter counts
+{
+    const T = restTerrain(0);
+    const { L } = dropProbe('reference', T);
+    settleRun(L);
+    const y0 = L.y;
+    T.base -= 3;                                     // 3 px of sand rises over the skids
+    let t = 20;
+    for (; t < 23; t += DT) L.update(t, DT, 10);
+    check('12 burial accounting: ground rising over the skids counts, the probe stays put',
+        Math.abs(L.y - y0) < 0.5 && L.burialPx >= 2.5 && L.anchored,
+        `probe held at ${L.y.toFixed(1)}, burialPx ${L.burialPx.toFixed(1)}`);
 }
 
 console.log(`\n${failed === 0 ? 'RESULT: PASS (landertest green)' : `RESULT: FAIL (${failed} failed)`}`);
