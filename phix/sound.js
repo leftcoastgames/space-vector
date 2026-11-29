@@ -1,24 +1,35 @@
-// Sound Module - Web Audio API direct buffer writing
+/**
+ * Phaser types scene.sound as a union of its three sound managers and only the
+ * Web Audio one has a context, so `scene.sound.context` does not type-check.
+ * Returns exactly what that expression reads (undefined without Web Audio).
+ */
+function soundContext(scene) {
+    const sound = scene.sound;
+    return 'context' in sound ? sound.context : undefined;
+}
+/**
+ * Synthesizes every effect straight into AudioBuffers and plays them through a
+ * single voice: a lower-priority sound never interrupts a higher one playing.
+ * When initialization fails the manager stays in place, mute (`disabled`).
+ */
 export class SoundManager {
     constructor(scene) {
         this.scene = scene;
         this.disabled = false;
-        
         try {
-            this.ctx = scene.sound.context;
-            if (!this.ctx) throw new Error("No Audio Context");
-            
+            const ctx = soundContext(scene);
+            if (!ctx)
+                throw new Error("No Audio Context");
+            this.ctx = ctx;
             this.masterGain = this.ctx.createGain();
             this.masterGain.gain.value = 0.8;
             this.masterGain.connect(this.ctx.destination);
-            
             this.rumbleSource = null;
             this.rumbleFilter = null;
             this.rumbleGain = null;
             this.lfo = null;
             this.subBass = null;
             this.activeSFX = null;
-            
             // Single Channel Arcade Priority System
             this.priorities = {
                 rumble: 0,
@@ -29,22 +40,25 @@ export class SoundManager {
                 victory: 5
             };
             this.currentSound = "rumble";
-            
             this.captureBuffer = this.generateCaptureBuffer();
             this.clearBuffer = this.generateClearBuffer();
             this.startBuffer = this.generateStartBuffer();
             this.enemySpawnBuffer = this.generateEnemySpawnBuffer();
             this.deathBuffer = this.generateDeathBuffer();
-        } catch (err) {
+        }
+        catch (err) {
             console.error("SoundManager failed to initialize. Running mute.", err);
             this.disabled = true;
         }
     }
-    
+    /** Cuts the current one-shot (it will not hand back to the rumble) and the rumble. */
     hardStopCurrent() {
         if (this.activeSFX) {
             this.activeSFX.onended = null; // Prevent auto-resume
-            try { this.activeSFX.stop(); } catch(e){}
+            try {
+                this.activeSFX.stop();
+            }
+            catch (e) { }
             this.activeSFX.disconnect();
             this.activeSFX = null;
         }
@@ -52,36 +66,34 @@ export class SoundManager {
             this.stopRumble();
         }
     }
-    
+    /** Starts the looping rumble bed unless something louder owns the voice. */
     initRumble() {
-        if (this.disabled || !this.ctx) return;
-        if (this.priorities["rumble"] < this.priorities[this.currentSound]) return;
-        if (this.rumbleSource) return;
-        
+        if (this.disabled || !this.ctx)
+            return;
+        if (this.priorities["rumble"] < this.priorities[this.currentSound])
+            return;
+        if (this.rumbleSource)
+            return;
         let bufferSize = 2 * this.ctx.sampleRate;
         let noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
         let output = noiseBuffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
-        
+        for (let i = 0; i < bufferSize; i++)
+            output[i] = Math.random() * 2 - 1;
         this.rumbleSource = this.ctx.createBufferSource();
         this.rumbleSource.buffer = noiseBuffer;
         this.rumbleSource.loop = true;
-        
         this.rumbleFilter = this.ctx.createBiquadFilter();
         this.rumbleFilter.type = 'lowpass';
         this.rumbleFilter.frequency.value = 300;
         this.rumbleFilter.Q.value = 5;
-        
         this.rumbleGain = this.ctx.createGain();
         this.rumbleGain.gain.value = 0.6;
-        
         this.lfo = this.ctx.createOscillator();
         this.lfo.frequency.value = 6.0;
         this.lfoGain = this.ctx.createGain();
         this.lfoGain.gain.value = 150;
         this.lfo.connect(this.lfoGain);
         this.lfoGain.connect(this.rumbleFilter.frequency);
-        
         this.subBass = this.ctx.createOscillator();
         this.subBass.type = 'sine';
         this.subBass.frequency.value = 45;
@@ -89,70 +101,74 @@ export class SoundManager {
         this.subBassGain.gain.value = 0.5;
         this.subBass.connect(this.subBassGain);
         this.subBassGain.connect(this.masterGain);
-        
         this.rumbleSource.connect(this.rumbleFilter);
         this.rumbleFilter.connect(this.rumbleGain);
         this.rumbleGain.connect(this.masterGain);
-        
         this.rumbleSource.start();
         this.lfo.start();
         this.subBass.start();
-        
         this.currentSound = "rumble";
     }
-    
+    /** Follows the lead Phix: a bigger Phix means a higher, louder rumble. */
     updateRumble(scale) {
-        if (this.disabled || !this.rumbleGain || !this.rumbleFilter) return;
-        let norm = (scale - 1.0) / 6.0; 
-        let freq = 150 + norm * 400; 
-        let vol = 0.4 + norm * 0.5; 
-        
+        if (this.disabled || !this.rumbleGain || !this.rumbleFilter || !this.subBass)
+            return;
+        let norm = (scale - 1.0) / 6.0;
+        let freq = 150 + norm * 400;
+        let vol = 0.4 + norm * 0.5;
         this.rumbleFilter.frequency.value = freq;
         this.rumbleGain.gain.value = vol;
-        this.lfoGain.gain.value = 50 + norm * 250; 
+        this.lfoGain.gain.value = 50 + norm * 250;
         this.subBass.frequency.value = 35 + norm * 25;
         this.subBassGain.gain.value = 0.3 + norm * 0.5;
     }
-    
     stopRumble() {
-        if (this.disabled || !this.rumbleSource) return;
-        try { this.rumbleSource.stop(); } catch(e){}
+        if (this.disabled || !this.rumbleSource)
+            return;
+        try {
+            this.rumbleSource.stop();
+        }
+        catch (e) { }
         this.rumbleSource.disconnect();
         this.rumbleSource = null;
         if (this.lfo) {
-            try { this.lfo.stop(); } catch(e){}
+            try {
+                this.lfo.stop();
+            }
+            catch (e) { }
             this.lfo.disconnect();
             this.lfo = null;
         }
         if (this.subBass) {
-            try { this.subBass.stop(); } catch(e){}
+            try {
+                this.subBass.stop();
+            }
+            catch (e) { }
             this.subBass.disconnect();
             this.subBass = null;
         }
     }
-    
+    /** Plays a one-shot if `name` outranks (or equals) the channel currently playing. */
     playSFX(buffer, name, useFilter = false) {
-        if (this.disabled) return;
-        if (this.priorities[name] < this.priorities[this.currentSound]) return;
-
+        if (this.disabled)
+            return;
+        if (this.priorities[name] < this.priorities[this.currentSound])
+            return;
         this.hardStopCurrent();
-
         let src = this.ctx.createBufferSource();
         src.buffer = buffer;
-
         if (useFilter) {
             let filter = this.ctx.createBiquadFilter();
             filter.type = 'lowpass';
             filter.frequency.value = 800;
             src.connect(filter);
             filter.connect(this.masterGain);
-        } else {
+        }
+        else {
             src.connect(this.masterGain);
         }
-
         this.activeSFX = src;
         this.currentSound = name;
-        
         src.onended = () => {
             if (this.activeSFX === src) {
                 this.activeSFX = null;
@@ -162,32 +178,27 @@ export class SoundManager {
         };
         src.start();
     }
-    
     playCapture() {
         this.playSFX(this.captureBuffer, "capture");
     }
-    
+    /** Stage-clear fanfare: the clear buffer looped four times. */
     playStageClear() {
-        if (this.disabled) return;
-        if (this.priorities["victory"] < this.priorities[this.currentSound]) return;
-
+        if (this.disabled)
+            return;
+        if (this.priorities["victory"] < this.priorities[this.currentSound])
+            return;
         this.hardStopCurrent();
-
         let src = this.ctx.createBufferSource();
         src.buffer = this.clearBuffer;
         src.loop = true;
         src.loopEnd = this.clearBuffer.duration;
-        
         let loops = 4;
         let stopTime = this.ctx.currentTime + (this.clearBuffer.duration * loops);
-        
         src.connect(this.masterGain);
         src.start();
         src.stop(stopTime);
-        
         this.activeSFX = src;
         this.currentSound = "victory";
-        
         src.onended = () => {
             if (this.activeSFX === src) {
                 this.activeSFX = null;
@@ -196,37 +207,33 @@ export class SoundManager {
             }
         };
     }
-
     playStartSound() {
         this.playSFX(this.startBuffer, "playerSpawn");
     }
-
     playEnemySpawnSound() {
         this.playSFX(this.enemySpawnBuffer, "enemySpawn", true);
     }
-
     playDeathSound() {
         this.playSFX(this.deathBuffer, "death");
     }
-    
     stopAll() {
-        if (this.disabled) return;
+        if (this.disabled)
+            return;
         this.hardStopCurrent();
         this.stopRumble();
         this.currentSound = "rumble";
     }
-    
     generateCaptureBuffer() {
         let sr = this.ctx.sampleRate;
-        let buffer = this.ctx.createBuffer(1, sr, sr); 
+        let buffer = this.ctx.createBuffer(1, sr, sr);
         let data = buffer.getChannelData(0);
-        let x = sr / 7; 
+        let x = sr / 7;
         let beeps = [
             { start: 0, end: x, freq: 110 },
-            { start: x, end: 2*x, freq: 110 },
-            { start: 2*x, end: 5*x, freq: 82 }, 
-            { start: 5*x, end: 6*x, freq: 110 },
-            { start: 6*x, end: 7*x, freq: 146 }
+            { start: x, end: 2 * x, freq: 110 },
+            { start: 2 * x, end: 5 * x, freq: 82 },
+            { start: 5 * x, end: 6 * x, freq: 110 },
+            { start: 6 * x, end: 7 * x, freq: 146 }
         ];
         for (let i = 0; i < sr; i++) {
             let sample = 0;
@@ -237,8 +244,10 @@ export class SoundManager {
                     let t = i - b.start;
                     let len = b.end - b.start;
                     let env = 1;
-                    if (t < 200) env = t / 200;
-                    if (t > len - 200) env = Math.max(0, (len - t) / 200);
+                    if (t < 200)
+                        env = t / 200;
+                    if (t > len - 200)
+                        env = Math.max(0, (len - t) / 200);
                     sample *= env * 0.8;
                 }
             }
@@ -247,12 +256,11 @@ export class SoundManager {
         }
         return buffer;
     }
-    
     generateClearBuffer() {
         let sr = this.ctx.sampleRate;
-        let buffer = this.ctx.createBuffer(1, sr, sr); 
+        let buffer = this.ctx.createBuffer(1, sr, sr);
         let data = buffer.getChannelData(0);
-        let notes = [220, 261, 293, 329, 220, 261, 293, 329]; 
+        let notes = [220, 261, 293, 329, 220, 261, 293, 329];
         let noteLen = sr / notes.length;
         for (let i = 0; i < sr; i++) {
             let noteIdx = Math.floor(i / noteLen);
@@ -261,15 +269,16 @@ export class SoundManager {
             let phase = (i % (sr / freq)) / (sr / freq);
             let sample = (phase * 2) - 1;
             let env = 1;
-            if (t < 300) env = t / 300;
-            if (t > noteLen - 300) env = Math.max(0, (noteLen - t) / 300);
+            if (t < 300)
+                env = t / 300;
+            if (t > noteLen - 300)
+                env = Math.max(0, (noteLen - t) / 300);
             sample *= env * 0.6;
-            sample = Math.tanh(sample * 4); 
+            sample = Math.tanh(sample * 4);
             data[i] = sample * 0.5;
         }
         return buffer;
     }
-
     generateStartBuffer() {
         let sr = this.ctx.sampleRate;
         let buffer = this.ctx.createBuffer(1, sr, sr);
@@ -280,12 +289,12 @@ export class SoundManager {
             let phase = (i % (sr / freq)) / (sr / freq);
             let sample = phase < 0.5 ? 1 : -1;
             let env = t < 0.1 ? t / 0.1 : 1;
-            if (t > 0.9) env = (1 - t) / 0.1;
+            if (t > 0.9)
+                env = (1 - t) / 0.1;
             data[i] = sample * env * 0.4;
         }
         return buffer;
     }
-
     generateEnemySpawnBuffer() {
         let sr = this.ctx.sampleRate;
         let buffer = this.ctx.createBuffer(1, sr, sr);
@@ -296,13 +305,13 @@ export class SoundManager {
             let phase = (i % (sr / freq)) / (sr / freq);
             let sample = (phase * 2) - 1;
             let env = t < 0.1 ? t / 0.1 : 1;
-            if (t > 0.9) env = (1 - t) / 0.1;
-            sample = Math.tanh(sample * 10) * 0.4; 
+            if (t > 0.9)
+                env = (1 - t) / 0.1;
+            sample = Math.tanh(sample * 10) * 0.4;
             data[i] = sample * env;
         }
         return buffer;
     }
-
     generateDeathBuffer() {
         let sr = this.ctx.sampleRate;
         let buffer = this.ctx.createBuffer(1, sr * 1.5, sr);
@@ -313,8 +322,10 @@ export class SoundManager {
             let phase = (i % (sr / freq)) / (sr / freq);
             let sample = (phase * 2) - 1;
             let env = 1;
-            if (t < 0.05) env = t / 0.05;
-            if (t > 0.8) env = Math.max(0, (1 - t) / 0.2);
+            if (t < 0.05)
+                env = t / 0.05;
+            if (t > 0.8)
+                env = Math.max(0, (1 - t) / 0.2);
             data[i] = sample * env * 0.5;
         }
         return buffer;

@@ -1,10 +1,8 @@
-// Territory Manager Module
 export const TerritoryManager = {
-    capture: function(grid, phixes) {
+    capture: function (grid, phixes) {
         let regions = [];
         let width = 801;
         let height = 601;
-        
         for (let y = 0; y < height; y++) {
             for (let x = 0; x < width; x++) {
                 let idx = y * width + x;
@@ -14,7 +12,6 @@ export const TerritoryManager = {
                 }
             }
         }
-        
         if (regions.length <= 1) {
             if (regions.length === 1) {
                 let cells = regions[0];
@@ -27,17 +24,16 @@ export const TerritoryManager = {
             }
             return { capturedCells: [], capturedPhixes: [] };
         }
-        
         // Helper to check if Phix is in region
         let getPhixesInRegion = (regionCells) => {
             let contained = [];
             for (let p of phixes) {
                 let pIdx = Math.floor(p.y) * width + Math.floor(p.x);
-                if (regionCells.includes(pIdx)) contained.push(p);
+                if (regionCells.includes(pIdx))
+                    contained.push(p);
             }
             return contained;
         };
-
         // Find smallest region
         let smallestRegion = regions[0];
         let smallestIndex = 0;
@@ -47,9 +43,7 @@ export const TerritoryManager = {
                 smallestIndex = i;
             }
         }
-        
         let capturedPhixes = getPhixesInRegion(smallestRegion);
-        
         for (let i = 0; i < regions.length; i++) {
             let cells = regions[i];
             if (i === smallestIndex) {
@@ -59,7 +53,8 @@ export const TerritoryManager = {
                     let cy = Math.floor(val / width);
                     grid[cy * width + cx] = 3;
                 }
-            } else {
+            }
+            else {
                 for (let j = 0; j < cells.length; j++) {
                     let val = cells[j];
                     let cx = val % width;
@@ -70,28 +65,29 @@ export const TerritoryManager = {
         }
         return { capturedCells: smallestRegion, capturedPhixes: capturedPhixes };
     },
-    
-    floodFill: function(grid, startX, startY, tempMarker) {
+    floodFill: function (grid, startX, startY, tempMarker) {
         let width = 801;
         let height = 601;
         let stack = [startX + startY * width];
         let cells = [];
-        
         while (stack.length > 0) {
+            // guarded by the loop condition: the stack is never empty here
             let val = stack.pop();
             let cx = val % width;
             let cy = Math.floor(val / width);
             let idx = cy * width + cx;
-            
-            if (grid[idx] !== 0) continue; 
-            
+            if (grid[idx] !== 0)
+                continue;
             grid[idx] = tempMarker;
             cells.push(val);
-            
-            if (cx + 1 < width && grid[idx + 1] === 0) stack.push(val + 1);
-            if (cx - 1 >= 0 && grid[idx - 1] === 0) stack.push(val - 1);
-            if (cy + 1 < height && grid[idx + width] === 0) stack.push(val + width);
-            if (cy - 1 >= 0 && grid[idx - width] === 0) stack.push(val - width);
+            if (cx + 1 < width && grid[idx + 1] === 0)
+                stack.push(val + 1);
+            if (cx - 1 >= 0 && grid[idx - 1] === 0)
+                stack.push(val - 1);
+            if (cy + 1 < height && grid[idx + width] === 0)
+                stack.push(val + width);
+            if (cy - 1 >= 0 && grid[idx - width] === 0)
+                stack.push(val - width);
         }
         return cells;
     }
