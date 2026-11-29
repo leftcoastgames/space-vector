@@ -8,28 +8,22 @@
 // Rupture prediction calls the exact selectRupture() the live sim uses, at
 // the embed pose for the embed impulse and at the fuse-later pose (rotation
 // and drift included) for the blast impulse.
-
 import { BULLET } from './bullets.js';
 import { TUNE, selectRupture } from './physics.js';
 import { PGM_VAL, WORLD } from './bodies.js';
 import { PING, FAULT_REVEAL } from './ping.js';
 import { PERF_ON, perfTime } from './perf.js';
-
 const DOT_SPACING = 14;
 const DOT_COLOR = 0xff8800;
-const MARCH_CAP = WORLD;  // one wrap: only what's ahead of the nose. Nothing
-                          // within a screen of travel → null → solver hidden.
-const CACHE_SEC = 0.1;    // PD-style prediction cache window
-
-// ---- forward-simulated pose helpers (single shared torus) ----
-
+const MARCH_CAP = WORLD; // one wrap: only what's ahead of the nose. Nothing
+// within a screen of travel → null → solver hidden.
+const CACHE_SEC = 0.1; // PD-style prediction cache window
 function futurePose(b, t) {
     let px = b.x + b.vx * t, py = b.y + b.vy * t;
     px -= Math.floor(px / WORLD) * WORLD;
     py -= Math.floor(py / WORLD) * WORLD;
     return { px, py, pang: b.angle + b.av * t };
 }
-
 // scratch pose for the entry scan — the hot per-step loop runs this against
 // every body every march step, so it writes into a shared object instead of
 // allocating. Single-step lifetime; never stored.
@@ -38,16 +32,16 @@ function futurePoseInto(b, t, out) {
     let px = b.x + b.vx * t, py = b.y + b.vy * t;
     px -= Math.floor(px / WORLD) * WORLD;
     py -= Math.floor(py / WORLD) * WORLD;
-    out.px = px; out.py = py; out.pang = b.angle + b.av * t;
+    out.px = px;
+    out.py = py;
+    out.pang = b.angle + b.av * t;
     return out;
 }
-
 function minImage(dx, dy) {
     dx -= Math.round(dx / WORLD) * WORLD;
     dy -= Math.round(dy / WORLD) * WORLD;
     return [dx, dy];
 }
-
 // cell content at a world point when the body sits at pose p
 function cellAtPose(b, wx, wy, p) {
     const [dx, dy] = minImage(wx - p.px, wy - p.py);
@@ -56,21 +50,18 @@ function cellAtPose(b, wx, wy, p) {
     const ly = b.comLocal.y - dx * s + dy * c;
     return b.cell(Math.round(lx), Math.round(ly));
 }
-
 // ---- virtual target: a clone the tunnel mutates, mirroring updateBullets ----
-
 function makeVBody(b) {
     return {
-        cells: b.cells.slice(),          // destroyed/crushed here, not for real
+        cells: b.cells.slice(), // destroyed/crushed here, not for real
         gw: b.gw, gh: b.gh,
         comLocal: { x: b.comLocal.x, y: b.comLocal.y },
         materialDensity: b.materialDensity,
-        vx: b.vx, vy: b.vy, av: b.av,    // tunnel shoves accelerate these
-        mass: b.mass,                    // destruction lowers it (fault threshold)
+        vx: b.vx, vy: b.vy, av: b.av, // tunnel shoves accelerate these
+        mass: b.mass, // destruction lowers it (fault threshold)
         inertia: b.inertia
     };
 }
-
 // cell content on the virtual grid when the body sits at pose p
 function vCellAt(vb, wx, wy, p) {
     const [dx, dy] = minImage(wx - p.px, wy - p.py);
@@ -79,13 +70,11 @@ function vCellAt(vb, wx, wy, p) {
     const ly = vb.comLocal.y - dx * s + dy * c;
     return vb.cells[Math.round(ly) * vb.gw + Math.round(lx)] || 0;
 }
-
 // host velocity at a world point (virtual dynamics, pose p) — matches RigidBody.velAt
 function vVelAt(vb, wx, wy, p) {
     const [dx, dy] = minImage(wx - p.px, wy - p.py);
     return { x: vb.vx - vb.av * dy, y: vb.vy + vb.av * dx };
 }
-
 // RigidBody.applyImpulse on the virtual body (same math, pose-armed)
 function vImpulse(vb, ix, iy, wx, wy, p) {
     vb.vx += ix / vb.mass;
@@ -93,7 +82,6 @@ function vImpulse(vb, ix, iy, wx, wy, p) {
     const [rx, ry] = minImage(wx - p.px, wy - p.py);
     vb.av += (rx * iy - ry * ix) / vb.inertia;
 }
-
 // pose advanced by the virtual body's own post-embed motion over t seconds
 function advancePose(p, vb, t) {
     let px = p.px + vb.vx * t, py = p.py + vb.vy * t, pang = p.pang + vb.av * t;
@@ -101,26 +89,30 @@ function advancePose(p, vb, t) {
     py -= Math.floor(py / WORLD) * WORLD;
     return { px, py, pang };
 }
-
 // body-local point → world at pose p
 function l2wPose(vb, lx, ly, p) {
     const c = Math.cos(p.pang), s = Math.sin(p.pang);
     const dx = lx - vb.comLocal.x, dy = ly - vb.comLocal.y;
     return { x: p.px + dx * c - dy * s, y: p.py + dx * s + dy * c };
 }
-
 // seam-ghost helpers: draw points/segments on both sides of the torus seam
 function wrapOff(x, y) {
     const o = [[0, 0]];
-    if (x < 24) o.push([WORLD, 0]); else if (x > WORLD - 24) o.push([-WORLD, 0]);
-    if (y < 24) o.push([0, WORLD]); else if (y > WORLD - 24) o.push([0, -WORLD]);
+    if (x < 24)
+        o.push([WORLD, 0]);
+    else if (x > WORLD - 24)
+        o.push([-WORLD, 0]);
+    if (y < 24)
+        o.push([0, WORLD]);
+    else if (y > WORLD - 24)
+        o.push([0, -WORLD]);
     return o;
 }
 function segWrapped(gfx, x1, y1, x2, y2) {
     const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-    for (const [ox, oy] of wrapOff(mx, my)) gfx.lineBetween(x1 + ox, y1 + oy, x2 + ox, y2 + oy);
+    for (const [ox, oy] of wrapOff(mx, my))
+        gfx.lineBetween(x1 + ox, y1 + oy, x2 + ox, y2 + oy);
 }
-
 // Which fault would this shot tear, judged at the body's future pose? Uses
 // the same selectRupture the live sim uses — the body's pose is temporarily
 // swapped to the future pose so proximity geometry is exact, then restored.
@@ -140,9 +132,11 @@ function predictSplits(body, vb, dirx, diry, speed, ex, ey, poseNow) {
     let best = null;
     try {
         body.mass = vb.mass;
-        body.x = poseNow.px; body.y = poseNow.py; body.angle = poseNow.pang;
+        body.x = poseNow.px;
+        body.y = poseNow.py;
+        body.angle = poseNow.pang;
         const [ddx, ddy] = minImage(ex - poseNow.px, ey - poseNow.py);
-        const ax = poseNow.px + ddx, ay = poseNow.py + ddy;   // embed point, seam-continuous
+        const ax = poseNow.px + ddx, ay = poseNow.py + ddy; // embed point, seam-continuous
         // 1) embed impulse
         best = selectRupture(body, dirx * speed * BULLET.mass, diry * speed * BULLET.mass, ax, ay);
         // 2) fuse blast at the ridden point, pose advanced by the fuse
@@ -155,26 +149,31 @@ function predictSplits(body, vb, dirx, diry, speed, ex, ey, poseNow) {
             const ride = l2wPose(vb, elx, ely, poseLater);
             const bx = poseLater.px - ride.x, by = poseLater.py - ride.y;
             const bd = Math.hypot(bx, by) || 1;
-            if (bd * TUNE.EXPLOSION.faultJ >= 200) {           // queueFaultStress' floor
-                best = selectRupture(body, bx / bd * TUNE.EXPLOSION.faultJ,
-                    by / bd * TUNE.EXPLOSION.faultJ, ride.x, ride.y);
+            if (bd * TUNE.EXPLOSION.faultJ >= 200) { // queueFaultStress' floor
+                best = selectRupture(body, bx / bd * TUNE.EXPLOSION.faultJ, by / bd * TUNE.EXPLOSION.faultJ, ride.x, ride.y);
             }
         }
-    } finally {
-        body.x = ox; body.y = oy; body.angle = oa; body.mass = om;
     }
-    if (!best) return [];
+    finally {
+        body.x = ox;
+        body.y = oy;
+        body.angle = oa;
+        body.mass = om;
+    }
+    if (!best)
+        return [];
     const [p1, p2] = body.faultEdgePoints(best);
     return [{ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y }];
 }
-
 // march the candidate round through time against the stepped-forward field.
 // Returns null when the ray never touches a rock (solver stays hidden).
 export function computePrediction(scene, fx, fy) {
-    if (!PERF_ON) return _computePrediction(scene, fx, fy);
+    if (!PERF_ON)
+        return _computePrediction(scene, fx, fy);
     return perfTime('solver', () => _computePrediction(scene, fx, fy));
 }
 function _computePrediction(scene, fx, fy) {
+    // the scene only runs the solver with a ship in play (see updateSolver)
     const ship = scene.ship;
     // real muzzle velocity: the ship's velocity rides along (matches fireBullet)
     let speed = Math.max(120, BULLET.speed + ship.vx * fx + ship.vy * fy);
@@ -182,39 +181,55 @@ function _computePrediction(scene, fx, fy) {
     let x = ship.x + fx * 14, y = ship.y + fy * 14;
     let t = 0, dist = 0, nextDot = DOT_SPACING;
     const dots = [];
-    const events = [];   // {body, kind:'embed'|'overpen', x, y, pose, splits, cells}
+    const events = []; // {body, kind:'embed'|'overpen', x, y, pose, splits, cells}
     let hitCells = 0, airburst = false, burstPt = null;
     let inside = false, cur = null, lastKey = -1;
-
     for (let step = 0; step < MARCH_CAP; step++) {
-        x += fx; y += fy; dist++;
-        if (x < 0) x += WORLD; else if (x >= WORLD) x -= WORLD;
-        if (y < 0) y += WORLD; else if (y >= WORLD) y -= WORLD;
+        x += fx;
+        y += fy;
+        dist++;
+        if (x < 0)
+            x += WORLD;
+        else if (x >= WORLD)
+            x -= WORLD;
+        if (y < 0)
+            y += WORLD;
+        else if (y >= WORLD)
+            y -= WORLD;
         t += 1 / speed;
-
-        if (!inside && t >= BULLET.airburst) { airburst = true; burstPt = { x, y }; break; }
-
-        if (dist >= nextDot) { dots.push({ x, y }); nextDot += DOT_SPACING; }
-
+        if (!inside && t >= BULLET.airburst) {
+            airburst = true;
+            burstPt = { x, y };
+            break;
+        }
+        if (dist >= nextDot) {
+            dots.push({ x, y });
+            nextDot += DOT_SPACING;
+        }
         if (!inside) {
             // entry scan: every live rock at its pose in t seconds (scratch
             // pose + inlined min-image: no per-step allocations)
             for (const b of scene.bodies) {
-                if (b.destroyed || b.isShip) continue;
-                if (b.rockCount === 0 && b.hasPgm()) continue;   // motes pass through
+                if (b.destroyed || b.isShip)
+                    continue;
+                if (b.rockCount === 0 && b.hasPgm())
+                    continue; // motes pass through
                 futurePoseInto(b, t, _pose);
                 let ddx = _pose.px - x, ddy = _pose.py - y;
                 ddx -= Math.round(ddx / WORLD) * WORLD;
                 ddy -= Math.round(ddy / WORLD) * WORLD;
                 const rr = b.boundR + 8;
-                if (ddx * ddx + ddy * ddy > rr * rr) continue;
+                if (ddx * ddx + ddy * ddy > rr * rr)
+                    continue;
                 if (cellAtPose(b, x, y, _pose)) {
                     // tiny body: obliterated outright, round loses pace, keeps going
                     if (!b.hasPgm() && b.rockCount > 0 && b.mass < BULLET.mass * 0.9) {
                         const slow = Math.max(0.55, 1 - b.mass / (BULLET.mass * 2));
-                        speed *= slow; bvx = fx * speed; bvy = fy * speed;
+                        speed *= slow;
+                        bvx = fx * speed;
+                        bvy = fy * speed;
                         events.push({ body: b, kind: 'overpen', x, y, pose: futurePose(b, t), cells: 0 });
-                        break;   // scan done; still not inside — keep marching
+                        break; // scan done; still not inside — keep marching
                     }
                     inside = true;
                     cur = { b, vb: makeVBody(b), pose: futurePose(b, t) };
@@ -222,8 +237,12 @@ function _computePrediction(scene, fx, fy) {
                 }
             }
         }
-        if (!inside) continue;
-
+        // (guard extended for the type checker: inside and cur are only ever set
+        //  together — `inside = true; cur = {...}` on entry, `inside = false;
+        //  cur = null` at both exits — so inside implies a non-null cur and the
+        //  extra test never fires)
+        if (!inside || !cur)
+            continue;
         cur.pose = futurePose(cur.b, t);
         const v = vCellAt(cur.vb, x, y, cur.pose);
         if (v) {
@@ -256,7 +275,9 @@ function _computePrediction(scene, fx, fy) {
                 }
                 vImpulse(cur.vb, bvx * 30, bvy * 30, x, y, cur.pose);
                 const drag = 1 - BULLET.dragPerMass * cm;
-                speed *= drag; bvx *= drag; bvy *= drag;
+                speed *= drag;
+                bvx *= drag;
+                bvy *= drag;
                 const hv = vVelAt(cur.vb, x, y, cur.pose);
                 const rvx = bvx - hv.x, rvy = bvy - hv.y;
                 if (Math.hypot(rvx, rvy) < BULLET.embedRel) {
@@ -264,25 +285,31 @@ function _computePrediction(scene, fx, fy) {
                     vImpulse(cur.vb, bvx * BULLET.mass, bvy * BULLET.mass, x, y, cur.pose);
                     const splits = predictSplits(cur.b, cur.vb, fx, fy, speed, x, y, cur.pose);
                     events.push({ body: cur.b, kind: 'embed', x, y, pose: cur.pose, cells: hitCells, splits });
-                    hitCells = 0; inside = false; cur = null; lastKey = -1;
-                    break;   // the round parks here — final event
+                    hitCells = 0;
+                    inside = false;
+                    cur = null;
+                    lastKey = -1;
+                    break; // the round parks here — final event
                 }
             }
-        } else {
+        }
+        else {
             // hollowed cell inside the host: keep flying until truly clear
             const [ddx, ddy] = minImage(x - cur.pose.px, y - cur.pose.py);
             if (ddx * ddx + ddy * ddy > (cur.b.boundR + 2) * (cur.b.boundR + 2)) {
                 // through the far side without stopping: overpenetration, keep going
                 events.push({ body: cur.b, kind: 'overpen', x, y, pose: cur.pose, cells: hitCells });
-                hitCells = 0; inside = false; cur = null; lastKey = -1;
+                hitCells = 0;
+                inside = false;
+                cur = null;
+                lastKey = -1;
             }
         }
     }
-
-    if (!events.length) return null;
+    if (!events.length)
+        return null;
     return { dots, events, airburst, burstPt };
 }
-
 // PD-style prediction cache: rebuild at most every CACHE_SEC or when the aim
 // or ship velocity materially changes; twinkles redraw from cached geometry.
 export class ShotSolver {
@@ -294,18 +321,19 @@ export class ShotSolver {
     }
     update(fx, fy, timeSec, gfx, label) {
         const s = this.scene;
+        // the solver only updates with a ship in play (see updateSolver)
         const sig = fx.toFixed(2) + fy.toFixed(2) + '|' +
-            Math.round(s.ship.vx / 25) + ',' + Math.round(s.ship.vy / 25) + '|' + s.bodies.length;
+            Math.round(s.ship.vx / 25) + ',' + Math.round(s.ship.vy / 25) + '|' + s.bodies.length; // same ship invariant as the comment above
         if (!this.cache || sig !== this.cacheSig || timeSec - this.cacheAt > CACHE_SEC) {
             this.cache = computePrediction(s, fx, fy);
             this.cacheSig = sig;
             this.cacheAt = timeSec;
         }
-        if (!this.cache) return;   // ray hits nothing: solver stays hidden
+        if (!this.cache)
+            return; // ray hits nothing: solver stays hidden
         drawPrediction(s, gfx, label, this.cache, timeSec);
     }
 }
-
 function drawPrediction(scene, gfx, label, pred, t) {
     // orange twinkling dots along the predicted path (PD visual language)
     for (let i = 0; i < pred.dots.length; i++) {
@@ -316,7 +344,6 @@ function drawPrediction(scene, gfx, label, pred, t) {
             gfx.fillRect(Math.round(d.x + ox) - 1, Math.round(d.y + oy) - 1, 2, 2);
         }
     }
-
     let splitCount = 0;
     for (const ev of pred.events) {
         if (ev.kind === 'embed') {
@@ -338,9 +365,12 @@ function drawPrediction(scene, gfx, label, pred, t) {
                 for (const f of ev.splits) {
                     segWrapped(gfx, f.x1, f.y1, f.x2, f.y2);
                     const mx = (f.x1 + f.x2) / 2, my = (f.y1 + f.y2) / 2;
+                    void mx;
+                    void my; // never read in the original either; kept because the initializer reads properties
                     let nx = -(f.y2 - f.y1), ny = f.x2 - f.x1;
                     const nl = Math.hypot(nx, ny) || 1;
-                    nx /= nl; ny /= nl;
+                    nx /= nl;
+                    ny /= nl;
                     for (const tt of [0.33, 0.67]) {
                         const bx = f.x1 + (f.x2 - f.x1) * tt, by = f.y1 + (f.y2 - f.y1) * tt;
                         for (const sgn of [1, -1]) {
@@ -356,7 +386,8 @@ function drawPrediction(scene, gfx, label, pred, t) {
                     }
                 }
             }
-        } else {
+        }
+        else {
             // overpenetration: small exit tick where the round emerged
             gfx.lineStyle(1, DOT_COLOR, 0.7);
             for (const [ox, oy] of wrapOff(ev.x, ev.y)) {
@@ -364,19 +395,19 @@ function drawPrediction(scene, gfx, label, pred, t) {
             }
         }
     }
-
     // predicted airburst (after overpen chains): hollow ring, round wasted
     if (pred.airburst) {
+        // burstPt is assigned in the same statement that sets airburst
         gfx.lineStyle(1, DOT_COLOR, 0.5);
-        for (const [ox, oy] of wrapOff(pred.burstPt.x, pred.burstPt.y)) {
-            gfx.strokeCircle(pred.burstPt.x + ox, pred.burstPt.y + oy, 5);
+        for (const [ox, oy] of wrapOff(pred.burstPt.x, pred.burstPt.y)) { // same airburst invariant as the comment above
+            gfx.strokeCircle(pred.burstPt.x + ox, pred.burstPt.y + oy, 5); // same airburst invariant
         }
     }
-
     // compact readout beside the crosshair
     const total = pred.events.reduce((n, e) => n + e.cells, 0);
     const lastEv = pred.events[pred.events.length - 1];
     let txt = 'PEN ' + total + ' · ' + (lastEv.kind === 'embed' ? 'EMBED' : 'AIRBURST');
-    if (splitCount > 0) txt += ' · +' + splitCount + ' FAULT';
+    if (splitCount > 0)
+        txt += ' · +' + splitCount + ' FAULT';
     label.setText(txt).setPosition(scene.crossX + 16, scene.crossY - 14).setVisible(true);
 }

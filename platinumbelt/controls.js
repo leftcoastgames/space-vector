@@ -5,24 +5,22 @@
 // Touch: tap = slew to target + auto-fire on alignment; drag anywhere spawns
 // a virtual joystick driving screen-space RCS; ENG / PING buttons in the DOM.
 // "Simulated friction" (default on) auto-fires thrusters to brake when idle.
-
 export const TUNE_CTRL = {
-    rcsAccel: 115,       // maneuvering thrusters: halved
+    rcsAccel: 115, // maneuvering thrusters: halved
     rotAccel: 5.0,
     maxRot: 3.4,
-    mainAccel: 253,      // main engine: cut by one third
+    mainAccel: 253, // main engine: cut by one third
     spoolUp: 2.2,
     spoolDown: 5.0,
     deadzone: 14,
     joyRange: 70
 };
-
 export class Controls {
     constructor(scene) {
         this.scene = scene;
         this.keys = null;
-        this.joy = null;          // active joystick pointer state
-        this.aimRequest = null;   // {x, y} world point from tap
+        this.joy = null; // active joystick pointer state
+        this.aimRequest = null; // {x, y} world point from tap
         this.mainHeld = false;
         this.fireQueued = false;
         this.pingQueued = false;
@@ -30,13 +28,14 @@ export class Controls {
         this.spool = 0;
         try {
             let v = localStorage.getItem('collisteroidsFriction');
-            if (v === null) v = localStorage.getItem('veinFriction'); // pre-rename save
+            if (v === null)
+                v = localStorage.getItem('veinFriction'); // pre-rename save
             this.friction = (v || 'on') === 'on';
-        } catch (e) {}
-
+        }
+        catch (e) { }
         let K = scene.input.keyboard;
         if (K) {
-            this.keys = K.addKeys('W,A,S,D,Q,E,SHIFT,SPACE,R,T');
+            this.keys = K.addKeys('W,A,S,D,Q,E,SHIFT,SPACE,R,T'); // addKeys() builds exactly one Key per name in the string; the declaration only says `object`
             K.addCapture('W,A,S,D,Q,E,SHIFT,SPACE,P,T');
             // starting with SPACE held must not also queue a shot
             this._spLatched = this.keys.SPACE.isDown;
@@ -44,17 +43,16 @@ export class Controls {
         scene.input.on('pointerdown', (p) => this.onDown(p));
         scene.input.on('pointermove', (p) => this.onMove(p));
         scene.input.on('pointerup', (p) => this.onUp(p));
-
         this.wireDom();
         this.syncFrictionButton();
     }
-
     wireDom() {
         let engBtn = document.getElementById('btn-engine');
         let pingBtn = document.getElementById('btn-ping');
         let fricBtn = document.getElementById('btn-friction');
         let hold = (btn, set) => {
-            if (!btn) return;
+            if (!btn)
+                return;
             let on = (e) => { e.preventDefault(); e.stopPropagation(); set(true); btn.classList.add('held'); };
             let off = (e) => { e.preventDefault(); e.stopPropagation(); set(false); btn.classList.remove('held'); };
             btn.addEventListener('pointerdown', on);
@@ -63,18 +61,25 @@ export class Controls {
             btn.addEventListener('pointerleave', off);
         };
         hold(engBtn, (v) => this.mainHeld = v);
-        if (pingBtn) pingBtn.addEventListener('pointerdown', (e) => {
-            e.preventDefault(); e.stopPropagation(); this.pingQueued = true;
-        });
-        if (fricBtn) fricBtn.addEventListener('pointerdown', (e) => {
-            e.preventDefault(); e.stopPropagation();
-            this.toggleFriction();
-        });
+        if (pingBtn)
+            pingBtn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.pingQueued = true;
+            });
+        if (fricBtn)
+            fricBtn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.toggleFriction();
+            });
     }
-
     toggleFriction() {
         this.friction = !this.friction;
-        try { localStorage.setItem('collisteroidsFriction', this.friction ? 'on' : 'off'); } catch (e) {}
+        try {
+            localStorage.setItem('collisteroidsFriction', this.friction ? 'on' : 'off');
+        }
+        catch (e) { }
         this.syncFrictionButton();
     }
     syncFrictionButton() {
@@ -84,10 +89,10 @@ export class Controls {
             fricBtn.classList.toggle('off', !this.friction);
         }
     }
-
     onDown(p) {
         let scene = this.scene;
-        if (scene.gameState !== 'PLAYING') return;
+        if (scene.gameState !== 'PLAYING')
+            return;
         // the virtual joystick is a touch affordance; the mouse aims and fires
         if (!this.joy && p.wasTouch) {
             this.joy = {
@@ -96,7 +101,6 @@ export class Controls {
             };
         }
     }
-
     onMove(p) {
         if (!p.wasTouch) {
             // the mouse IS the crosshair
@@ -105,51 +109,68 @@ export class Controls {
             scene.crossX = p.x;
             scene.crossY = p.y;
         }
-        if (!this.joy || p.id !== this.joy.id) return;
-        this.joy.x = p.x; this.joy.y = p.y;
+        if (!this.joy || p.id !== this.joy.id)
+            return;
+        this.joy.x = p.x;
+        this.joy.y = p.y;
         let dx = this.joy.x - this.joy.baseX, dy = this.joy.y - this.joy.baseY;
-        if (Math.hypot(dx, dy) > TUNE_CTRL.deadzone) this.joy.moved = true;
+        if (Math.hypot(dx, dy) > TUNE_CTRL.deadzone)
+            this.joy.moved = true;
     }
-
     onUp(p) {
         let scene = this.scene;
         // start / restart happen on pointer-up, and consume the event, so the
         // click that begins a game can never also fire the gun
-        if (scene.gameState === 'READY') { scene.startGame(); return; }
-        if (scene.gameState === 'GAMEOVER') { scene.scene.restart({ wave: 1, score: 0, lives: 3, started: true }); return; }
-        if (scene.gameState !== 'PLAYING') return;
+        if (scene.gameState === 'READY') {
+            scene.startGame();
+            return;
+        }
+        if (scene.gameState === 'GAMEOVER') {
+            scene.scene.restart({ wave: 1, score: 0, lives: 3, started: true });
+            return;
+        }
+        if (scene.gameState !== 'PLAYING')
+            return;
         if (this.joy && p.id === this.joy.id) {
             let dt = performance.now() - this.joy.t;
-            if (!this.joy.moved && dt < 250) this.aimRequest = { x: p.x, y: p.y };
+            if (!this.joy.moved && dt < 250)
+                this.aimRequest = { x: p.x, y: p.y };
             this.joy = null;
             this.hideJoystick();
             return;
         }
         this.maybeTapFire(p);
     }
-
     maybeTapFire(p) {
         let scene = this.scene;
-        if (scene.gameState !== 'PLAYING') return;
+        if (scene.gameState !== 'PLAYING')
+            return;
         if (!p.wasTouch) {
             // mouse: the nose already tracks the crosshair, so a click fires
             this.fireQueued = true;
-        } else {
+        }
+        else {
             // touch tap: slew to the target and auto-fire on alignment
             this.aimRequest = { x: p.x, y: p.y };
         }
     }
-
     showJoystick() {
-        if (!this.joy || !this.joy.moved) { this.hideJoystick(); return; }
+        if (!this.joy || !this.joy.moved) {
+            this.hideJoystick();
+            return;
+        }
         let base = document.getElementById('joy-base');
         let knob = document.getElementById('joy-knob');
         let outer = document.getElementById('game-outer');
-        if (!base || !knob || !outer) return;
+        if (!base || !knob || !outer)
+            return;
         let scale = outer.clientWidth / this.scene.W;
         let dx = this.joy.x - this.joy.baseX, dy = this.joy.y - this.joy.baseY;
         let len = Math.hypot(dx, dy);
-        if (len > TUNE_CTRL.joyRange) { dx = dx / len * TUNE_CTRL.joyRange; dy = dy / len * TUNE_CTRL.joyRange; }
+        if (len > TUNE_CTRL.joyRange) {
+            dx = dx / len * TUNE_CTRL.joyRange;
+            dy = dy / len * TUNE_CTRL.joyRange;
+        }
         base.style.display = 'block';
         knob.style.display = 'block';
         base.style.left = (this.joy.baseX * scale - 52) + 'px';
@@ -160,31 +181,47 @@ export class Controls {
     hideJoystick() {
         let base = document.getElementById('joy-base');
         let knob = document.getElementById('joy-knob');
-        if (base) base.style.display = 'none';
-        if (knob) knob.style.display = 'none';
+        if (base)
+            base.style.display = 'none';
+        if (knob)
+            knob.style.display = 'none';
     }
-
     // Read inputs, apply thrust to the ship. Called once per frame.
     update(dt) {
         let scene = this.scene;
         let ship = scene.ship;
-        if (!ship || ship.destroyed) { this.hideJoystick(); return; }
-
+        if (!ship || ship.destroyed) {
+            this.hideJoystick();
+            return;
+        }
         // keyboard edge events (fire / ping / friction toggle)
         if (this.keys) {
-            if (this.keys.SPACE.isDown && !this._spLatched) { this.fireQueued = true; this._spLatched = true; }
-            if (!this.keys.SPACE.isDown) this._spLatched = false;
-            if (this.keys.R.isDown && !this._pLatched) { this.pingQueued = true; this._pLatched = true; }
-            if (!this.keys.R.isDown) this._pLatched = false;
-            if (this.keys.T.isDown && !this._tLatched) { this.toggleFriction(); this._tLatched = true; }
-            if (!this.keys.T.isDown) this._tLatched = false;
+            if (this.keys.SPACE.isDown && !this._spLatched) {
+                this.fireQueued = true;
+                this._spLatched = true;
+            }
+            if (!this.keys.SPACE.isDown)
+                this._spLatched = false;
+            if (this.keys.R.isDown && !this._pLatched) {
+                this.pingQueued = true;
+                this._pLatched = true;
+            }
+            if (!this.keys.R.isDown)
+                this._pLatched = false;
+            if (this.keys.T.isDown && !this._tLatched) {
+                this.toggleFriction();
+                this._tLatched = true;
+            }
+            if (!this.keys.T.isDown)
+                this._tLatched = false;
         }
-
         // --- rotation ---
         let rotIn = 0;
         if (this.keys) {
-            if (this.keys.Q.isDown) rotIn -= 1;
-            if (this.keys.E.isDown) rotIn += 1;
+            if (this.keys.Q.isDown)
+                rotIn -= 1;
+            if (this.keys.E.isDown)
+                rotIn += 1;
         }
         // slew toward the crosshair / tap target (Q/E manual rotate overrides).
         // velocity servo: pick the angular velocity that can still stop inside
@@ -198,42 +235,53 @@ export class Controls {
         if (slewTarget && !rotIn) {
             let want = Math.atan2(slewTarget.y - ship.y, slewTarget.x - ship.x);
             let diff = want - ship.angle;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
+            while (diff > Math.PI)
+                diff -= Math.PI * 2;
+            while (diff < -Math.PI)
+                diff += Math.PI * 2;
             if (this.aimRequest && Math.abs(diff) < 0.055) {
-                this.fireQueued = true;      // touch tap: auto-fire on alignment
+                this.fireQueued = true; // touch tap: auto-fire on alignment
                 this.aimRequest = null;
                 slewTarget = null;
-            } else if (Math.abs(diff) > 0.005) {
+            }
+            else if (Math.abs(diff) > 0.005) {
                 const brakeA = TUNE_CTRL.rotAccel * 0.9;
                 const avTarget = Math.sign(diff) * Math.min(TUNE_CTRL.maxRot, Math.sqrt(2 * brakeA * Math.abs(diff)));
                 ship.av += Phaser.Math.Clamp(avTarget - ship.av, -TUNE_CTRL.rotAccel * dt, TUNE_CTRL.rotAccel * dt);
                 slewing = true;
-            } else {
-                ship.av = 0;                 // aligned: hold heading
+            }
+            else {
+                ship.av = 0; // aligned: hold heading
             }
         }
         if (!slewing) {
             if (rotIn) {
-                if (this.aimRequest) this.aimRequest = null;
+                if (this.aimRequest)
+                    this.aimRequest = null;
                 ship.av += rotIn * TUNE_CTRL.rotAccel * dt;
                 ship.av = Phaser.Math.Clamp(ship.av, -TUNE_CTRL.maxRot, TUNE_CTRL.maxRot);
-            } else if (this.friction) {
+            }
+            else if (this.friction) {
                 let brake = TUNE_CTRL.rotAccel * 0.7 * dt;
-                if (Math.abs(ship.av) <= brake) ship.av = 0;
-                else ship.av -= Math.sign(ship.av) * brake;
+                if (Math.abs(ship.av) <= brake)
+                    ship.av = 0;
+                else
+                    ship.av -= Math.sign(ship.av) * brake;
             }
         }
         scene.aimTarget = slewTarget;
-
         // --- translation: RCS ---
         let rcsX = 0, rcsY = 0; // screen space -1..1
         if (this.keys) {
             let kx = 0, ky = 0;
-            if (this.keys.W.isDown) ky -= 1;
-            if (this.keys.S.isDown) ky += 1;
-            if (this.keys.A.isDown) kx -= 1;
-            if (this.keys.D.isDown) kx += 1;
+            if (this.keys.W.isDown)
+                ky -= 1;
+            if (this.keys.S.isDown)
+                ky += 1;
+            if (this.keys.A.isDown)
+                kx -= 1;
+            if (this.keys.D.isDown)
+                kx += 1;
             if (kx || ky) {
                 let len = Math.hypot(kx, ky);
                 // keys are screen-relative: W is always screen-up
@@ -257,33 +305,38 @@ export class Controls {
             if (Math.random() < 0.5 && scene.thrusterPuff) {
                 scene.thrusterPuff(rcsX, rcsY);
             }
-        } else if (this.friction && !this.mainThrusting()) {
+        }
+        else if (this.friction && !this.mainThrusting()) {
             let sp = Math.hypot(ship.vx, ship.vy);
             if (sp > 2) {
                 let brake = TUNE_CTRL.rcsAccel * dt;
                 let f = Math.max(0, sp - brake) / sp;
-                ship.vx *= f; ship.vy *= f;
-            } else { ship.vx = 0; ship.vy = 0; }
+                ship.vx *= f;
+                ship.vy *= f;
+            }
+            else {
+                ship.vx = 0;
+                ship.vy = 0;
+            }
         }
-
         // --- main engine with spool jerk ---
         let wantMain = this.mainHeld || (this.keys && this.keys.SHIFT.isDown);
         let target = wantMain ? 1 : 0;
         let rate = target > this.spool ? TUNE_CTRL.spoolUp : TUNE_CTRL.spoolDown;
         this.spool += (target - this.spool) * Math.min(1, rate * dt);
-        if (!Number.isFinite(this.spool)) this.spool = 0;   // NaN dt must not latch the spool (and the engine audio) open
+        if (!Number.isFinite(this.spool))
+            this.spool = 0; // NaN dt must not latch the spool (and the engine audio) open
         if (this.spool > 0.02) {
             let fx = Math.cos(ship.angle), fy = Math.sin(ship.angle);
             ship.vx += fx * TUNE_CTRL.mainAccel * this.spool * dt;
             ship.vy += fy * TUNE_CTRL.mainAccel * this.spool * dt;
-            if (scene.mainFlame) scene.mainFlame(this.spool);
+            if (scene.mainFlame)
+                scene.mainFlame(this.spool);
         }
     }
-
     mainThrusting() {
         return this.spool > 0.15;
     }
-
     consumeFire() { let f = this.fireQueued; this.fireQueued = false; return f; }
     consumePing() { let p = this.pingQueued; this.pingQueued = false; return p; }
 }

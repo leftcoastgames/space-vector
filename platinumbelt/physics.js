@@ -2,50 +2,57 @@
 // Broad-phase circles, cell-level contact zones, impulse resolution with
 // local plastic crushing (density goes up, brightness goes up), obliteration
 // of tiny bodies, radial explosions, fault-line stress and gravel.
-
-import { PGM_VAL, splitBody, makePgmMote, ROCK_RGB, buildComponentBody } from './bodies.js';
+// (ROCK_RGB was imported here but never used; noUnusedLocals forces its removal)
+import { PGM_VAL, splitBody, makePgmMote, buildComponentBody } from './bodies.js';
 import { PERF_ON, perfTime } from './perf.js';
-
 export const TUNE = {
     RESTITUTION: 0.08,
-    RESTING_VEL: 40,           // approach speed below this = resting contact (no bounce)
-    BAUMGARTE: 0.20,           // penetration-resolution bias factor
-    PEN_SLOP: 0.5,             // tolerated overlap (px) before the bias kicks in
-    BIAS_VEL_CAP: 90,          // cap on the bias correction velocity
-    CRUSH_MIN_RV: 40,          // contacts slower than this never crush rock
-    CRUSH_J_PER_CELL: 55,      // impulse converted into crushed cells
+    RESTING_VEL: 40, // approach speed below this = resting contact (no bounce)
+    BAUMGARTE: 0.20, // penetration-resolution bias factor
+    PEN_SLOP: 0.5, // tolerated overlap (px) before the bias kicks in
+    BIAS_VEL_CAP: 90, // cap on the bias correction velocity
+    CRUSH_MIN_RV: 40, // contacts slower than this never crush rock
+    CRUSH_J_PER_CELL: 55, // impulse converted into crushed cells
     MAX_CRUSH_CELLS: 36,
-    OBLITERATE_MASS_RATIO: 6,  // big/small mass ratio
+    OBLITERATE_MASS_RATIO: 6, // big/small mass ratio
     OBLITERATE_SPEED: 250,
     MIN_BODY_CELLS: 15,
-    THIN_RUN: 12,               // cells thinner than this (min h/v run) erode to dust
-    DUST_R: 18,                 // created bodies smaller than this erode to dust
-    FRACTURE: 0.6,              // fault failure thresholds × this (lower = splits easier)
-    COLLIDE_STRESS: 0.25,       // collision impulses stress faults × this (shots unaffected)
-    WARN_SPEED: 180,            // rocks at least this fast draw the red trajectory warning
-    MAG_RANGE: 130,             // ship magnetism reaches this far for loose platinum
-    MAG_ACC: 320,               // magnetism acceleration at point-blank (fades with range)
-    MAG_DAMP: 2.5,              // relative-velocity damping per second at point-blank (kills orbit slingshots)
+    THIN_RUN: 12, // cells thinner than this (min h/v run) erode to dust
+    DUST_R: 18, // created bodies smaller than this erode to dust
+    FRACTURE: 0.6, // fault failure thresholds × this (lower = splits easier)
+    COLLIDE_STRESS: 0.25, // collision impulses stress faults × this (shots unaffected)
+    WARN_SPEED: 180, // rocks at least this fast draw the red trajectory warning
+    MAG_RANGE: 130, // ship magnetism reaches this far for loose platinum
+    MAG_ACC: 320, // magnetism acceleration at point-blank (fades with range)
+    MAG_DAMP: 2.5, // relative-velocity damping per second at point-blank (kills orbit slingshots)
     GRAVEL_CAP: 2600,
     SHIP_BOUNCE_TH: 4200,
     SHIP_SCRAPE_TH: 16000,
     SHIP_DENT_TH: 22000,
     EXPLOSION: { rv: 9, rc: 19, rs: 58, shove: 3000, faultJ: 3200 }
 };
-
 // gentle ship magnetism: free-floating platinum motes within range drift
 // toward the ship (fading with distance) — embedded pieces are unaffected
 export function applyMagnetism(scene, dt) {
     const ship = scene.ship;
-    if (!ship || ship.destroyed) return;
+    if (!ship || ship.destroyed)
+        return;
     const W = scene.W;
     for (const b of scene.bodies) {
-        if (b.destroyed || b.isShip || b.rockCount !== 0 || !b.hasPgm()) continue;
+        if (b.destroyed || b.isShip || b.rockCount !== 0 || !b.hasPgm())
+            continue;
         let dx = ship.x - b.x, dy = ship.y - b.y;
-        if (dx > W / 2) dx -= W; else if (dx < -W / 2) dx += W;
-        if (dy > W / 2) dy -= W; else if (dy < -W / 2) dy += W;
+        if (dx > W / 2)
+            dx -= W;
+        else if (dx < -W / 2)
+            dx += W;
+        if (dy > W / 2)
+            dy -= W;
+        else if (dy < -W / 2)
+            dy += W;
         const d = Math.hypot(dx, dy);
-        if (d < 1 || d >= TUNE.MAG_RANGE) continue;
+        if (d < 1 || d >= TUNE.MAG_RANGE)
+            continue;
         const near = 1 - d / TUNE.MAG_RANGE;
         // damp the mote's velocity RELATIVE to the ship: a pure central pull
         // would slingshot/orbit fly-bys; this bleeds that energy off so motes
@@ -58,77 +65,90 @@ export function applyMagnetism(scene, dt) {
         b.vy += dy / d * a * dt;
     }
 }
-
 export function spawnGravel(scene, x, y, vx, vy, val) {
-    if (scene.gravel.length >= TUNE.GRAVEL_CAP) scene.gravel.shift();
+    if (scene.gravel.length >= TUNE.GRAVEL_CAP)
+        scene.gravel.shift();
     // ph/fs: per-grain phosphor flicker phase + speed (vector-monitor shimmer)
     scene.gravel.push({ x, y, vx, vy, val: val || 1,
         ph: Math.random() * Math.PI * 2, fs: 2.2 + Math.random() * 2.6 });
 }
-
 export function stepBodies(scene, dt) {
-    if (!PERF_ON) return _stepBodies(scene, dt);
+    if (!PERF_ON)
+        return _stepBodies(scene, dt);
     return perfTime('stepBodies', () => _stepBodies(scene, dt));
 }
 function _stepBodies(scene, dt) {
     let w = 0;
     for (let i = 0; i < scene.bodies.length; i++) {
         const b = scene.bodies[i];
-        if (b.destroyed) continue;
+        if (b.destroyed)
+            continue;
         b.x += b.vx * dt;
         b.y += b.vy * dt;
         b.angle += b.av * dt;
         // wrap on each body's own torus: rocks/bullets/gravel use the extended
         // field (80px off-screen belt per side, so a wrap is never visible);
         // the ship's torus is the visible screen itself
-        if (b.x < b.wrapMin) b.x += b.period;
-        else if (b.x > b.wrapMax) b.x -= b.period;
-        if (b.y < b.wrapMin) b.y += b.period;
-        else if (b.y > b.wrapMax) b.y -= b.period;
-        if (b.flash > 0) b.flash -= dt;
-        if (b.revealT > 0) b.revealT -= dt;
-        if (b.massDirty) b.recompute();
-        if (b.destroyed) continue;
-        if (b.exposureDirty) b.computeExposure();
-        scene.bodies[w++] = b;   // compact in place: no per-frame allocation
+        if (b.x < b.wrapMin)
+            b.x += b.period;
+        else if (b.x > b.wrapMax)
+            b.x -= b.period;
+        if (b.y < b.wrapMin)
+            b.y += b.period;
+        else if (b.y > b.wrapMax)
+            b.y -= b.period;
+        if (b.flash > 0)
+            b.flash -= dt;
+        if (b.revealT > 0)
+            b.revealT -= dt;
+        if (b.massDirty)
+            b.recompute();
+        if (b.destroyed)
+            continue;
+        if (b.exposureDirty)
+            b.computeExposure();
+        scene.bodies[w++] = b; // compact in place: no per-frame allocation
     }
     scene.bodies.length = w;
 }
-
 // Place the smaller-grid body near the other one using per-axis minimum-image
 // on its own torus, returning the seam-translation offset. Contacts are then
 // resolved in the other body's true frame — wrap seams stop mattering.
 function frameOffset(S, L) {
     let ox = 0, oy = 0;
     const dx = L.x - S.x, dy = L.y - S.y;
-    if (dx > S.period / 2) ox = S.period;
-    else if (dx < -S.period / 2) ox = -S.period;
-    if (dy > S.period / 2) oy = S.period;
-    else if (dy < -S.period / 2) oy = -S.period;
+    if (dx > S.period / 2)
+        ox = S.period;
+    else if (dx < -S.period / 2)
+        ox = -S.period;
+    if (dy > S.period / 2)
+        oy = S.period;
+    else if (dy < -S.period / 2)
+        oy = -S.period;
     return { ox, oy };
 }
-
 // velocity of a body at a world point, evaluated against an effective
 // (possibly seam-translated) center position
 function velAtPos(body, ex, ey, wx, wy) {
     const rx = wx - ex, ry = wy - ey;
     return { x: body.vx - body.av * ry, y: body.vy + body.av * rx };
 }
-
 export function collideBodies(scene, dt) {
-    if (!PERF_ON) return _collideBodies(scene, dt);
+    if (!PERF_ON)
+        return _collideBodies(scene, dt);
     return perfTime('collideBodies', () => _collideBodies(scene, dt));
 }
 function _collideBodies(scene, dt) {
     const bodies = scene.bodies;
     const splitQueue = [];
-
     for (let i = 0; i < bodies.length; i++) {
         let A = bodies[i];
-        if (A.destroyed) continue;
+        if (A.destroyed)
+            continue;
         for (let j = i + 1; j < bodies.length; j++) {
             let B = bodies[j];
-            if (B.destroyed) continue;
+            if (B.destroyed)
+                continue;
             // work in the larger-grid body's true frame, with the smaller-grid
             // body seam-translated onto it
             let S = (A.gw * A.gh <= B.gw * B.gh) ? A : B;
@@ -137,38 +157,50 @@ function _collideBodies(scene, dt) {
             let sx = S.x + off.ox, sy = S.y + off.oy;
             let dx = L.x - sx, dy = L.y - sy;
             let d = Math.hypot(dx, dy);
-            if (d === 0) { dx = 1; d = 1; }
+            if (d === 0) {
+                dx = 1;
+                d = 1;
+            }
             let R = A.boundR + B.boundR;
-            if (d >= R) continue;
+            if (d >= R)
+                continue;
             // n must point from A to B (impulse convention below); the delta
             // here points S→L, so flip it when the smaller body is B
             let nx = dx / d, ny = dy / d;
-            if (B === S) { nx = -nx; ny = -ny; }
-            resolvePair(scene, A, B, nx, ny, d, R, splitQueue, dt,
-                { body: S, ox: off.ox, oy: off.oy }, sx, sy, L.x, L.y);
+            if (B === S) {
+                nx = -nx;
+                ny = -ny;
+            }
+            resolvePair(scene, A, B, nx, ny, d, R, splitQueue, dt, { body: S, ox: off.ox, oy: off.oy }, sx, sy, L.x, L.y);
         }
     }
-
     // deferred splits
     for (let s of splitQueue) {
-        if (s.body.destroyed) continue;
+        if (s.body.destroyed)
+            continue;
         doSplit(scene, s.body, s.fault);
     }
-    if (splitQueue.length) scene.bodies = scene.bodies.filter(b => !b.destroyed);
+    if (splitQueue.length)
+        scene.bodies = scene.bodies.filter(b => !b.destroyed);
 }
-
 function doSplit(scene, body, fault, shot = false) {
-    if (PERF_ON) return perfTime('doSplit', () => _doSplit(scene, body, fault, shot));
+    if (PERF_ON)
+        return perfTime('doSplit', () => _doSplit(scene, body, fault, shot));
     return _doSplit(scene, body, fault, shot);
 }
 function _doSplit(scene, body, fault, shot = false) {
     let res = splitBody(scene, body, fault);
-    if (!res) return;
-    if (shot) scene.shotSplits = (scene.shotSplits || 0) + 1;
+    if (!res)
+        return;
+    if (shot)
+        scene.shotSplits = (scene.shotSplits || 0) + 1;
     for (let c of res.children) {
         erodeThin(scene, c);
         // children smaller than the ship erode to dust (pgm pieces inside pop as motes)
-        if (c.boundR < TUNE.DUST_R) { dustBody(scene, c); continue; }
+        if (c.boundR < TUNE.DUST_R) {
+            dustBody(scene, c);
+            continue;
+        }
         scene.bodies.push(c);
     }
     // seam-split platinum pops free as scoopable motes
@@ -176,14 +208,18 @@ function _doSplit(scene, body, fault, shot = false) {
         let mote = makePgmMote(scene, f.x, f.y, f.vx, f.vy, f.cells);
         mote.av = f.av;
         scene.bodies.push(mote);
-        if (scene.fxSpark) scene.fxSpark(f.x, f.y, 0xff8800, 10);
+        if (scene.fxSpark)
+            scene.fxSpark(f.x, f.y, 0xff8800, 10);
     }
-    if (res.freedData.length > 0 && scene.snd) scene.snd.chime();
-    if (scene.snd) scene.snd.split();
-    if (scene.fxSpark) scene.fxSpark(body.x, body.y, 0x00ffcc, 18);
+    if (res.freedData.length > 0 && scene.snd)
+        scene.snd.chime();
+    if (scene.snd)
+        scene.snd.split();
+    if (scene.fxSpark)
+        scene.fxSpark(body.x, body.y, 0x00ffcc, 18);
 }
-
-function resolvePair(scene, A, B, nx, ny, d, R, splitQueue, dt, ghost, sx, sy, lx, ly) {
+// (sx, sy, lx, ly were never read inside resolvePair; noUnusedParameters forces the underscores)
+function resolvePair(scene, A, B, nx, ny, d, R, splitQueue, dt, ghost, _sx, _sy, _lx, _ly) {
     // contact cells: sample cells of the smaller body that overlap the other
     // body's cells (no lens box — a tight box around the center-line midpoint
     // rejects the actual overlap when a small body is deep inside a big one,
@@ -192,25 +228,31 @@ function resolvePair(scene, A, B, nx, ny, d, R, splitQueue, dt, ghost, sx, sy, l
     let stride = Math.max(1, Math.floor(Math.sqrt((S.gw * S.gh) / 500)));
     let contacts = [];
     let touchedShipCell = false;
+    void touchedShipCell; // written below but never read in the original either; kept for its property-reading write
     for (let gy = 0; gy < S.gh && contacts.length < 90; gy += stride) {
         for (let gx = 0; gx < S.gw && contacts.length < 90; gx += stride) {
-            if (!S.cells[gy * S.gw + gx]) continue;
+            if (!S.cells[gy * S.gw + gx])
+                continue;
             let w = S.l2w(gx, gy);
             let wx = w.x + (ghost.body === S ? ghost.ox : 0);
             let wy = w.y + (ghost.body === S ? ghost.oy : 0);
             let otherCell = Lb.cellAtWorld(wx, wy);
             if (otherCell) {
                 contacts.push({ x: wx, y: wy });
-                if (S.isShip || Lb.isShip) touchedShipCell = true;
+                if (S.isShip || Lb.isShip)
+                    touchedShipCell = true;
             }
         }
     }
-    if (!contacts.length) return;
-
+    if (!contacts.length)
+        return;
     let ccx = 0, ccy = 0;
-    for (let c of contacts) { ccx += c.x; ccy += c.y; }
-    ccx /= contacts.length; ccy /= contacts.length;
-
+    for (let c of contacts) {
+        ccx += c.x;
+        ccy += c.y;
+    }
+    ccx /= contacts.length;
+    ccy /= contacts.length;
     // centers in the contact frame (ghost translation applied), and contact
     // points translated back into each body's real frame for its impulses
     let aex = A.x + (ghost.body === A ? ghost.ox : 0);
@@ -221,11 +263,9 @@ function resolvePair(scene, A, B, nx, ny, d, R, splitQueue, dt, ghost, sx, sy, l
     let cAy = ccy - (ghost.body === A ? ghost.oy : 0);
     let cBx = ccx - (ghost.body === B ? ghost.ox : 0);
     let cBy = ccy - (ghost.body === B ? ghost.oy : 0);
-
     let vA = velAtPos(A, aex, aey, ccx, ccy), vB = velAtPos(B, bex, bey, ccx, ccy);
     let rvx = vB.x - vA.x, rvy = vB.y - vA.y;
     let rvn = rvx * nx + rvy * ny;
-
     // obliteration: small body, big impactor
     let small = A.mass <= B.mass ? A : B;
     let big = A.mass <= B.mass ? B : A;
@@ -234,7 +274,6 @@ function resolvePair(scene, A, B, nx, ny, d, R, splitQueue, dt, ghost, sx, sy, l
         obliterate(scene, small, big, nx, ny, -rvn, splitQueue);
         return;
     }
-
     let rAx = ccx - aex, rAy = ccy - aey, rBx = ccx - bex, rBy = ccy - bey;
     let rnA = rAx * ny - rAy * nx, rnB = rBx * ny - rBy * nx;
     let k = 1 / A.mass + 1 / B.mass + rnA * rnA / A.inertia + rnB * rnB / B.inertia;
@@ -253,13 +292,12 @@ function resolvePair(scene, A, B, nx, ny, d, R, splitQueue, dt, ghost, sx, sy, l
         }
         if (approaching || bias > 0) {
             J = (-(1 + e) * rvn + bias) / k;
-            if (J < 0) J = 0;
+            if (J < 0)
+                J = 0;
         }
     }
-
     let ship = A.isShip ? A : (B.isShip ? B : null);
     let shipScrape = false;
-
     if (J > 0) {
         // only real impacts crush rock and stress faults; resting-contact bias
         // must never chew rock or rip faults open (that fed endless grind loops)
@@ -274,33 +312,45 @@ function resolvePair(scene, A, B, nx, ny, d, R, splitQueue, dt, ghost, sx, sy, l
         if (isImpact) {
             queueFaultStress(splitQueue, A, J * nx * TUNE.COLLIDE_STRESS, J * ny * TUNE.COLLIDE_STRESS, cAx, cAy);
             queueFaultStress(splitQueue, B, J * nx * TUNE.COLLIDE_STRESS, J * ny * TUNE.COLLIDE_STRESS, cBx, cBy);
-            if (scene.snd && J > 120) scene.snd.impact(J);
+            if (scene.snd && J > 120)
+                scene.snd.impact(J);
         }
     }
-
     // positional de-penetration
     let overlap = R - d;
     if (overlap > 0.5) {
         let push = Math.min(overlap * 0.35, 3);
         let wB = B.mass / (A.mass + B.mass), wA = 1 - wB;
-        if (!A.isShip) { A.x -= nx * push * wA; A.y -= ny * push * wA; }
-        if (!B.isShip) { B.x += nx * push * wB; B.y += ny * push * wB; }
+        if (!A.isShip) {
+            A.x -= nx * push * wA;
+            A.y -= ny * push * wA;
+        }
+        if (!B.isShip) {
+            B.x += nx * push * wB;
+            B.y += ny * push * wB;
+        }
     }
-
     if (ship && !ship.destroyed) {
         if (scene.shipInvuln <= 0) {
-            if (J > TUNE.SHIP_DENT_TH) { scene.onShipDeath(); return; }
-            if (J > TUNE.SHIP_SCRAPE_TH) shipScrape = true;
+            if (J > TUNE.SHIP_DENT_TH) {
+                scene.onShipDeath();
+                return;
+            }
+            if (J > TUNE.SHIP_SCRAPE_TH)
+                shipScrape = true;
         }
         if (shipScrape) {
-            if (scene.snd) scene.snd.scrape();
-            if (scene.fxSpark) scene.fxSpark(ccx, ccy, 0xffeeaa, 8);
-        } else if (J > TUNE.SHIP_BOUNCE_TH) {
-            if (scene.snd) scene.snd.tick();
+            if (scene.snd)
+                scene.snd.scrape();
+            if (scene.fxSpark)
+                scene.fxSpark(ccx, ccy, 0xffeeaa, 8);
+        }
+        else if (J > TUNE.SHIP_BOUNCE_TH) {
+            if (scene.snd)
+                scene.snd.tick();
         }
     }
 }
-
 // crush n cells at the contact zone, alternating sides. The ship is armored:
 // crush never chips it (only dent-class impacts kill). Contacts are in the
 // true frame of the larger-grid body; `ghost` carries the smaller body's seam
@@ -310,38 +360,42 @@ function crushContacts(scene, A, B, contacts, n, ghost) {
     for (let i = 0; i < contacts.length && done < n; i++) {
         let w = contacts[i];
         for (let body of [A, B]) {
-            if (done >= n) break;
+            if (done >= n)
+                break;
             let wx = w.x, wy = w.y;
-            if (ghost.body === body) { wx -= ghost.ox; wy -= ghost.oy; }
+            if (ghost.body === body) {
+                wx -= ghost.ox;
+                wy -= ghost.oy;
+            }
             let l = body.w2l(wx, wy);
             let gx = Math.round(l.x), gy = Math.round(l.y);
             let v = body.cell(gx, gy);
-            if (!v) continue;
-            if (body.isShip) continue;   // armored hull: crush never chips the ship
-            if (v === PGM_VAL) continue; // platinum does not crush
+            if (!v)
+                continue;
+            if (body.isShip)
+                continue; // armored hull: crush never chips the ship
+            if (v === PGM_VAL)
+                continue; // platinum does not crush
             if (v < 4) {
                 body.setCell(gx, gy, v + 1);
-            } else {
+            }
+            else {
                 body.setCell(gx, gy, 0);
-                spawnGravel(scene, wx, wy,
-                    body.vx + (Math.random() - 0.5) * 40,
-                    body.vy + (Math.random() - 0.5) * 40, 4);
+                spawnGravel(scene, wx, wy, body.vx + (Math.random() - 0.5) * 40, body.vy + (Math.random() - 0.5) * 40, 4);
             }
             done++;
         }
     }
 }
-
 function obliterate(scene, small, big, nx, ny, speed, splitQueue) {
     // rock becomes gravel spray, PGM pieces pop out as free motes
     let emitted = 0;
     small.forEachCell((gx, gy, v) => {
-        if (v === PGM_VAL) return;
+        if (v === PGM_VAL)
+            return;
         if (emitted < 28 && Math.random() < 0.3) {
             let w = small.l2w(gx, gy);
-            spawnGravel(scene, w.x, w.y,
-                small.vx + nx * speed * 0.3 + (Math.random() - 0.5) * 60,
-                small.vy + ny * speed * 0.3 + (Math.random() - 0.5) * 60, v);
+            spawnGravel(scene, w.x, w.y, small.vx + nx * speed * 0.3 + (Math.random() - 0.5) * 60, small.vy + ny * speed * 0.3 + (Math.random() - 0.5) * 60, v);
             emitted++;
         }
     });
@@ -349,23 +403,24 @@ function obliterate(scene, small, big, nx, ny, speed, splitQueue) {
     for (let piece of small.pgms) {
         let c0 = piece.cells[0];
         let w = small.l2w(c0.x, c0.y);
-        let mote = makePgmMote(scene, w.x, w.y,
-            small.vx + (Math.random() - 0.5) * 30,
-            small.vy + (Math.random() - 0.5) * 30);
+        let mote = makePgmMote(scene, w.x, w.y, small.vx + (Math.random() - 0.5) * 30, small.vy + (Math.random() - 0.5) * 30);
         motes.push(mote);
     }
     // momentum handoff to the impactor
     big.applyImpulse(small.mass * nx * speed * 0.25, small.mass * ny * speed * 0.25, small.x, small.y);
     queueFaultStress(splitQueue, big, small.mass * nx * speed * 0.5 * TUNE.COLLIDE_STRESS, small.mass * ny * speed * 0.5 * TUNE.COLLIDE_STRESS, small.x, small.y);
     small.destroy();
-    if (scene.snd) scene.snd.crunch(speed);
-    if (scene.fxSpark) scene.fxSpark(small.x, small.y, 0xccccdd, 10);
+    if (scene.snd)
+        scene.snd.crunch(speed);
+    if (scene.fxSpark)
+        scene.fxSpark(small.x, small.y, 0xccccdd, 10);
     // defer motes so iteration is safe
     scene.time.delayedCall(0, () => {
-        for (let m of motes) if (!m.destroyed) scene.bodies.push(m);
+        for (let m of motes)
+            if (!m.destroyed)
+                scene.bodies.push(m);
     });
 }
-
 // Project an impulse against every fault; queue the strongest failure.
 // Wedge model: only the impulse component perpendicular to the fault opens
 // it, scaled by how close the impact lands to the fault line. Parallel
@@ -373,92 +428,105 @@ function obliterate(scene, small, big, nx, ny, speed, splitQueue) {
 function distPointToFault(px, py, f) {
     let dx = f.bx - f.ax, dy = f.by - f.ay;
     let len2 = dx * dx + dy * dy;
-    if (len2 < 1e-6) return Math.hypot(px - f.ax, py - f.ay);
+    if (len2 < 1e-6)
+        return Math.hypot(px - f.ax, py - f.ay);
     let t = ((px - f.ax) * dx + (py - f.ay) * dy) / len2;
     t = Math.max(0, Math.min(1, t));
     return Math.hypot(px - (f.ax + t * dx), py - (f.ay + t * dy));
 }
-
 // How far an impulse at a world point exceeds a fault's failure threshold.
 // Positive = the fault tears. Pure function so the shot solver can reuse it.
 export function faultExcess(body, fault, jx, jy, atX, atY) {
-    if (fault.failed) return -1;
+    if (fault.failed)
+        return -1;
     const c = Math.cos(-body.angle), s = Math.sin(-body.angle);
     let jlx = jx * c - jy * s, jly = jx * s + jy * c;
     let fdx = fault.bx - fault.ax, fdy = fault.by - fault.ay;
     let flen = Math.hypot(fdx, fdy) || 1;
     let fnx = -fdy / flen, fny = fdx / flen;
-    let perp = Math.abs(jlx * fnx + jly * fny);              // wedge component
+    let perp = Math.abs(jlx * fnx + jly * fny); // wedge component
     let at = body.w2l(atX, atY);
     let d = distPointToFault(at.x, at.y, fault);
     let prox = Math.max(0, 1 - d / 32);
-    if (prox <= 0) return -1;
+    if (prox <= 0)
+        return -1;
     let opening = perp * prox;
     let threshold = fault.strength * (40 + body.mass * 0.35) * TUNE.FRACTURE;
     return opening - threshold;
 }
-
 // Best-fault selection shared by the live sim and the shot solver: the fault
 // with the highest positive excess, or null. Gameplay ruptures exactly this
 // fault; the solver predicts exactly this fault.
 export function selectRupture(body, jx, jy, atX, atY) {
     let best = null, bestExcess = 0;
     for (let f of body.faults) {
-        if (f.failed) continue;
+        if (f.failed)
+            continue;
         let ex = faultExcess(body, f, jx, jy, atX, atY);
-        if (ex > bestExcess) { best = f; bestExcess = ex; }
+        if (ex > bestExcess) {
+            best = f;
+            bestExcess = ex;
+        }
     }
     return best;
 }
-
 function queueFaultStress(queue, body, jx, jy, atX, atY, shot = false) {
-    if (!body.faults.length || body.isShip) return;
+    if (!body.faults.length || body.isShip)
+        return;
     let Jmag = Math.hypot(jx, jy);
-    if (Jmag < 200) return;
+    if (Jmag < 200)
+        return;
     let best = selectRupture(body, jx, jy, atX, atY);
-    if (best) queue.push({ body, fault: best, shot });
+    if (best)
+        queue.push({ body, fault: best, shot });
 }
-
 // Immediate fault-stress test for an external impulse (bullet embed = shot).
 export function impactFaultStress(scene, body, jx, jy, atX, atY) {
     let q = [];
     queueFaultStress(q, body, jx, jy, atX, atY, true);
     for (let s of q) {
-        if (!s.body.destroyed) doSplit(scene, s.body, s.fault, s.shot);
+        if (!s.body.destroyed)
+            doSplit(scene, s.body, s.fault, s.shot);
     }
-    if (q.length) scene.bodies = scene.bodies.filter(b => !b.destroyed);
+    if (q.length)
+        scene.bodies = scene.bodies.filter(b => !b.destroyed);
 }
-
 // pop PGM pieces that no longer touch any rock: an explosion can vaporize
 // every rock cell around an embedded piece while the body stays intact, and
 // the piece must go free rather than ride a body it isn't attached to
 export function freeStrandedPgms(scene, body) {
-    if (body.rockCount === 0 || !body.pgms.length) return;   // motes are already free
+    if (body.rockCount === 0 || !body.pgms.length)
+        return; // motes are already free
     for (let i = body.pgms.length - 1; i >= 0; i--) {
         const piece = body.pgms[i];
         let attached = false;
         for (const c of piece.cells) {
             for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
                 const nv = body.cell(c.x + ox, c.y + oy);
-                if (nv && nv !== PGM_VAL) { attached = true; break; }
+                if (nv && nv !== PGM_VAL) {
+                    attached = true;
+                    break;
+                }
             }
-            if (attached) break;
+            if (attached)
+                break;
         }
-        if (attached) continue;
+        if (attached)
+            continue;
         const c0 = piece.cells[0];
         const w = body.l2w(c0.x, c0.y);
         body.removePgm(piece);
-        const mote = makePgmMote(scene, w.x, w.y,
-            body.vx + (Math.random() - 0.5) * 30, body.vy + (Math.random() - 0.5) * 30, piece.cells);
+        const mote = makePgmMote(scene, w.x, w.y, body.vx + (Math.random() - 0.5) * 30, body.vy + (Math.random() - 0.5) * 30, piece.cells);
         mote.av = body.av * 0.5;
         scene.bodies.push(mote);
-        if (scene.fxSpark) scene.fxSpark(w.x, w.y, 0xff8800, 8);
+        if (scene.fxSpark)
+            scene.fxSpark(w.x, w.y, 0xff8800, 8);
     }
 }
-
 // Radial explosion: vaporize -> crush -> shove rings, plus fault stress.
 export function applyExplosion(scene, wx, wy, power) {
-    if (!PERF_ON) return _applyExplosion(scene, wx, wy, power);
+    if (!PERF_ON)
+        return _applyExplosion(scene, wx, wy, power);
     return perfTime('applyExplosion', () => _applyExplosion(scene, wx, wy, power));
 }
 function _applyExplosion(scene, wx, wy, power) {
@@ -467,13 +535,13 @@ function _applyExplosion(scene, wx, wy, power) {
     let shipHitFatal = false, shipScrape = false;
     let vaporizedPgm = 0;
     let splitQueue = [];
-
     for (let body of scene.bodies) {
-        if (body.destroyed) continue;
+        if (body.destroyed)
+            continue;
         let dx = body.x - wx, dy = body.y - wy;
         let d = Math.hypot(dx, dy);
-        if (d - body.boundR > Rs) continue;
-
+        if (d - body.boundR > Rs)
+            continue;
         // pure-platinum motes are blast-immune: shoved, never vaporized
         if (body.rockCount === 0 && body.hasPgm()) {
             if (d > 0.5 && d <= Rs) {
@@ -482,7 +550,6 @@ function _applyExplosion(scene, wx, wy, power) {
             }
             continue;
         }
-
         let l = body.w2l(wx, wy);
         let gx0 = Math.floor(l.x - Rc), gx1 = Math.ceil(l.x + Rc);
         let gy0 = Math.floor(l.y - Rc), gy1 = Math.ceil(l.y + Rc);
@@ -490,27 +557,34 @@ function _applyExplosion(scene, wx, wy, power) {
         for (let gy = Math.max(0, gy0); gy <= Math.min(body.gh - 1, gy1); gy++) {
             for (let gx = Math.max(0, gx0); gx <= Math.min(body.gw - 1, gx1); gx++) {
                 let v = body.cells[gy * body.gw + gx];
-                if (!v) continue;
+                if (!v)
+                    continue;
                 let w = body.l2w(gx, gy);
                 let dd = Math.hypot(w.x - wx, w.y - wy);
-                if (dd > Rc) continue;
+                if (dd > Rc)
+                    continue;
                 if (dd <= Rv) {
                     if (v === PGM_VAL) {
                         let piece = body.pgms.find(p => p.cells.some(c => c.x === gx && c.y === gy));
-                        if (piece && !lostPieces.includes(piece)) lostPieces.push(piece);
-                    } else if (body.isShip) {
+                        if (piece && !lostPieces.includes(piece))
+                            lostPieces.push(piece);
+                    }
+                    else if (body.isShip) {
                         // blast armor: needs a close-in hit to kill the hull
-                        if (dd <= Rv * 0.75) shipHitFatal = true;
-                    } else {
+                        if (dd <= Rv * 0.75)
+                            shipHitFatal = true;
+                    }
+                    else {
                         body.setCell(gx, gy, 0);
                         body.blastHit = true;
-                        if (Math.random() < 0.22) spawnGravel(scene, w.x, w.y,
-                            body.vx + (w.x - wx) * 8 + (Math.random() - 0.5) * 50,
-                            body.vy + (w.y - wy) * 8 + (Math.random() - 0.5) * 50, 2);
+                        if (Math.random() < 0.22)
+                            spawnGravel(scene, w.x, w.y, body.vx + (w.x - wx) * 8 + (Math.random() - 0.5) * 50, body.vy + (w.y - wy) * 8 + (Math.random() - 0.5) * 50, 2);
                     }
-                } else if (body.isShip) {
+                }
+                else if (body.isShip) {
                     shipScrape = true;
-                } else if (v !== PGM_VAL && v < 4) {
+                }
+                else if (v !== PGM_VAL && v < 4) {
                     body.setCell(gx, gy, v + 1);
                 }
             }
@@ -520,9 +594,9 @@ function _applyExplosion(scene, wx, wy, power) {
             let w = body.l2w(c0.x, c0.y);
             body.removePgm(piece);
             vaporizedPgm++;
-            if (scene.fxSpark) scene.fxSpark(w.x, w.y, 0xff8800, 14);
+            if (scene.fxSpark)
+                scene.fxSpark(w.x, w.y, 0xff8800, 14);
         }
-
         // shove
         if (d > 0.5) {
             let imp = E.shove * power * Math.max(0, 1 - d / Rs);
@@ -533,21 +607,26 @@ function _applyExplosion(scene, wx, wy, power) {
             queueFaultStress(splitQueue, body, dx / d * E.faultJ * power, dy / d * E.faultJ * power, wx, wy, true);
         }
     }
-
     for (let s of splitQueue) {
-        if (!s.body.destroyed) doSplit(scene, s.body, s.fault, s.shot);
+        if (!s.body.destroyed)
+            doSplit(scene, s.body, s.fault, s.shot);
     }
-
     // destruction follow-ups on blasted bodies: thin erosion, then
     // fragmentation into real bodies / dust (explosion cuts without faults)
     const spawned = [];
     for (let body of scene.bodies) {
-        if (body.destroyed || body.isShip || !body.blastHit) continue;
+        if (body.destroyed || body.isShip || !body.blastHit)
+            continue;
         erodeThin(scene, body);
         freeStrandedPgms(scene, body);
         const frag = checkFragmentation(scene, body, wx, wy);
-        for (const ch of frag.children) { erodeThin(scene, ch); spawned.push(ch); }
-        for (const d of frag.dust) spawned.push({ grain: d });
+        for (const ch of frag.children) {
+            erodeThin(scene, ch);
+            spawned.push(ch);
+        }
+        // the wrapper really holds `grain` only; the cast asserts the fields the loop below reads (see Spawned)
+        for (const d of frag.dust)
+            spawned.push({ grain: d });
         for (const m of frag.motes) {
             const mote = makePgmMote(scene, m.x, m.y, m.vx, m.vy, m.cells);
             mote.av = m.av;
@@ -555,13 +634,15 @@ function _applyExplosion(scene, wx, wy, power) {
         }
         // only a body that actually split is replaced by its children; a
         // blasted-but-intact rock keeps its crater and survives
-        if (frag.fragmented) body.destroy();
+        if (frag.fragmented)
+            body.destroy();
     }
     for (const s of spawned) {
-        if (s.grain) spawnGravel(scene, s.x, s.y, s.vx, s.vy, 2);
-        else scene.bodies.push(s);
+        if (s.grain)
+            spawnGravel(scene, s.x, s.y, s.vx, s.vy, 2);
+        else
+            scene.bodies.push(s);
     }
-
     // tiny leftovers gravelize (unless they carry platinum)
     for (let body of scene.bodies) {
         if (!body.destroyed && !body.isShip && !body.hasPgm() &&
@@ -570,8 +651,7 @@ function _applyExplosion(scene, wx, wy, power) {
             body.forEachCell((gx, gy, v) => {
                 if (emitted < 14 && Math.random() < 0.5) {
                     let w = body.l2w(gx, gy);
-                    spawnGravel(scene, w.x, w.y, body.vx + (Math.random() - 0.5) * 50,
-                        body.vy + (Math.random() - 0.5) * 50, v);
+                    spawnGravel(scene, w.x, w.y, body.vx + (Math.random() - 0.5) * 50, body.vy + (Math.random() - 0.5) * 50, v);
                     emitted++;
                 }
             });
@@ -579,86 +659,91 @@ function _applyExplosion(scene, wx, wy, power) {
         }
     }
     scene.bodies = scene.bodies.filter(b => !b.destroyed);
-
-    if (shipHitFatal && scene.shipInvuln <= 0) scene.onShipDeath();
+    if (shipHitFatal && scene.shipInvuln <= 0)
+        scene.onShipDeath();
     else if (shipScrape && scene.shipInvuln <= 0) {
-        if (scene.snd) scene.snd.scrape();
+        if (scene.snd)
+            scene.snd.scrape();
     }
-    if (vaporizedPgm > 0 && scene.onPgmLost) scene.onPgmLost(vaporizedPgm, wx, wy);
-    if (scene.snd) scene.snd.boom(power);
-    if (scene.flashAt) scene.flashAt(wx, wy, E.rc * 2.6 * power);
-    if (scene.shake) scene.shake(0.004 * power);
+    if (vaporizedPgm > 0 && scene.onPgmLost)
+        scene.onPgmLost(vaporizedPgm, wx, wy);
+    if (scene.snd)
+        scene.snd.boom(power);
+    if (scene.flashAt)
+        scene.flashAt(wx, wy, E.rc * 2.6 * power);
+    if (scene.shake)
+        scene.shake(0.004 * power);
 }
-
-// ---- destruction follow-ups: thin erosion + explosion-cut fragmentation ----
-
-// 4-connected components of a body's occupied cells.
-// Returns { comps: [{ cells: [{gx,gy,v}] }], comp: id-per-cell lookup }.
 function components(body) {
     // rock-only connectivity: platinum is an inclusion, not structure —
     // chunks joined only by platinum are separate objects
     const isRock = (gx, gy) => {
-        if (gx < 0 || gy < 0 || gx >= body.gw || gy >= body.gh) return false;
+        if (gx < 0 || gy < 0 || gx >= body.gw || gy >= body.gh)
+            return false;
         const v = body.cells[gy * body.gw + gx];
         return v && v !== PGM_VAL;
     };
     const comp = new Int16Array(body.gw * body.gh).fill(-1);
     const comps = [];
     for (let start = 0; start < body.cells.length; start++) {
-        if (!isRock(start % body.gw, Math.floor(start / body.gw)) || comp[start] >= 0) continue;
+        if (!isRock(start % body.gw, Math.floor(start / body.gw)) || comp[start] >= 0)
+            continue;
         const id = comps.length;
         const cells = [];
         const stack = [start];
         comp[start] = id;
         while (stack.length) {
+            // guarded by the loop condition: the stack is never empty here
             const k = stack.pop();
             const x = k % body.gw, y = (k - x) / body.gw;
             cells.push({ gx: x, gy: y, v: body.cells[k] });
             for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
                 const nx = x + ox, ny = y + oy;
-                if (!isRock(nx, ny)) continue;
+                if (!isRock(nx, ny))
+                    continue;
                 const nk = ny * body.gw + nx;
-                if (comp[nk] < 0) { comp[nk] = id; stack.push(nk); }
+                if (comp[nk] < 0) {
+                    comp[nk] = id;
+                    stack.push(nk);
+                }
             }
         }
         comps.push({ cells });
     }
     return { comps, comp };
 }
-
 // player-death-style scatter: the whole body becomes flying white-hot dust.
 // Embedded PGM pieces pop free as motes (platinum is never destroyed).
 function dustBody(scene, body) {
     let emitted = 0;
-    body.forEachCell((gx, gy, v) => {
+    body.forEachCell((gx, gy, _v) => {
         if (emitted < 40 && Math.random() < 0.5) {
             let w = body.l2w(gx, gy);
-            spawnGravel(scene, w.x, w.y,
-                body.vx + (Math.random() - 0.5) * 120,
-                body.vy + (Math.random() - 0.5) * 120, 4);
+            spawnGravel(scene, w.x, w.y, body.vx + (Math.random() - 0.5) * 120, body.vy + (Math.random() - 0.5) * 120, 4);
             emitted++;
         }
     });
     for (let piece of body.pgms) {
         let c0 = piece.cells[0];
         let w = body.l2w(c0.x, c0.y);
-        let mote = makePgmMote(scene, w.x, w.y,
-            body.vx + (Math.random() - 0.5) * 40, body.vy + (Math.random() - 0.5) * 40, piece.cells);
+        let mote = makePgmMote(scene, w.x, w.y, body.vx + (Math.random() - 0.5) * 40, body.vy + (Math.random() - 0.5) * 40, piece.cells);
         scene.bodies.push(mote);
     }
     body.destroy();
-    if (scene.snd) scene.snd.crunch(200);
-    if (scene.fxSpark) scene.fxSpark(body.x, body.y, 0xffffff, 8);
+    if (scene.snd)
+        scene.snd.crunch(200);
+    if (scene.fxSpark)
+        scene.fxSpark(body.x, body.y, 0xffffff, 8);
 }
-
 // dust cells whose local thickness — the smallest of four opposite-ray-pair
 // extents (N/S, E/W, NE/SW, NW/SE) through the cell — is at or below
 // TUNE.THIN_RUN. Orientation-independent: catches diagonal shards and curved
 // slivers that axis-aligned runs miss. Severs thin necks, eats spikes and
 // wafers. Platinum cells are immune. Returns removal count.
-const RAY_AXES = [[0, -1], [1, 0], [1, -1], [-1, -1]];   // N, E, NE, NW (vs opposites)
+// (RAY_AXES was declared here but never used; noUnusedLocals forces its removal)
 export function erodeThin(scene, body) {
-    if (!PERF_ON) return _erodeThin(scene, body);
+    if (!PERF_ON)
+        return _erodeThin(scene, body);
     return perfTime('erodeThin', () => _erodeThin(scene, body));
 }
 function _erodeThin(scene, body) {
@@ -674,40 +759,68 @@ function _erodeThin(scene, body) {
     const tNS = new Int32Array(N), tEW = new Int32Array(N);
     const tD1 = new Int32Array(N), tD2 = new Int32Array(N);
     const filled = (gx, gy) => gx >= 0 && gy >= 0 && gx < gw && gy < gh && body.cells[gy * gw + gx] !== 0;
-
-    for (let gx = 0; gx < gw; gx++) {                       // N/S: constant column
+    for (let gx = 0; gx < gw; gx++) { // N/S: constant column
         let run = 0;
-        for (let gy = 0; gy < gh; gy++) { run = filled(gx, gy) ? run + 1 : 0; tNS[gy * gw + gx] = run; }
+        for (let gy = 0; gy < gh; gy++) {
+            run = filled(gx, gy) ? run + 1 : 0;
+            tNS[gy * gw + gx] = run;
+        }
         run = 0;
-        for (let gy = gh - 1; gy >= 0; gy--) { run = filled(gx, gy) ? run + 1 : 0; tNS[gy * gw + gx] += run - 1; }
+        for (let gy = gh - 1; gy >= 0; gy--) {
+            run = filled(gx, gy) ? run + 1 : 0;
+            tNS[gy * gw + gx] += run - 1;
+        }
     }
-    for (let gy = 0; gy < gh; gy++) {                       // E/W: constant row
+    for (let gy = 0; gy < gh; gy++) { // E/W: constant row
         let run = 0;
-        for (let gx = 0; gx < gw; gx++) { run = filled(gx, gy) ? run + 1 : 0; tEW[gy * gw + gx] = run; }
+        for (let gx = 0; gx < gw; gx++) {
+            run = filled(gx, gy) ? run + 1 : 0;
+            tEW[gy * gw + gx] = run;
+        }
         run = 0;
-        for (let gx = gw - 1; gx >= 0; gx--) { run = filled(gx, gy) ? run + 1 : 0; tEW[gy * gw + gx] += run - 1; }
+        for (let gx = gw - 1; gx >= 0; gx--) {
+            run = filled(gx, gy) ? run + 1 : 0;
+            tEW[gy * gw + gx] += run - 1;
+        }
     }
-    for (let c = 0; c <= gw + gh - 2; c++) {                // NE/SW: constant gx+gy
+    for (let c = 0; c <= gw + gh - 2; c++) { // NE/SW: constant gx+gy
         const kMin = Math.max(0, c - gh + 1), kMax = Math.min(gw - 1, c);
         let run = 0;
-        for (let k = kMin; k <= kMax; k++) { const i = (c - k) * gw + k; run = body.cells[i] ? run + 1 : 0; tD1[i] = run; }
+        for (let k = kMin; k <= kMax; k++) {
+            const i = (c - k) * gw + k;
+            run = body.cells[i] ? run + 1 : 0;
+            tD1[i] = run;
+        }
         run = 0;
-        for (let k = kMax; k >= kMin; k--) { const i = (c - k) * gw + k; run = body.cells[i] ? run + 1 : 0; tD1[i] += run - 1; }
+        for (let k = kMax; k >= kMin; k--) {
+            const i = (c - k) * gw + k;
+            run = body.cells[i] ? run + 1 : 0;
+            tD1[i] += run - 1;
+        }
     }
-    for (let d = -(gh - 1); d <= gw - 1; d++) {             // NW/SE: constant gx-gy
+    for (let d = -(gh - 1); d <= gw - 1; d++) { // NW/SE: constant gx-gy
         const kMin = Math.max(0, d), kMax = Math.min(gw - 1, gh - 1 + d);
         let run = 0;
-        for (let k = kMin; k <= kMax; k++) { const i = (k - d) * gw + k; run = body.cells[i] ? run + 1 : 0; tD2[i] = run; }
+        for (let k = kMin; k <= kMax; k++) {
+            const i = (k - d) * gw + k;
+            run = body.cells[i] ? run + 1 : 0;
+            tD2[i] = run;
+        }
         run = 0;
-        for (let k = kMax; k >= kMin; k--) { const i = (k - d) * gw + k; run = body.cells[i] ? run + 1 : 0; tD2[i] += run - 1; }
+        for (let k = kMax; k >= kMin; k--) {
+            const i = (k - d) * gw + k;
+            run = body.cells[i] ? run + 1 : 0;
+            tD2[i] += run - 1;
+        }
     }
-
     const thin = [];
     body.forEachCell((gx, gy, v) => {
-        if (v === PGM_VAL) return;
+        if (v === PGM_VAL)
+            return;
         const i = gy * gw + gx;
         const thickness = Math.min(tNS[i], tEW[i], tD1[i], tD2[i]);
-        if (thickness <= TH) thin.push({ gx, gy, v });
+        if (thickness <= TH)
+            thin.push({ gx, gy, v });
     });
     let removed = 0;
     for (let t of thin) {
@@ -715,42 +828,48 @@ function _erodeThin(scene, body) {
         removed++;
         if (Math.random() < 0.3) {
             let w = body.l2w(t.gx, t.gy);
-            spawnGravel(scene, w.x, w.y, body.vx + (Math.random() - 0.5) * 60,
-                body.vy + (Math.random() - 0.5) * 60, t.v);
+            spawnGravel(scene, w.x, w.y, body.vx + (Math.random() - 0.5) * 60, body.vy + (Math.random() - 0.5) * 60, t.v);
         }
     }
     return removed;
 }
-
 // After cells have been destroyed (blast/erosion), split the body along the
 // cuts: each 4-connected component >= MIN_BODY_CELLS becomes a real body
 // (separated away from the blast), smaller ones are dusted, and embedded PGM
 // pieces in dusted/cut regions pop free as motes.
 function checkFragmentation(scene, body, wx, wy) {
-    if (PERF_ON) return perfTime('fragmentation', () => _checkFragmentation(scene, body, wx, wy));
+    if (PERF_ON)
+        return perfTime('fragmentation', () => _checkFragmentation(scene, body, wx, wy));
     return _checkFragmentation(scene, body, wx, wy);
 }
 function _checkFragmentation(scene, body, wx, wy) {
     const out = { fragmented: false, children: [], motes: [], dust: [] };
     const { comps, comp } = components(body);
-    if (comps.length <= 1) return out;
-
+    if (comps.length <= 1)
+        return out;
     out.fragmented = true;
-    const childOf = new Map();   // compId -> { child, minx, miny }
+    const childOf = new Map(); // compId -> { child, minx, miny }
     comps.forEach((entry, ci) => {
         const cells = entry.cells;
         let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
         for (let c of cells) {
-            if (c.gx < minx) minx = c.gx; if (c.gx > maxx) maxx = c.gx;
-            if (c.gy < miny) miny = c.gy; if (c.gy > maxy) maxy = c.gy;
+            if (c.gx < minx)
+                minx = c.gx;
+            if (c.gx > maxx)
+                maxx = c.gx;
+            if (c.gy < miny)
+                miny = c.gy;
+            if (c.gy > maxy)
+                maxy = c.gy;
         }
         // smaller than the ship: scatter as dust (pgm pieces below pop as motes)
         const boundR = 0.5 * Math.hypot(maxx - minx, maxy - miny) + 1;
         if (boundR < TUNE.DUST_R) {
             for (let c of cells) {
                 const w = body.l2w(c.gx, c.gy);
-                if (Math.random() < 0.4) out.dust.push({ x: w.x, y: w.y,
-                    vx: body.vx + (Math.random() - 0.5) * 90, vy: body.vy + (Math.random() - 0.5) * 90 });
+                if (Math.random() < 0.4)
+                    out.dust.push({ x: w.x, y: w.y,
+                        vx: body.vx + (Math.random() - 0.5) * 90, vy: body.vy + (Math.random() - 0.5) * 90 });
             }
             return;
         }
@@ -760,11 +879,11 @@ function _checkFragmentation(scene, body, wx, wy) {
         const ccy = cells.reduce((a, c) => a + c.gy, 0) / cells.length + 0.5;
         const wl = body.l2w(ccx, ccy);
         const dx = wl.x - wx, dy = wl.y - wy, d = Math.hypot(dx, dy) || 1;
-        child.vx += dx / d * 14; child.vy += dy / d * 14;
+        child.vx += dx / d * 14;
+        child.vy += dy / d * 14;
         childOf.set(ci, { child, minx, miny });
         out.children.push(child);
     });
-
     // home each piece by ADJACENCY to rock components (platinum is not
     // structural): exactly one home → embeds in that child; zero (stranded
     // by the blast) or multiple (bridging the cut) → pops free
@@ -773,23 +892,27 @@ function _checkFragmentation(scene, body, wx, wy) {
         for (const c of piece.cells) {
             for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
                 const id = comp[(c.y + oy) * body.gw + (c.x + ox)];
-                if (id >= 0) homes.add(id);
+                if (id >= 0)
+                    homes.add(id);
             }
         }
         if (homes.size === 1 && childOf.get([...homes][0])) {
+            // present: the condition of this branch just found it for the same key
             const info = childOf.get([...homes][0]);
             const remapped = piece.cells.map(c => ({ x: c.x - info.minx, y: c.y - info.miny }));
             // the child grid must actually carry the piece's platinum cells:
             // an entry without grid backing bakes with a hole and counts zero
             // grams under live-cell pgm accounting
-            for (const c of remapped) info.child.setCell(c.x, c.y, PGM_VAL);
+            for (const c of remapped)
+                info.child.setCell(c.x, c.y, PGM_VAL);
             info.child.recompute();
             info.child.pgms.push({
                 id: piece.id,
                 cells: remapped,
                 exposed: piece.exposed
             });
-        } else {
+        }
+        else {
             // stranded by the blast, or bridging the cut, or home was dusted
             let c0 = piece.cells[0];
             let w = body.l2w(c0.x, c0.y);
@@ -799,24 +922,29 @@ function _checkFragmentation(scene, body, wx, wy) {
     }
     return out;
 }
-
 export function updateGravel(scene, dt) {
-    if (!PERF_ON) return _updateGravel(scene, dt);
+    if (!PERF_ON)
+        return _updateGravel(scene, dt);
     return perfTime('updateGravel', () => _updateGravel(scene, dt));
 }
 function _updateGravel(scene, dt) {
     const W = scene.W;
     let w = 0;
     for (let g of scene.gravel) {
-        g.x += g.vx * dt; g.y += g.vy * dt;
+        g.x += g.vx * dt;
+        g.y += g.vy * dt;
         // dust does not wrap: it dies at the edge of the visible field
-        if (g.x < -2 || g.x > W + 2 || g.y < -2 || g.y > W + 2) continue;
+        if (g.x < -2 || g.x > W + 2 || g.y < -2 || g.y > W + 2)
+            continue;
         // bounce off bodies (harmless, cosmetic)
         for (let b of scene.bodies) {
-            if (b.destroyed) continue;
+            if (b.destroyed)
+                continue;
             let dx = g.x - b.x, dy = g.y - b.y;
-            if (dx * dx + dy * dy > b.boundR * b.boundR) continue;
-            if (!b.cellAtWorld(g.x, g.y)) continue;
+            if (dx * dx + dy * dy > b.boundR * b.boundR)
+                continue;
+            if (!b.cellAtWorld(g.x, g.y))
+                continue;
             let d = Math.hypot(dx, dy) || 1;
             let nx2 = dx / d, ny2 = dy / d;
             let bv = b.velAt(g.x, g.y);
@@ -826,15 +954,16 @@ function _updateGravel(scene, dt) {
                 let e = 0.55;
                 g.vx = bv.x + rvx - (1 + e) * vn * nx2;
                 g.vy = bv.y + rvy - (1 + e) * vn * ny2;
-                g.x += nx2 * 2; g.y += ny2 * 2;
-                if (b.isShip && Math.abs(vn) > 70 && scene.snd) scene.snd.tick();
+                g.x += nx2 * 2;
+                g.y += ny2 * 2;
+                if (b.isShip && Math.abs(vn) > 70 && scene.snd)
+                    scene.snd.tick();
             }
         }
-        scene.gravel[w++] = g;   // compact in place: no per-frame allocation
+        scene.gravel[w++] = g; // compact in place: no per-frame allocation
     }
     scene.gravel.length = w;
 }
-
 // Dust: multiple grey shades with per-grain phosphor shimmer — brightness
 // snaps between discrete levels (quantized steps, never smooth fades), the
 // way a vector monitor persists. Drawn ADD so grains glow on the field.
@@ -846,7 +975,8 @@ const GRAVEL_ALPHAS = [1, 0.62, 0.3];
 const GRAVEL_BUCKETS = Array.from({ length: 12 }, () => []);
 export function drawGravel(scene, gfx, t) {
     gfx.clear();
-    for (let i = 0; i < GRAVEL_BUCKETS.length; i++) GRAVEL_BUCKETS[i].length = 0;
+    for (let i = 0; i < GRAVEL_BUCKETS.length; i++)
+        GRAVEL_BUCKETS[i].length = 0;
     for (let g of scene.gravel) {
         const c = Math.min(4, g.val) || 1;
         const s = Math.sin(t * (g.fs || 3) + (g.ph || 0));
@@ -855,8 +985,10 @@ export function drawGravel(scene, gfx, t) {
     }
     for (let i = 0; i < GRAVEL_BUCKETS.length; i++) {
         const arr = GRAVEL_BUCKETS[i];
-        if (!arr.length) continue;
+        if (!arr.length)
+            continue;
         gfx.fillStyle(GRAVEL_GREY[(i / 3 | 0) + 1], GRAVEL_ALPHAS[i % 3]);
-        for (const g of arr) gfx.fillRect(g.x - 1, g.y - 1, 2, 2);
+        for (const g of arr)
+            gfx.fillRect(g.x - 1, g.y - 1, 2, 2);
     }
 }

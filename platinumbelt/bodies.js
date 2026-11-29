@@ -3,15 +3,11 @@
 // density value. 0 empty, 1..4 rock (brightness = density), 8 = platinum.
 // Bodies move/rotate as rigid aggregates about their center of mass;
 // crushing raises cell density, explosions destroy cells.
-
 import { PERF_ON, perfAdd } from './perf.js';
-
 export const PGM_VAL = 8;
 export const PGM_GRAMS = 4;
-
 export const ROCK_RGB = { 1: [110, 110, 119], 2: [156, 156, 165], 3: [196, 196, 204], 4: [233, 233, 239] };
 export const PGM_RGB = [255, 136, 0];
-
 export const TETROMINOES = [
     [[0, 0], [1, 0], [2, 0], [3, 0]],
     [[0, 0], [1, 0], [0, 1], [1, 1]],
@@ -21,22 +17,23 @@ export const TETROMINOES = [
     [[0, 0], [0, 1], [1, 1], [2, 1]],
     [[2, 0], [0, 1], [1, 1], [2, 1]]
 ];
-
 let BODY_ID = 1;
-export const WORLD = 800;   // single torus: everything wraps at the screen edge
-
+export const WORLD = 800; // single torus: everything wraps at the screen edge
 // Douglas-Peucker for an open polyline (endpoints always kept).
 // eps is in grid units; comparisons use squared distances.
 function dpChain(pts, eps) {
     const n = pts.length;
-    if (n <= 2) return pts;
+    if (n <= 2)
+        return pts;
     const keep = new Uint8Array(n);
     keep[0] = keep[n - 1] = 1;
     const stack = [[0, n - 1]];
     while (stack.length) {
+        // guarded by the loop condition: the stack is never empty here
         const seg = stack.pop();
         const i0 = seg[0], i1 = seg[1];
-        if (i1 - i0 < 2) continue;
+        if (i1 - i0 < 2)
+            continue;
         const ax = pts[i0].x, ay = pts[i0].y;
         const dx = pts[i1].x - ax, dy = pts[i1].y - ay;
         const len2 = dx * dx + dy * dy;
@@ -45,8 +42,11 @@ function dpChain(pts, eps) {
             const px = pts[i].x - ax, py = pts[i].y - ay;
             const d = len2 === 0
                 ? px * px + py * py
-                : (px * dy - py * dx) * (px * dy - py * dx) / len2;   // perp dist²
-            if (d > md) { md = d; mi = i; }
+                : (px * dy - py * dx) * (px * dy - py * dx) / len2; // perp dist²
+            if (d > md) {
+                md = d;
+                mi = i;
+            }
         }
         if (md > eps * eps) {
             keep[mi] = 1;
@@ -54,98 +54,113 @@ function dpChain(pts, eps) {
         }
     }
     const out = [];
-    for (let i = 0; i < n; i++) if (keep[i]) out.push(pts[i]);
+    for (let i = 0; i < n; i++)
+        if (keep[i])
+            out.push(pts[i]);
     return out;
 }
-
 // closed-loop variant: anchor at vertex 0 and its farthest vertex, simplify
 // both halves. Collapses 1px damage staircases into clean diagonals —
 // a 1.5px stroke on a 1px staircase painted solid white bands otherwise.
 function dpLoop(pts, eps) {
     const n = pts.length;
-    if (n <= 4) return pts;
+    if (n <= 4)
+        return pts;
     let far = 1, fd = -1;
     for (let i = 1; i < n; i++) {
         const dx = pts[i].x - pts[0].x, dy = pts[i].y - pts[0].y;
         const d = dx * dx + dy * dy;
-        if (d > fd) { fd = d; far = i; }
+        if (d > fd) {
+            fd = d;
+            far = i;
+        }
     }
     const s1 = dpChain(pts.slice(0, far + 1), eps);
     const s2 = dpChain(pts.slice(far).concat([pts[0]]), eps);
-    s2.shift();          // duplicate far anchor
-    s2.pop();            // trailing start point: the loop closes implicitly
+    s2.shift(); // duplicate far anchor
+    s2.pop(); // trailing start point: the loop closes implicitly
     const out = s1.concat(s2);
     return out.length > 2 ? out : pts;
 }
-
 function distToSeg(px, py, ax, ay, bx, by) {
     let dx = bx - ax, dy = by - ay;
     let len2 = dx * dx + dy * dy;
-    if (len2 < 1e-6) return Math.hypot(px - ax, py - ay);
+    if (len2 < 1e-6)
+        return Math.hypot(px - ax, py - ay);
     let t = ((px - ax) * dx + (py - ay) * dy) / len2;
     t = Math.max(0, Math.min(1, t));
     return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
-
 export class RigidBody {
     constructor(scene, gw, gh, x, y) {
         this.scene = scene;
         this.id = BODY_ID++;
-        this.gw = gw; this.gh = gh;
+        this.gw = gw;
+        this.gh = gh;
         this.cells = new Uint8Array(gw * gh);
         this.rockCount = 0;
-        this.x = x; this.y = y;
-        this.vx = 0; this.vy = 0;
-        this.angle = 0; this.av = 0;
+        this.x = x;
+        this.y = y;
+        this.vx = 0;
+        this.vy = 0;
+        this.angle = 0;
+        this.av = 0;
         this.isShip = false;
-        this.materialDensity = 1;      // mass multiplier per occupied cell
+        this.materialDensity = 1; // mass multiplier per occupied cell
         this.destroyed = false;
         this.massDirty = true;
         this.exposureDirty = true;
-        this.faults = [];              // {ax,ay,bx,by,strength,failed}
-        this.pgms = [];                // {id, cells:[{x,y}], exposed}
-        this.revealed = false;         // ping ghost memory
-        this.flash = 0;                // ping flash timer
+        this.faults = []; // {ax,ay,bx,by,strength,failed}
+        this.pgms = []; // {id, cells:[{x,y}], exposed}
+        this.revealed = false; // ping ghost memory
+        this.flash = 0; // ping flash timer
         this.comLocal = { x: gw / 2, y: gh / 2 };
-        this.mass = 1; this.inertia = 1; this.boundR = Math.hypot(gw, gh) / 2;
+        this.mass = 1;
+        this.inertia = 1;
+        this.boundR = Math.hypot(gw, gh) / 2;
         this.pgmId = 1;
         // single torus: everything wraps at the visible screen edge; ghost
         // rendering makes the wrap unobservable
         this.period = WORLD;
         this.wrapMin = 0;
         this.wrapMax = WORLD;
-        this.revealT = 0;              // fault-reveal fade timer (seconds)
-        this.shapeVersion = 1;         // bumped on any cell mutation (solver silhouette cache)
+        this.revealT = 0; // fault-reveal fade timer (seconds)
+        this.shapeVersion = 1; // bumped on any cell mutation (solver silhouette cache)
     }
-
     idx(gx, gy) { return gy * this.gw + gx; }
     cell(gx, gy) {
-        if (gx < 0 || gy < 0 || gx >= this.gw || gy >= this.gh) return 0;
+        if (gx < 0 || gy < 0 || gx >= this.gw || gy >= this.gh)
+            return 0;
         return this.cells[gy * this.gw + gx];
     }
     setCell(gx, gy, v) {
-        if (gx < 0 || gy < 0 || gx >= this.gw || gy >= this.gh) return;
+        if (gx < 0 || gy < 0 || gx >= this.gw || gy >= this.gh)
+            return;
         let old = this.cells[gy * this.gw + gx];
-        if (old === v) return;
+        if (old === v)
+            return;
         this.cells[gy * this.gw + gx] = v;
-        if (old && old !== PGM_VAL) this.rockCount--;
-        if (v && v !== PGM_VAL) this.rockCount++;
-        this.massDirty = true; this.exposureDirty = true;
+        if (old && old !== PGM_VAL)
+            this.rockCount--;
+        if (v && v !== PGM_VAL)
+            this.rockCount++;
+        this.massDirty = true;
+        this.exposureDirty = true;
         this.shapeVersion++;
     }
     cellMass(v) { return v === PGM_VAL ? 4 : v; }
-
     forEachCell(fn) {
         for (let gy = 0; gy < this.gh; gy++) {
             for (let gx = 0; gx < this.gw; gx++) {
                 let v = this.cells[gy * this.gw + gx];
-                if (v) fn(gx, gy, v);
+                if (v)
+                    fn(gx, gy, v);
             }
         }
     }
-
     recompute() {
-        if (!PERF_ON) return this._recompute();
+        if (!PERF_ON)
+            return this._recompute();
         const t0 = performance.now();
         this._recompute();
         perfAdd('recompute', performance.now() - t0);
@@ -157,23 +172,36 @@ export class RigidBody {
         for (let gy = 0; gy < this.gh; gy++) {
             for (let gx = 0; gx < this.gw; gx++) {
                 let v = this.cells[gy * this.gw + gx];
-                if (!v) continue;
+                if (!v)
+                    continue;
                 let cm = this.cellMass(v) * this.materialDensity;
-                m += cm; sx += gx * cm; sy += gy * cm;
-                if (gx < minx) minx = gx; if (gx > maxx) maxx = gx;
-                if (gy < miny) miny = gy; if (gy > maxy) maxy = gy;
+                m += cm;
+                sx += gx * cm;
+                sy += gy * cm;
+                if (gx < minx)
+                    minx = gx;
+                if (gx > maxx)
+                    maxx = gx;
+                if (gy < miny)
+                    miny = gy;
+                if (gy > maxy)
+                    maxy = gy;
             }
         }
         // fully drained: destroy properly so outline.js's sweep reclaims the
         // vector Graphics. Flagging destroyed alone once orphaned a
         // motionless baked "ghost rock" in the display list.
-        if (m <= 0) { this.destroy(); return; }
+        if (m <= 0) {
+            this.destroy();
+            return;
+        }
         this.mass = m;
         this.rockCount = 0;
         for (let gy = 0; gy < this.gh; gy++) {
             for (let gx = 0; gx < this.gw; gx++) {
                 let v = this.cells[gy * this.gw + gx];
-                if (v && v !== PGM_VAL) this.rockCount++;
+                if (v && v !== PGM_VAL)
+                    this.rockCount++;
             }
         }
         this.comLocal = { x: sx / m, y: sy / m };
@@ -182,7 +210,8 @@ export class RigidBody {
         for (let gy = 0; gy < this.gh; gy++) {
             for (let gx = 0; gx < this.gw; gx++) {
                 let v = this.cells[gy * this.gw + gx];
-                if (!v) continue;
+                if (!v)
+                    continue;
                 let cm = this.cellMass(v) * this.materialDensity;
                 let dx = gx - cx, dy = gy - cy;
                 I += cm * (dx * dx + dy * dy + 1 / 12);
@@ -192,7 +221,6 @@ export class RigidBody {
         this.bbox = { minx, miny, maxx, maxy };
         this.boundR = 0.5 * Math.hypot(maxx - minx, maxy - miny) + 1;
     }
-
     // world<->local transforms (local coords are cell centers at integer positions)
     l2w(lx, ly) {
         const c = Math.cos(this.angle), s = Math.sin(this.angle);
@@ -206,7 +234,8 @@ export class RigidBody {
     }
     cellAtWorld(wx, wy) {
         let v = this._cat(wx, wy);
-        if (v) return v;
+        if (v)
+            return v;
         // bodies wrap the field: also test ghost offsets when near a seam
         // (margin is boundR — any cell can reach across the seam, not just
         // the center point)
@@ -221,17 +250,16 @@ export class RigidBody {
         let l = this.w2l(wx, wy);
         return this.cell(Math.round(l.x), Math.round(l.y));
     }
-
     velAt(wx, wy) {
         let rx = wx - this.x, ry = wy - this.y;
         return { x: this.vx - this.av * ry, y: this.vy + this.av * rx };
     }
     applyImpulse(ix, iy, atX, atY) {
-        this.vx += ix / this.mass; this.vy += iy / this.mass;
+        this.vx += ix / this.mass;
+        this.vy += iy / this.mass;
         let rx = atX - this.x, ry = atY - this.y;
         this.av += (rx * iy - ry * ix) / this.inertia;
     }
-
     // ---- faults ----
     faultSide(f, lx, ly) {
         return (f.bx - f.ax) * (ly - f.ay) - (f.by - f.ay) * (lx - f.ax);
@@ -239,11 +267,10 @@ export class RigidBody {
     faultNormalWorld(f) {
         let dx = f.bx - f.ax, dy = f.by - f.ay;
         let len = Math.hypot(dx, dy) || 1;
-        let nx = -dy / len, ny = dx / len;                     // local normal
+        let nx = -dy / len, ny = dx / len; // local normal
         const c = Math.cos(this.angle), s = Math.sin(this.angle);
-        return { x: nx * c - ny * s, y: nx * s + ny * c };     // world normal
+        return { x: nx * c - ny * s, y: nx * s + ny * c }; // world normal
     }
-
     // Extend a fault in both directions until it leaves the rock: returns
     // [{x,y},{x,y}] world endpoints for edge-to-edge rendering.
     // Memoized per fault until shapeVersion changes — drawReveals re-draws
@@ -259,21 +286,25 @@ export class RigidBody {
                 let x = mx, y = my;
                 for (let i = 0; i < 200; i++) {
                     let nx = x + sxn, ny = y + syn;
-                    if (!this.cell(Math.round(nx), Math.round(ny))) break;
-                    x = nx; y = ny;
+                    if (!this.cell(Math.round(nx), Math.round(ny)))
+                        break;
+                    x = nx;
+                    y = ny;
                 }
                 return { x, y };
             };
             let a = march(-ux, -uy), b = march(ux, uy);
-            f._epLocal = [a, b];   // local endpoints: re-transformed per call
+            f._epLocal = [a, b]; // local endpoints: re-transformed per call
             f._epVer = this.shapeVersion;
         }
+        // memo invariant: _epLocal is stamped together with _epVer, so it is set
+        // here whenever the version test above held (or was just refreshed)
         const [a, b] = f._epLocal;
         return [this.l2w(a.x, a.y), this.l2w(b.x, b.y)];
     }
-
     computeExposure() {
-        if (!PERF_ON) return this._computeExposure();
+        if (!PERF_ON)
+            return this._computeExposure();
         const t0 = performance.now();
         this._computeExposure();
         perfAdd('exposure', performance.now() - t0);
@@ -284,18 +315,21 @@ export class RigidBody {
             let exposed = false;
             for (let c of p.cells) {
                 if (!this.cell(c.x + 1, c.y) || !this.cell(c.x - 1, c.y) ||
-                    !this.cell(c.x, c.y + 1) || !this.cell(c.x, c.y - 1)) { exposed = true; break; }
+                    !this.cell(c.x, c.y + 1) || !this.cell(c.x, c.y - 1)) {
+                    exposed = true;
+                    break;
+                }
             }
             p.exposed = exposed;
         }
     }
-
     removePgm(piece) {
-        for (let c of piece.cells) this.setCell(c.x, c.y, 0);
+        for (let c of piece.cells)
+            this.setCell(c.x, c.y, 0);
         let i = this.pgms.indexOf(piece);
-        if (i >= 0) this.pgms.splice(i, 1);
+        if (i >= 0)
+            this.pgms.splice(i, 1);
     }
-
     rockCellCount() { return this.rockCount; }
     hasPgm() { return this.pgms.length > 0; }
     // count only pieces with at least one live grid cell: an entry whose cells
@@ -305,12 +339,14 @@ export class RigidBody {
         let grams = 0;
         for (let p of this.pgms) {
             for (let c of p.cells) {
-                if (this.cell(c.x, c.y) === PGM_VAL) { grams += PGM_GRAMS; break; }
+                if (this.cell(c.x, c.y) === PGM_VAL) {
+                    grams += PGM_GRAMS;
+                    break;
+                }
             }
         }
         return grams;
     }
-
     // ---- vector outline (the scene's asteroid rendering) ----
     // Boundary cell-edges chained into closed loops in body-local coordinates
     // (cell centers are integers, so lattice corners sit at half-integers).
@@ -319,8 +355,10 @@ export class RigidBody {
     // hole boundaries (tunnels/craters) counterclockwise (negative). Cached
     // per shapeVersion — rebuilt only when cells actually change.
     computeContours() {
-        if (this._contours && this._contourVersion === this.shapeVersion) return this._contours;
-        if (!PERF_ON) return this._buildContours();
+        if (this._contours && this._contourVersion === this.shapeVersion)
+            return this._contours;
+        if (!PERF_ON)
+            return this._buildContours();
         const t0 = performance.now();
         const c = this._buildContours();
         perfAdd('contours', performance.now() - t0);
@@ -338,11 +376,12 @@ export class RigidBody {
         const S = this.gw * 2 + 8;
         const filled = (gx, gy) => gx >= 0 && gy >= 0 && gx < this.gw && gy < this.gh && this.cells[gy * this.gw + gx] !== 0;
         const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
-        const outEdges = new Map();              // packed corner -> [packed edge]
+        const outEdges = new Map(); // packed corner -> [packed edge]
         const emit = (i2, j2, dir) => {
             const k = j2 * S + i2;
             let list = outEdges.get(k);
-            if (!list) outEdges.set(k, list = []);
+            if (!list)
+                outEdges.set(k, list = []);
             // packed edge = startCorner * 4 + dir; adjacent corners sit TWO
             // key units apart (odd lattice)
             list.push(k * 4 + dir);
@@ -354,17 +393,23 @@ export class RigidBody {
         // dirs: 0 = +x (TL->TR), 1 = +y (TR->BR), 2 = -x (BR->BL), 3 = -y (BL->TL)
         for (let gy = 0; gy < this.gh; gy++) {
             for (let gx = 0; gx < this.gw; gx++) {
-                if (!filled(gx, gy)) continue;
-                const i2 = 2 * gx + 1, j2 = 2 * gy + 1;   // TL corner key
-                if (!filled(gx, gy - 1)) emit(i2, j2, 0);         // top:    TL->TR
-                if (!filled(gx + 1, gy)) emit(i2 + 2, j2, 1);     // right:  TR->BR
-                if (!filled(gx, gy + 1)) emit(i2 + 2, j2 + 2, 2); // bottom: BR->BL
-                if (!filled(gx - 1, gy)) emit(i2, j2 + 2, 3);     // left:   BL->TL
+                if (!filled(gx, gy))
+                    continue;
+                const i2 = 2 * gx + 1, j2 = 2 * gy + 1; // TL corner key
+                if (!filled(gx, gy - 1))
+                    emit(i2, j2, 0); // top:    TL->TR
+                if (!filled(gx + 1, gy))
+                    emit(i2 + 2, j2, 1); // right:  TR->BR
+                if (!filled(gx, gy + 1))
+                    emit(i2 + 2, j2 + 2, 2); // bottom: BR->BL
+                if (!filled(gx - 1, gy))
+                    emit(i2, j2 + 2, 3); // left:   BL->TL
             }
         }
         const loops = [];
         for (const starts of outEdges.values()) {
             while (starts.length) {
+                // guarded by the loop condition: the list is never empty here
                 const first = starts.pop();
                 const pts = [];
                 let cur = first, prevDx = 0, prevDy = 0;
@@ -375,9 +420,12 @@ export class RigidBody {
                     const i2 = sk % S, j2 = (sk - i2) / S;
                     const px = (i2 - 2) / 2, py = (j2 - 2) / 2;
                     const dx = DX[dir], dy = DY[dir];
-                    if (!prevDx && !prevDy) pts.push({ x: px, y: py });
-                    else if (dx !== prevDx || dy !== prevDy) pts.push({ x: px, y: py });
-                    prevDx = dx; prevDy = dy;
+                    if (!prevDx && !prevDy)
+                        pts.push({ x: px, y: py });
+                    else if (dx !== prevDx || dy !== prevDy)
+                        pts.push({ x: px, y: py });
+                    prevDx = dx;
+                    prevDy = dy;
                     // next edge out of the end corner: prefer the right turn
                     // (keeps the filled region on the right through pinch
                     // corners where two filled regions touch diagonally),
@@ -397,7 +445,8 @@ export class RigidBody {
                             }
                         }
                     }
-                    if (nxt === first || nxt < 0) break;   // cycle closed
+                    if (nxt === first || nxt < 0)
+                        break; // cycle closed
                     cur = nxt;
                 }
                 if (pts.length > 2) {
@@ -405,9 +454,11 @@ export class RigidBody {
                     // start point when the same direction continues through it
                     const a = pts[pts.length - 1], b0 = pts[0], c0 = pts[1];
                     if (Math.sign(b0.x - a.x) === Math.sign(c0.x - b0.x) &&
-                        Math.sign(b0.y - a.y) === Math.sign(c0.y - b0.y)) pts.shift();
+                        Math.sign(b0.y - a.y) === Math.sign(c0.y - b0.y))
+                        pts.shift();
                 }
-                if (pts.length >= 3) loops.push(pts);
+                if (pts.length >= 3)
+                    loops.push(pts);
             }
         }
         const outers = [], holes = [];
@@ -426,26 +477,26 @@ export class RigidBody {
         this._contours = { outers, holes };
         return this._contours;
     }
-
     destroy() {
-        if (this.destroyed) return;
+        if (this.destroyed)
+            return;
         this.destroyed = true;
         // vector outlines are owned by outline.js, keyed on body id; its
         // per-frame sweep reclaims the Graphics once the body leaves the list
     }
 }
-
 // Split a body along a failed fault. Returns { children:[a,b], freedData:[mote spawn] } or null.
 export function splitBody(scene, body, fault) {
-    if (body.rockCellCount() < 40) return null;
+    if (body.rockCellCount() < 40)
+        return null;
     fault.failed = true;
     let sideA = [], sideB = [];
     body.forEachCell((gx, gy, v) => {
         let s = body.faultSide(fault, gx, gy);
         (s >= 0 ? sideA : sideB).push({ gx, gy, v });
     });
-    if (sideA.length < 4 || sideB.length < 4) return null;
-
+    if (sideA.length < 4 || sideB.length < 4)
+        return null;
     // Universal rule: platinum sitting on the split seam pops free as a
     // scoopable mote. That covers pieces straddling the cut AND pieces hugging
     // the failed fault (they're seeded 0.8-1.5 cells off the line). Pieces
@@ -455,23 +506,29 @@ export function splitBody(scene, body, fault) {
         let first = null, mixed = false, hugs = 0;
         for (let c of piece.cells) {
             let s = body.faultSide(fault, c.x, c.y) >= 0;
-            if (first === null) first = s;
-            else if (s !== first) { mixed = true; break; }
-            if (distToSeg(c.x, c.y, fault.ax, fault.ay, fault.bx, fault.by) < 2.2) hugs++;
+            if (first === null)
+                first = s;
+            else if (s !== first) {
+                mixed = true;
+                break;
+            }
+            if (distToSeg(c.x, c.y, fault.ax, fault.ay, fault.bx, fault.by) < 2.2)
+                hugs++;
         }
-        if (mixed || hugs >= 2) freedPgms.push(piece);
+        if (mixed || hugs >= 2)
+            freedPgms.push(piece);
     }
-
     let nWorld = body.faultNormalWorld(fault);
-
     // world-space pop data for seam-split pieces (doSplit spawns the motes)
-    let freedData = freedPgms.map(piece => {
+    let freedData = freedPgms.map((piece) => {
         let sx = 0, sy = 0;
         for (let c of piece.cells) {
             let w = body.l2w(c.x, c.y);
-            sx += w.x; sy += w.y;
+            sx += w.x;
+            sy += w.y;
         }
-        sx /= piece.cells.length; sy /= piece.cells.length;
+        sx /= piece.cells.length;
+        sy /= piece.cells.length;
         let side = body.faultSide(fault, piece.cells[0].x, piece.cells[0].y) >= 0 ? 1 : -1;
         return {
             x: sx, y: sy,
@@ -481,20 +538,27 @@ export function splitBody(scene, body, fault) {
             av: body.av * 0.8 + (Math.random() - 0.5) * 1.4
         };
     });
-
     function build(side, pushSign) {
         let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
         for (let c of side) {
-            if (c.gx < minx) minx = c.gx; if (c.gx > maxx) maxx = c.gx;
-            if (c.gy < miny) miny = c.gy; if (c.gy > maxy) maxy = c.gy;
+            if (c.gx < minx)
+                minx = c.gx;
+            if (c.gx > maxx)
+                maxx = c.gx;
+            if (c.gy < miny)
+                miny = c.gy;
+            if (c.gy > maxy)
+                maxy = c.gy;
         }
         let gw = maxx - minx + 1, gh = maxy - miny + 1;
         let child = new RigidBody(scene, gw, gh, body.x, body.y);
         child.materialDensity = body.materialDensity;
-        for (let c of side) child.cells[(c.gy - miny) * gw + (c.gx - minx)] = c.v;
+        for (let c of side)
+            child.cells[(c.gy - miny) * gw + (c.gx - minx)] = c.v;
         // inherit faults whose geometry lands in this child
         for (let f of body.faults) {
-            if (f === fault || f.failed) continue;
+            if (f === fault || f.failed)
+                continue;
             let mx = (f.ax + f.bx) / 2 - minx, my = (f.ay + f.by) / 2 - miny;
             if (mx >= -3 && my >= -3 && mx <= gw + 3 && my <= gh + 3) {
                 child.faults.push({ ax: f.ax - minx, ay: f.ay - miny, bx: f.bx - minx, by: f.by - miny, strength: f.strength, failed: false });
@@ -503,7 +567,8 @@ export function splitBody(scene, body, fault) {
         child.recompute();
         // place child COM at world position of its local COM in parent frame
         let w = body.l2w(child.comLocal.x + minx, child.comLocal.y + miny);
-        child.x = w.x; child.y = w.y;
+        child.x = w.x;
+        child.y = w.y;
         child.angle = body.angle;
         child.vx = body.vx + nWorld.x * pushSign * 16;
         child.vy = body.vy + nWorld.y * pushSign * 16;
@@ -515,7 +580,8 @@ export function splitBody(scene, body, fault) {
         // inherit PGM pieces on this side (sideA has faultSide >= 0, pushSign +1)
         child.pgmId = body.pgmId;
         for (let piece of body.pgms) {
-            if (freedPgms.includes(piece)) continue;
+            if (freedPgms.includes(piece))
+                continue;
             let c0 = piece.cells[0];
             let onSideA = body.faultSide(fault, c0.x, c0.y) >= 0;
             if (onSideA === (pushSign > 0)) {
@@ -527,52 +593,69 @@ export function splitBody(scene, body, fault) {
         // cover cell cleared so the vein reads exposed on the new surface
         let fl = { ax: fault.ax - minx, ay: fault.ay - miny, bx: fault.bx - minx, by: fault.by - miny };
         for (let piece of child.pgms) {
-            let already = piece.cells.some(c =>
-                !child.cell(c.x + 1, c.y) || !child.cell(c.x - 1, c.y) ||
+            let already = piece.cells.some(c => !child.cell(c.x + 1, c.y) || !child.cell(c.x - 1, c.y) ||
                 !child.cell(c.x, c.y + 1) || !child.cell(c.x, c.y - 1));
-            if (already) continue;
+            if (already)
+                continue;
             let cx = 0, cy = 0;
-            for (let c of piece.cells) { cx += c.x; cy += c.y; }
-            cx /= piece.cells.length; cy /= piece.cells.length;
+            for (let c of piece.cells) {
+                cx += c.x;
+                cy += c.y;
+            }
+            cx /= piece.cells.length;
+            cy /= piece.cells.length;
             let best = null, bestD = 1e9;
             for (let dy = -2; dy <= 2; dy++) {
                 for (let dx = -2; dx <= 2; dx++) {
-                    if (!dx && !dy) continue;
+                    if (!dx && !dy)
+                        continue;
                     let gx = Math.round(cx) + dx, gy = Math.round(cy) + dy;
                     let v = child.cell(gx, gy);
-                    if (!v || v === PGM_VAL) continue;
+                    if (!v || v === PGM_VAL)
+                        continue;
                     let d = distToSeg(gx, gy, fl.ax, fl.ay, fl.bx, fl.by);
-                    if (d < bestD) { bestD = d; best = { gx, gy }; }
+                    if (d < bestD) {
+                        bestD = d;
+                        best = { gx, gy };
+                    }
                 }
             }
-            if (best && bestD < 3.5) child.setCell(best.gx, best.gy, 0);
+            if (best && bestD < 3.5)
+                child.setCell(best.gx, best.gy, 0);
         }
         return child;
     }
-
     let a = build(sideA, +1), b = build(sideB, -1);
     // re-tag pgm side assignment cleanly (build's pushSign matches faultSide >= 0 for A)
-    for (let piece of freedPgms) body.removePgm(piece);
+    for (let piece of freedPgms)
+        body.removePgm(piece);
     body.destroy();
     return { children: [a, b], freedData };
 }
-
 // Build a real body from an explicit cell list ({gx,gy,v} grid coords) at the
 // parent's transform. Shared by fault splits and explosion fragmentation so
 // both paths get identical positioning/fault inheritance.
 export function buildComponentBody(scene, parent, cells, vx, vy, av) {
     let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
     for (let c of cells) {
-        if (c.gx < minx) minx = c.gx; if (c.gx > maxx) maxx = c.gx;
-        if (c.gy < miny) miny = c.gy; if (c.gy > maxy) maxy = c.gy;
+        if (c.gx < minx)
+            minx = c.gx;
+        if (c.gx > maxx)
+            maxx = c.gx;
+        if (c.gy < miny)
+            miny = c.gy;
+        if (c.gy > maxy)
+            maxy = c.gy;
     }
     let gw = maxx - minx + 1, gh = maxy - miny + 1;
     let child = new RigidBody(scene, gw, gh, parent.x, parent.y);
     child.materialDensity = parent.materialDensity;
-    for (let c of cells) child.cells[(c.gy - miny) * gw + (c.gx - minx)] = c.v;
+    for (let c of cells)
+        child.cells[(c.gy - miny) * gw + (c.gx - minx)] = c.v;
     // inherit interior faults whose geometry lands in this child
     for (let f of parent.faults) {
-        if (f.failed) continue;
+        if (f.failed)
+            continue;
         let mx = (f.ax + f.bx) / 2 - minx, my = (f.ay + f.by) / 2 - miny;
         if (mx >= -3 && my >= -3 && mx <= gw + 3 && my <= gh + 3) {
             child.faults.push({ ax: f.ax - minx, ay: f.ay - miny, bx: f.bx - minx, by: f.by - miny, strength: f.strength, failed: false });
@@ -580,22 +663,25 @@ export function buildComponentBody(scene, parent, cells, vx, vy, av) {
     }
     child.recompute();
     let w = parent.l2w(child.comLocal.x + minx, child.comLocal.y + miny);
-    child.x = w.x; child.y = w.y;
+    child.x = w.x;
+    child.y = w.y;
     child.angle = parent.angle;
     child.revealed = parent.revealed;
     child.flash = 0.35;
     child.revealT = parent.revealT > 0 ? Math.max(parent.revealT, 2) : 0;
     child.pgmId = parent.pgmId;
-    child.vx = vx; child.vy = vy; child.av = av;
+    child.vx = vx;
+    child.vy = vy;
+    child.av = av;
     return child;
 }
-
 // ---- factories ----
-
 export function makeAsteroid(scene, x, y, R, vx, vy, av) {
     let gw = Math.ceil(R * 2 + 4), gh = gw;
     let body = new RigidBody(scene, gw, gh, x, y);
-    body.vx = vx; body.vy = vy; body.av = av;
+    body.vx = vx;
+    body.vy = vy;
+    body.av = av;
     let cx = gw / 2, cy = gh / 2;
     // jagged polygon silhouettes (Asteroids-style): outer rock and inner
     // dense core are both hand-faceted polygons — jittered angles, jittered
@@ -624,7 +710,8 @@ export function makeAsteroid(scene, x, y, R, vx, vy, av) {
             for (let k = 0; k + 1 < xs.length; k += 2) {
                 const gx0 = Math.max(0, Math.ceil(xs[k] - 0.5)), gx1 = Math.min(gw - 1, Math.floor(xs[k + 1] - 0.5));
                 for (let gx = gx0; gx <= gx1; gx++) {
-                    if (onlyRock && body.cells[gy * gw + gx] !== 1) continue;
+                    if (onlyRock && body.cells[gy * gw + gx] !== 1)
+                        continue;
                     body.cells[gy * gw + gx] = val;
                 }
             }
@@ -655,7 +742,6 @@ export function makeAsteroid(scene, x, y, R, vx, vy, av) {
     body.recompute();
     return body;
 }
-
 // Seed platinum tetrominoes adjacent to faults, with standoff from every fault.
 export function seedPgm(body, count) {
     let placed = 0;
@@ -674,52 +760,80 @@ export function seedPgm(body, count) {
                 let side = Math.random() < 0.5 ? 1 : -1;
                 let ox = (-(f.by - f.ay) / fn) * (0.8 + Math.random() * 0.7) * side;
                 let oy = ((f.bx - f.ax) / fn) * (0.8 + Math.random() * 0.7) * side;
-                px += ox; py += oy;
-            } else {
+                px += ox;
+                py += oy;
+            }
+            else {
                 px = body.gw / 2 + (Math.random() - 0.5) * body.gw * 0.4;
                 py = body.gh / 2 + (Math.random() - 0.5) * body.gh * 0.4;
             }
-            px = Math.round(px); py = Math.round(py);
+            px = Math.round(px);
+            py = Math.round(py);
             let shape = TETROMINOES[Math.floor(Math.random() * TETROMINOES.length)];
             let rot = Math.floor(Math.random() * 4);
             let cells = shape.map(([sx, sy]) => {
-                for (let r = 0; r < rot; r++) { let t = sx; sx = -sy; sy = t; }
+                for (let r = 0; r < rot; r++) {
+                    let t = sx;
+                    sx = -sy;
+                    sy = t;
+                }
                 return { x: px + sx, y: py + sy };
             });
             let ok = true;
             for (let c of cells) {
-                if (body.cell(c.x, c.y) !== 1) { ok = false; break; }
-                if (c.x < 2 || c.y < 2 || c.x >= body.gw - 2 || c.y >= body.gh - 2) { ok = false; break; }
+                if (body.cell(c.x, c.y) !== 1) {
+                    ok = false;
+                    break;
+                }
+                if (c.x < 2 || c.y < 2 || c.x >= body.gw - 2 || c.y >= body.gh - 2) {
+                    ok = false;
+                    break;
+                }
                 if (f) {
                     // all cells on the same side of the host fault, hugging it
                     let d = distToSeg(c.x, c.y, f.ax, f.ay, f.bx, f.by);
-                    if (d > 2.6 || Math.sign(body.faultSide(f, c.x, c.y)) !== Math.sign(body.faultSide(f, px, py))) { ok = false; break; }
+                    if (d > 2.6 || Math.sign(body.faultSide(f, c.x, c.y)) !== Math.sign(body.faultSide(f, px, py))) {
+                        ok = false;
+                        break;
+                    }
                 }
                 for (let f2 of body.faults) {
-                    if (f2 === f) continue;
-                    if (distToSeg(c.x, c.y, f2.ax, f2.ay, f2.bx, f2.by) < 1.5) { ok = false; break; }
+                    if (f2 === f)
+                        continue;
+                    if (distToSeg(c.x, c.y, f2.ax, f2.ay, f2.bx, f2.by) < 1.5) {
+                        ok = false;
+                        break;
+                    }
                 }
-                if (!ok) break;
+                if (!ok)
+                    break;
                 for (let p of body.pgms) {
                     for (let c2 of p.cells) {
-                        if (Math.abs(c2.x - c.x) < 3 && Math.abs(c2.y - c.y) < 3) { ok = false; break; }
+                        if (Math.abs(c2.x - c.x) < 3 && Math.abs(c2.y - c.y) < 3) {
+                            ok = false;
+                            break;
+                        }
                     }
-                    if (!ok) break;
+                    if (!ok)
+                        break;
                 }
-                if (!ok) break;
+                if (!ok)
+                    break;
             }
             if (ok) {
-                for (let c of cells) body.cells[c.y * body.gw + c.x] = PGM_VAL;
+                for (let c of cells)
+                    body.cells[c.y * body.gw + c.x] = PGM_VAL;
                 body.pgms.push({ id: body.pgmId++, cells, exposed: false });
-                done = true; placed++;
+                done = true;
+                placed++;
             }
         }
     }
-    body.massDirty = true; body.exposureDirty = true;
+    body.massDirty = true;
+    body.exposureDirty = true;
     body.recompute();
     return placed;
 }
-
 // Freed platinum piece becomes its own tiny body (seam splits, obliteration).
 // `pieceCells` keeps the original tetromino shape; omit it for a random one.
 export function makePgmMote(scene, worldX, worldY, vx, vy, pieceCells) {
@@ -727,7 +841,8 @@ export function makePgmMote(scene, worldX, worldY, vx, vy, pieceCells) {
     if (pieceCells) {
         let minx = Math.min(...pieceCells.map(c => c.x)), miny = Math.min(...pieceCells.map(c => c.y));
         cells = pieceCells.map(c => ({ x: c.x - minx, y: c.y - miny }));
-    } else {
+    }
+    else {
         let shape = TETROMINOES[Math.floor(Math.random() * TETROMINOES.length)];
         let minx = Math.min(...shape.map(c => c[0])), miny = Math.min(...shape.map(c => c[1]));
         cells = shape.map(([sx, sy]) => ({ x: sx - minx, y: sy - miny }));
@@ -735,24 +850,27 @@ export function makePgmMote(scene, worldX, worldY, vx, vy, pieceCells) {
     let gw = Math.max(...cells.map(c => c.x)) + 1;
     let gh = Math.max(...cells.map(c => c.y)) + 1;
     let body = new RigidBody(scene, gw, gh, worldX, worldY);
-    for (let c of cells) body.cells[c.y * gw + c.x] = PGM_VAL;
+    for (let c of cells)
+        body.cells[c.y * gw + c.x] = PGM_VAL;
     body.pgms.push({ id: 1, cells, exposed: true });
-    body.vx = vx; body.vy = vy;
+    body.vx = vx;
+    body.vy = vy;
     body.recompute();
     return body;
 }
-
 // Chunky platinum overlay: every exposed piece (rock faces and free motes)
 // renders its real tetromino shape at 4px per cell with a slow shimmer,
 // regardless of the 1px sim grid. Wrap-ghost aware like body sprites.
 export function drawPgms(scene, gfx, t) {
     gfx.clear();
     for (let body of scene.bodies) {
-        if (body.destroyed || !body.pgms.length) continue;
+        if (body.destroyed || !body.pgms.length)
+            continue;
         let ox = body.x < body.boundR ? WORLD : (body.x > WORLD - body.boundR ? -WORLD : 0);
         let oy = body.y < body.boundR ? WORLD : (body.y > WORLD - body.boundR ? -WORLD : 0);
         for (let p of body.pgms) {
-            if (!p.exposed) continue;
+            if (!p.exposed)
+                continue;
             let phase = p.id * 1.7;
             let a = 0.62 + 0.33 * Math.sin(t * 7 + phase);
             let warm = Math.sin(t * 3.1 + phase) > 0;
@@ -760,14 +878,16 @@ export function drawPgms(scene, gfx, t) {
             for (let c of p.cells) {
                 let w = body.l2w(c.x, c.y);
                 gfx.fillRect(w.x - 2, w.y - 2, 4, 4);
-                if (ox) gfx.fillRect(w.x + ox - 2, w.y - 2, 4, 4);
-                if (oy) gfx.fillRect(w.x - 2, w.y + oy - 2, 4, 4);
-                if (ox && oy) gfx.fillRect(w.x + ox - 2, w.y + oy - 2, 4, 4);
+                if (ox)
+                    gfx.fillRect(w.x + ox - 2, w.y - 2, 4, 4);
+                if (oy)
+                    gfx.fillRect(w.x - 2, w.y + oy - 2, 4, 4);
+                if (ox && oy)
+                    gfx.fillRect(w.x + ox - 2, w.y + oy - 2, 4, 4);
             }
         }
     }
 }
-
 // The player ship: phosphor-green chevron at 1.5x scale, nose along +x at
 // angle 0. Vertex outline (base): (8,0), (-6,-5), (-4.5,-2.5), (-4.5,2.5),
 // (-6,5), scaled 1.5x. materialDensity compensates so the hull keeps a
@@ -778,19 +898,21 @@ export function makeShip(scene, x, y) {
         let hit = false;
         for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
             const [xi, yi] = pts[i], [xj, yj] = pts[j];
-            if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit;
+            if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+                hit = !hit;
         }
         return hit;
     };
-    let gw = 25, gh = 17;                    // cell centers span x -12..12, y -8..8
+    let gw = 25, gh = 17; // cell centers span x -12..12, y -8..8
     let body = new RigidBody(scene, gw, gh, x, y);
     body.isShip = true;
-    body.materialDensity = 2.65;             // size-compensated: mass stays ~350
+    body.materialDensity = 2.65; // size-compensated: mass stays ~350
     const cx = 12.5, cy = 8.5;
     for (let gy = 0; gy < gh; gy++) {
         for (let gx = 0; gx < gw; gx++) {
             let px = gx + 0.5 - cx, py = gy + 0.5 - cy;
-            if (inside(PTS, px, py)) body.cells[gy * gw + gx] = 1;
+            if (inside(PTS, px, py))
+                body.cells[gy * gw + gx] = 1;
         }
     }
     // two bright barrel pips on the nose flanks
