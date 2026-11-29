@@ -36,8 +36,13 @@ Tiles are added one at a time as games get code-locked: uncomment its cell in
 
 ## Conventions
 
-- Each game folder is fully self-contained: its own `index.html`, JS modules,
-  and a local `phaser.min.js` (no CDNs — everything works offline).
+- Each game folder is fully self-contained: its own `index.html`, a local
+  `phaser.min.js` (no CDNs — everything works offline), and its logic as
+  TypeScript in `<game>/src/*.ts`.
+- The `<game>/*.js` files are build output: `npm ci && npm run build` compiles
+  every game from `src/` with `tsc` only (no bundler). `npm run typecheck` and
+  `npm run audit` check without writing. Conventions and the list of differences
+  from the JavaScript version: `docs/typescript_port.md`.
 - `./deploy.sh <game>` mirrors the folder to `server:~/opt/web/<dir>/` with
   `rsync --delete`; static updates go live instantly. Local folder is the
   source of truth — don't hand-edit files on the server.
