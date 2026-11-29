@@ -3,20 +3,17 @@
 // clouds, convex-hull facets), so the belt is procedural and deterministic
 // per wave. The cockpit is 2D screen-space geometry (canopy bows, HUD box,
 // IRST ball) drawn in the HUD layer and banked with steering.
-
 import { vec3, mulberry32 } from './math3d.js';
-
 // ---- generic model helpers ----
 export function model(verts, edges) {
     return { verts, edges };
 }
-
 export function transformModel(m, x, y, z, scale = 1) {
     const out = [];
-    for (const v of m.verts) out.push(vec3(v.x * scale + x, v.y * scale + y, v.z * scale + z));
+    for (const v of m.verts)
+        out.push(vec3(v.x * scale + x, v.y * scale + y, v.z * scale + z));
     return out; // edges indices still valid
 }
-
 // ---- seeded lumpy rock (asteroid / hive moonlet) ----
 // A closed ring of 9 lumpy verts (radius + z jitter) + 3 facet chords,
 // ~12 edges total. The ring spins in the SCREEN plane (classic vector
@@ -29,24 +26,29 @@ export function makeRock(seed) {
     const verts = [], edges = [];
     for (let i = 0; i < N; i++) {
         const a = (i / N) * Math.PI * 2;
-        const rr = 0.72 + rng() * 0.46;      // lumpy radius 0.72..1.18
+        const rr = 0.72 + rng() * 0.46; // lumpy radius 0.72..1.18
         verts.push(vec3(Math.cos(a) * rr, Math.sin(a) * rr, (rng() - 0.5) * 0.3));
     }
-    for (let i = 0; i < N; i++) edges.push([i, (i + 1) % N]);   // the outline
+    for (let i = 0; i < N; i++)
+        edges.push([i, (i + 1) % N]); // the outline
     // 3 facet chords from a low inner vert: reads as cracks without noise
     const ci = verts.push(vec3(0.1, -0.15, -0.35)) - 1;
-    for (const j of [1, 4, 7]) edges.push([ci, j]);
+    for (const j of [1, 4, 7])
+        edges.push([ci, j]);
     return { verts, edges, ringCount: N };
 }
-
 // the Hive: bigger rock with a "maw" — three long spikes around a dark
 // recess — the docking mouth the player will thread in later milestones.
 // Built on the lumpy ring: scale up, add 3 maw spikes toward the player.
 export function makeHive(seed) {
     const rock = makeRock(seed);
     const n = rock.verts.length;
+    void n; // never read in the original either; kept because its initializer reads a property
     // deepen the lumps so the Hive reads bolder at distance
-    for (const v of rock.verts) { v.x *= 1.3; v.y *= 1.3; }
+    for (const v of rock.verts) {
+        v.x *= 1.3;
+        v.y *= 1.3;
+    }
     // add 3 maw spikes pointing +Z (toward the player at spawn)
     const s1 = rock.verts.push(vec3(0.3, 0.25, 2.1)) - 1;
     const s2 = rock.verts.push(vec3(-0.35, 0.1, 2.0)) - 1;
@@ -59,36 +61,35 @@ export function makeHive(seed) {
             const d = Math.hypot(w.x - v.x, w.y - v.y, w.z - v.z);
             return [d, i];
         }).sort((a, b) => a[0] - b[0]);
-        for (let k = 1; k <= 3; k++) extra.push([s, dists[k][1]]);
+        for (let k = 1; k <= 3; k++)
+            extra.push([s, dists[k][1]]);
     }
     return model(rock.verts, rock.edges.concat(extra));
 }
-
 // ---- the drone (placeholder silhouette until M1's hand-authored cast) ----
 // delta wing + pusher prop disc: reads as "modern combat drone" in ~16 edges
 export function makeDrone(seed) {
     const rng = mulberry32(seed);
     const w = 1 + rng() * 0.2;
     const verts = [
-        vec3(0, 0, 1.4),        // 0 nose
+        vec3(0, 0, 1.4), // 0 nose
         vec3(1.1 * w, 0, -0.9), // 1 right wingtip
-        vec3(-1.1 * w, 0, -0.9),// 2 left wingtip
-        vec3(0, 0.28, -0.7),    // 3 spine top
-        vec3(0, -0.28, -0.7),   // 4 spine bottom
-        vec3(0.1, 0, -1.0),     // 5 tail (prop hub)
-        vec3(-0.1, 0, -1.0)     // 6 tail 2
+        vec3(-1.1 * w, 0, -0.9), // 2 left wingtip
+        vec3(0, 0.28, -0.7), // 3 spine top
+        vec3(0, -0.28, -0.7), // 4 spine bottom
+        vec3(0.1, 0, -1.0), // 5 tail (prop hub)
+        vec3(-0.1, 0, -1.0) // 6 tail 2
     ];
     const edges = [
-        [0, 1], [0, 2], [1, 2],        // delta wing
-        [1, 3], [2, 3], [1, 4], [2, 4],// wing -> spine
-        [3, 4],                        // spine ring
-        [3, 5], [4, 5], [3, 6], [4, 6],// spine -> tail
-        [5, 6],                        // prop hub bar
-        [0, 3], [0, 4]                 // nose -> spine (fuselage)
+        [0, 1], [0, 2], [1, 2], // delta wing
+        [1, 3], [2, 3], [1, 4], [2, 4], // wing -> spine
+        [3, 4], // spine ring
+        [3, 5], [4, 5], [3, 6], [4, 6], // spine -> tail
+        [5, 6], // prop hub bar
+        [0, 3], [0, 4] // nose -> spine (fuselage)
     ];
     return model(verts, edges);
 }
-
 // ---- hull-yard defense towers (M3) ----
 // Lattice pylons standing on the Hive's deck plane (rendered at y = DECK_Y).
 // 'laser': tall + slim + a barrel stub poking toward the player — fires
@@ -97,10 +98,10 @@ export function makeDrone(seed) {
 export function makeTower(kind, seed) {
     const rng = mulberry32(seed);
     const cat = kind === 'cat';
-    const h = cat ? 0.85 : 1.25;          // height (world = h * towerScale)
-    const s = cat ? 0.52 : 0.30;          // foot spread
+    const h = cat ? 0.85 : 1.25; // height (world = h * towerScale)
+    const s = cat ? 0.52 : 0.30; // foot spread
     const headR = cat ? 0.30 : 0.16;
-    const j = (rng() - 0.5) * 0.12;      // build jitter so no two towers match
+    const j = (rng() - 0.5) * 0.12; // build jitter so no two towers match
     const verts = [
         // 0-3: feet square on the deck
         vec3(s, 0, s + j), vec3(-s, 0, s), vec3(-s, 0, -s), vec3(s, 0, -s + j),
@@ -111,25 +112,27 @@ export function makeTower(kind, seed) {
     ];
     const edges = [];
     for (let i = 0; i < 4; i++) {
-        edges.push([i, (i + 1) % 4]);        // foot square
-        edges.push([i, 4 + i]);              // leg braces to the head ring
-        edges.push([i, 4 + (i + 1) % 4]);   // crossing brace (the lattice read)
+        edges.push([i, (i + 1) % 4]); // foot square
+        edges.push([i, 4 + i]); // leg braces to the head ring
+        edges.push([i, 4 + (i + 1) % 4]); // crossing brace (the lattice read)
     }
-    for (let i = 0; i < 4; i++) edges.push([4 + i, 4 + (i + 1) % 4]); // head ring
-    for (let i = 0; i < 4; i++) edges.push([4 + i, 8]);               // tip stays
+    for (let i = 0; i < 4; i++)
+        edges.push([4 + i, 4 + (i + 1) % 4]); // head ring
+    for (let i = 0; i < 4; i++)
+        edges.push([4 + i, 8]); // tip stays
     if (cat) {
         // launch fork: two prongs above the head, opening toward the player
         const f1 = verts.push(vec3(0.22, h * 1.05, 0.28)) - 1;
         const f2 = verts.push(vec3(-0.22, h * 1.05, 0.28)) - 1;
         edges.push([f1, f2], [f1, 8], [f2, 8]);
-    } else {
+    }
+    else {
         // gun barrel: a stub poking +Z from the head, aims at the player
         const b = verts.push(vec3(0, h * 0.92, 0.30)) - 1;
         edges.push([b, 4], [b, 7]);
     }
     return model(verts, edges);
 }
-
 // ---- cooling-canyon pieces (M4) ----
 // Baffle: a vent gate bar hanging across the trench. T-frame + slats read
 // as "solid obstacle you slide past" in ~14 edges. It spans the canyon's
@@ -138,14 +141,14 @@ export function makeTower(kind, seed) {
 // the scene, not the model.
 export function makeBaffle(seed) {
     const rng = mulberry32(seed);
-    const w = 2.6 + rng() * 0.8;      // half-width across the trench
+    const w = 2.6 + rng() * 0.8; // half-width across the trench
     const slats = 3 + Math.floor(rng() * 2);
     const verts = [
-        vec3(-w, -1.0, 0), vec3(w, -1.0, 0),   // 0,1 bottom corners
-        vec3(-w, 1.0, 0), vec3(w, 1.0, 0),     // 2,3 top corners
+        vec3(-w, -1.0, 0), vec3(w, -1.0, 0), // 0,1 bottom corners
+        vec3(-w, 1.0, 0), vec3(w, 1.0, 0), // 2,3 top corners
     ];
     const edges = [
-        [0, 1], [2, 3], [0, 2], [1, 3]          // frame
+        [0, 1], [2, 3], [0, 2], [1, 3] // frame
     ];
     // horizontal slats: vents stack across the gate
     for (let i = 1; i <= slats; i++) {
@@ -156,15 +159,14 @@ export function makeBaffle(seed) {
     }
     return model(verts, edges);
 }
-
 // wall turret: a crab on the canyon wall. A half-ring rail with a barrel
 // pointing at the player — reads "gun" even in peripheral vision.
 export function makeTurret(seed) {
     const rng = mulberry32(seed);
     const r = 0.5 + rng() * 0.1;
     const verts = [
-        vec3(0, 0, 0),                          // 0 base center
-        vec3(0, 0, -0.4),                       // 1 mount back
+        vec3(0, 0, 0), // 0 base center
+        vec3(0, 0, -0.4), // 1 mount back
     ];
     const edges = [[0, 1]];
     // half-ring rail (arc in the XY plane, facing +Z toward the player)
@@ -173,13 +175,13 @@ export function makeTurret(seed) {
         const a0 = -Math.PI / 2 + (i / (n - 1)) * Math.PI;
         verts.push(vec3(Math.cos(a0) * r, Math.sin(a0) * r, 0));
     }
-    for (let i = 0; i < n - 1; i++) edges.push([2 + i, 2 + i + 1]);
+    for (let i = 0; i < n - 1; i++)
+        edges.push([2 + i, 2 + i + 1]);
     // barrel: from the rail's upper arc, poking toward the player (+Z)
     const bIdx = verts.push(vec3(0, r * 0.7, 0.5)) - 1;
-    edges.push([4, bIdx], [5, bIdx]);           // struts from the rail
+    edges.push([4, bIdx], [5, bIdx]); // struts from the rail
     return model(verts, edges);
 }
-
 // ---- M5: the reactor core — a gyroscope ----
 // Nested spinning rings + a spiked heart: reads "reactor" at any distance
 // and spins on two axes in the render (the scene drives two rotation
@@ -192,9 +194,10 @@ export function makeCore(seed) {
     for (let i = 0; i < 8; i++) {
         const a = i * Math.PI / 4, up = (i % 2) ? 0.4 : -0.4;
         verts.push(vec3(Math.cos(a) * 0.55, up * 0.8, Math.sin(a) * 0.55));
-        if (i > 0) edges.push([i, i - 1]);
+        if (i > 0)
+            edges.push([i, i - 1]);
     }
-    edges.push([7, 0]);                        // close the spiked ring
+    edges.push([7, 0]); // close the spiked ring
     // ring 1 (equatorial, wide) + ring 2 (tilted) — the gyro cage
     const n = 10;
     const r1 = 1.0, r2 = 0.72;
@@ -202,7 +205,8 @@ export function makeCore(seed) {
         const a = (i / n) * Math.PI * 2;
         verts.push(vec3(Math.cos(a) * r1, 0, Math.sin(a) * r1));
     }
-    for (let i = 0; i < n; i++) edges.push([8 + i, 8 + (i + 1) % n]);
+    for (let i = 0; i < n; i++)
+        edges.push([8 + i, 8 + (i + 1) % n]);
     // tilted ring: 45° about X so the two rings interleave as they spin
     const tilt = Math.PI / 4;
     for (let i = 0; i < n; i++) {
@@ -210,12 +214,12 @@ export function makeCore(seed) {
         const x = Math.cos(a) * r2, y = Math.sin(a) * r2;
         verts.push(vec3(x, y * Math.cos(tilt), y * Math.sin(tilt)));
     }
-    for (let i = 0; i < n; i++) edges.push([8 + n + i, 8 + n + (i + 1) % n]);
+    for (let i = 0; i < n; i++)
+        edges.push([8 + n + i, 8 + n + (i + 1) % n]);
     // cage struts: heart to both rings (the mount read)
     edges.push([0, 8], [0, 8 + n], [3, 8 + Math.floor(n / 2)], [3, 8 + n + Math.floor(n / 2)]);
     return model(verts, edges);
 }
-
 // ---- M6: the gunship — a twin-boom heavy ----
 // Wide, slow, takes hits: two tail booms outboard of a blunt nose, a spine
 // ridge and a belly gun. Reads "heavy" against the slim drone silhouette
@@ -223,29 +227,31 @@ export function makeCore(seed) {
 export function makeGunship(seed) {
     const rng = mulberry32(seed);
     const verts = [
-        vec3(0, 0, -1.7),                       // 0 nose
-        vec3(0, 0.35, 0.1),                     // 1 spine peak
-        vec3(0, 0, 0.7),                        // 2 tail center
-        vec3(-1.7, 0, 1.3), vec3(1.7, 0, 1.3),  // 3,4 boom tips
-        vec3(-1.7, 0, -0.1), vec3(1.7, 0, -0.1),// 5,6 boom fore
-        vec3(0, -0.45, 0.35),                    // 7 belly gun
+        vec3(0, 0, -1.7), // 0 nose
+        vec3(0, 0.35, 0.1), // 1 spine peak
+        vec3(0, 0, 0.7), // 2 tail center
+        vec3(-1.7, 0, 1.3), vec3(1.7, 0, 1.3), // 3,4 boom tips
+        vec3(-1.7, 0, -0.1), vec3(1.7, 0, -0.1), // 5,6 boom fore
+        vec3(0, -0.45, 0.35), // 7 belly gun
         vec3(-0.6, 0.15, 0.6), vec3(0.6, 0.15, 0.6) // 8,9 spine aft
     ];
     const edges = [
-        [0, 5], [0, 6],                    // nose to boom fore
-        [5, 3], [6, 4],                    // boom fore to tips
-        [3, 2], [4, 2],                    // tips to tail center
-        [5, 8], [6, 9],                    // boom fore to spine aft
-        [8, 1], [9, 1], [1, 0],            // spine to nose
-        [2, 8], [2, 9],                    // tail to spine aft
-        [0, 7], [7, 2],                    // belly gun line
-        [5, 7], [6, 7]                     // gun to booms (the cradle)
+        [0, 5], [0, 6], // nose to boom fore
+        [5, 3], [6, 4], // boom fore to tips
+        [3, 2], [4, 2], // tips to tail center
+        [5, 8], [6, 9], // boom fore to spine aft
+        [8, 1], [9, 1], [1, 0], // spine to nose
+        [2, 8], [2, 9], // tail to spine aft
+        [0, 7], [7, 2], // belly gun line
+        [5, 7], [6, 7] // gun to booms (the cradle)
     ];
     // tiny per-ship jitter so a wing of them isn't clone-identical
-    for (const v of verts) { v.x += (rng() - 0.5) * 0.08; v.y += (rng() - 0.5) * 0.06; }
+    for (const v of verts) {
+        v.x += (rng() - 0.5) * 0.08;
+        v.y += (rng() - 0.5) * 0.06;
+    }
     return model(verts, edges);
 }
-
 // ---- SU-27 FLANKER cockpit (M7): 2D screen-space frame ----
 // The interface pass — the interior cockpit view of the Su-27, researched
 // and copied into the vector idiom: the one-piece bubble canopy (NO center
@@ -269,7 +275,7 @@ export const COCKPIT = {
     // panel band silhouette (filled each frame — occludes the world):
     // glareshield top edge, flare out to the bottom corners, close at y=300
     panel: [[-262, 256], [-170, 242], [-60, 236], [0, 234], [60, 236], [170, 242], [262, 256],
-            [296, 306], [352, 300], [-352, 300], [-296, 306]],
+        [296, 306], [352, 300], [-352, 300], [-296, 306]],
     // ADI (attitude ball): blue-over-brown, the panel's centerpiece
     adi: { x: 0, y: 262, r: 24 },
     // flanking round gauges: airspeed + Mach left, altimeter + VVI right
@@ -286,7 +292,6 @@ export const COCKPIT = {
     // (the housing's base overlaps the dash top — as on the real jet)
     hud: { x: -70, y: -170, w: 140, h: 150 }
 };
-
 // ---- colors (house palette) ----
 export const COLORS = {
     cyan: 0x00ffcc,
@@ -294,10 +299,10 @@ export const COLORS = {
     white: 0xffffff,
     red: 0xff4422,
     paleYellow: 0xffee88,
-    structure: 0x9ffcf0,   // cyan-bright structural lines (ping rim color)
-    grey: 0x88a8b8,        // asteroid hull — cool grey-blue
-    green: 0x7dffb0,       // phosphor green — the Su-27 HUD symbology
-    panelTeal: 0x5a7a88,   // instrument panel blue-grey (AKAN-flanker read)
-    adBlue: 0x3a66d8,      // ADI ball sky half
-    adBrown: 0x8a5a28      // ADI ball ground half
+    structure: 0x9ffcf0, // cyan-bright structural lines (ping rim color)
+    grey: 0x88a8b8, // asteroid hull — cool grey-blue
+    green: 0x7dffb0, // phosphor green — the Su-27 HUD symbology
+    panelTeal: 0x5a7a88, // instrument panel blue-grey (AKAN-flanker read)
+    adBlue: 0x3a66d8, // ADI ball sky half
+    adBrown: 0x8a5a28 // ADI ball ground half
 };

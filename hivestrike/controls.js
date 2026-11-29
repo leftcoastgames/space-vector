@@ -6,50 +6,56 @@
 // landscape centers the canvas with controls on either side.
 // Latching discipline lifted from Platinum Belt: the click that starts
 // the game never also fires the gun.
-
+/**
+ * addKeys() builds exactly one Key per name in the string; the declaration
+ * only says `object`.
+ */
+function addKeys(keyboard, keys) {
+    // the declaration returns `object`; one Key exists per name in the string
+    return keyboard.addKeys(keys);
+}
 export const STEER = {
-    maxAngle: 0.14,      // max yaw/pitch (radians) — the rail's steer bounds
-    rate: 2.6,           // keyboard steer speed (units/s)
-    spring: 3.4,         // spring-return stiffness when no key held
-    damp: 6.0            // steer velocity damping (feel: slightly heavy)
+    maxAngle: 0.14, // max yaw/pitch (radians) — the rail's steer bounds
+    rate: 2.6, // keyboard steer speed (units/s)
+    spring: 3.4, // spring-return stiffness when no key held
+    damp: 6.0 // steer velocity damping (feel: slightly heavy)
 };
-
 export class Controls {
     constructor(scene) {
         this.scene = scene;
-        this.sx = 0; this.sy = 0;          // steer -1..1 (x = yaw, y = pitch)
-        this.vx = 0; this.vy = 0;          // steer velocity (keyboard)
+        this.sx = 0;
+        this.sy = 0; // steer -1..1 (x = yaw, y = pitch)
+        this.vx = 0;
+        this.vy = 0; // steer velocity (keyboard)
         this.pointerActive = false;
         this.fireQueued = false;
         this.fireHeld = false;
         this.pingQueued = false;
         this.pingTapped = false;
         this.started = false;
-
         // keyboard
         const K = scene.input.keyboard;
         if (K) {
-            this.keys = K.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,R');
+            this.keys = addKeys(K, 'W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,R');
             K.addCapture('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,R');
-            this._spLatch = this.keys.SPACE.isDown;   // starting SPACE must not fire
-            this._pLatch = this.keys.R.isDown;         // starting R must not ping (M8: ping is R)
+            this._spLatch = this.keys.SPACE.isDown; // starting SPACE must not fire
+            this._pLatch = this.keys.R.isDown; // starting R must not ping (M8: ping is R)
         }
-
         // pointer steer (mouse): hover steers, click fires (PB house model)
         scene.input.on('pointermove', (p) => {
-            if (p.wasTouch) return;                   // touch goes through the stick
+            if (p.wasTouch)
+                return; // touch goes through the stick
             this._updatePointer(p);
         });
         scene.input.on('pointerdown', (p) => {
-            if (p.wasTouch) return;
+            if (p.wasTouch)
+                return;
             this.fireHeld = true;
         });
         scene.input.on('pointerup', () => { this.fireHeld = false; });
-
         // DOM touch buttons
         this._wireDom();
     }
-
     _wireDom() {
         const fireBtn = document.getElementById('btn-fire');
         if (fireBtn) {
@@ -64,7 +70,8 @@ export class Controls {
         const pingBtn = document.getElementById('btn-ping');
         if (pingBtn) {
             pingBtn.addEventListener('pointerdown', (e) => {
-                e.preventDefault(); e.stopPropagation();
+                e.preventDefault();
+                e.stopPropagation();
                 this.pingTapped = true;
             });
         }
@@ -74,7 +81,8 @@ export class Controls {
         const base = document.getElementById('joy-base');
         const knob = document.getElementById('joy-knob');
         scene.input.on('pointerdown', (p) => {
-            if (!p.wasTouch || this._joy) return;
+            if (!p.wasTouch || this._joy)
+                return;
             this._joy = { id: p.id, ox: p.x, oy: p.y };
             if (base && knob) {
                 base.style.display = 'block';
@@ -86,40 +94,48 @@ export class Controls {
             }
         });
         scene.input.on('pointermove', (p) => {
-            if (!this._joy || p.id !== this._joy.id || !p.wasTouch) return;
+            if (!this._joy || p.id !== this._joy.id || !p.wasTouch)
+                return;
             let dx = p.x - this._joy.ox, dy = p.y - this._joy.oy;
             const R = 70;
             const d = Math.hypot(dx, dy);
-            if (d > R) { dx = dx / d * R; dy = dy / d * R; }
+            if (d > R) {
+                dx = dx / d * R;
+                dy = dy / d * R;
+            }
             this.sx = dx / R;
-            this.sy = -dy / R;                     // up on screen = pitch up
+            this.sy = -dy / R; // up on screen = pitch up
             if (knob) {
                 knob.style.left = (this._joy.ox + dx - 21) + 'px';
                 knob.style.top = (this._joy.oy + dy - 21) + 'px';
             }
         });
         const joyEnd = (p) => {
-            if (!this._joy || (p && p.id !== this._joy.id)) return;
+            if (!this._joy || (p && p.id !== this._joy.id))
+                return;
             this._joy = null;
-            this.sx = 0; this.sy = 0;
-            if (base) base.style.display = 'none';
-            if (knob) knob.style.display = 'none';
+            this.sx = 0;
+            this.sy = 0;
+            if (base)
+                base.style.display = 'none';
+            if (knob)
+                knob.style.display = 'none';
         };
         scene.input.on('pointerup', joyEnd);
         scene.input.on('pointercancel', joyEnd);
     }
-
     _updatePointer(p) {
         // map canvas 0..800 x 0..600 to steer -1..1 with a small deadzone
         const dz = 0.06;
         let nx = (p.x / 800) * 2 - 1;
         let ny = (p.y / 600) * 2 - 1;
-        if (Math.abs(nx) < dz) nx = 0;
-        if (Math.abs(ny) < dz) ny = 0;
+        if (Math.abs(nx) < dz)
+            nx = 0;
+        if (Math.abs(ny) < dz)
+            ny = 0;
         this.sx = nx;
         this.sy = -ny;
     }
-
     // returns {sx, sy} steer for this frame (pointer/touch write directly;
     // keyboard integrates + springs back to center when nothing is held)
     update(dt) {
@@ -128,12 +144,18 @@ export class Controls {
             // keyboard only takes over when keys have been used this session
             // (otherwise hovering mouse steering wins, PB-style)
             let ix = 0, iy = 0;
-            if (k.A.isDown || k.LEFT.isDown) ix -= 1;
-            if (k.D.isDown || k.RIGHT.isDown) ix += 1;
-            if (k.W.isDown || k.UP.isDown) iy += 1;
-            if (k.S.isDown || k.DOWN.isDown) iy -= 1;
-            if (ix || iy) this._kbActive = true;     // keys grabbed the stick
-            if (ix || iy) this._kbActive = true;     // keys grabbed the stick
+            if (k.A.isDown || k.LEFT.isDown)
+                ix -= 1;
+            if (k.D.isDown || k.RIGHT.isDown)
+                ix += 1;
+            if (k.W.isDown || k.UP.isDown)
+                iy += 1;
+            if (k.S.isDown || k.DOWN.isDown)
+                iy -= 1;
+            if (ix || iy)
+                this._kbActive = true; // keys grabbed the stick
+            if (ix || iy)
+                this._kbActive = true; // keys grabbed the stick
             // spring-damper toward the input target (guarded by _kbActive)
             if (this._kbActive) {
                 const tx = ix, ty = iy;
@@ -143,41 +165,53 @@ export class Controls {
                 this.vy *= Math.max(0, 1 - STEER.damp * dt);
                 this.sx += this.vx * dt;
                 this.sy += this.vy * dt;
-                if (Math.abs(this.sx) > 1) { this.sx = Math.sign(this.sx); this.vx = 0; }
-                if (Math.abs(this.sy) > 1) { this.sy = Math.sign(this.sy); this.vy = 0; }
+                if (Math.abs(this.sx) > 1) {
+                    this.sx = Math.sign(this.sx);
+                    this.vx = 0;
+                }
+                if (Math.abs(this.sy) > 1) {
+                    this.sy = Math.sign(this.sy);
+                    this.vy = 0;
+                }
                 // when no key held, spring back to center
-                if (ix === 0) this.sx -= this.sx * Math.min(1, STEER.spring * dt);
-                if (iy === 0) this.sy -= this.sy * Math.min(1, STEER.spring * dt);
+                if (ix === 0)
+                    this.sx -= this.sx * Math.min(1, STEER.spring * dt);
+                if (iy === 0)
+                    this.sy -= this.sy * Math.min(1, STEER.spring * dt);
             }
         }
-
         // fire: SPACE (latched so the start press never fires) or held button
         let fire = false;
         if (k) {
             const sp = k.SPACE.isDown;
-            if (sp && !this._spLatch) fire = true;
+            if (sp && !this._spLatch)
+                fire = true;
             this._spLatch = sp;
         }
-        if (this.fireHeld) fire = true;
+        if (this.fireHeld)
+            fire = true;
         this.fireQueued = fire;
-
         // ping: R key edge or PING button tap (consumed by the scene each frame)
         // (M8: ping moved from P to R — R restarts only on WON/DEAD overlays,
         // where the ping gate never runs, so the two never collide)
         let ping = false;
         if (k) {
             const pd = k.R.isDown;
-            if (pd && !this._pLatch) ping = true;
+            if (pd && !this._pLatch)
+                ping = true;
             this._pLatch = pd;
         }
-        if (this.pingTapped) { ping = true; this.pingTapped = false; }
+        if (this.pingTapped) {
+            ping = true;
+            this.pingTapped = false;
+        }
         this.pingQueued = ping;
-
         // restart (game over only): R edge
         let restart = false;
         if (k) {
             const rd = k.R.isDown;
-            if (rd && !this._rLatch) restart = true;
+            if (rd && !this._rLatch)
+                restart = true;
             this._rLatch = rd;
         }
         this.restartQueued = restart;

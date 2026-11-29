@@ -5,11 +5,8 @@
 // lineStyle per frame. Silhouettes occlude the starfield by filling their
 // projected loops with the page ink #050a10 before stroking (the outline.js
 // phosphor-occlusion trick, lifted whole).
-
 import { clipProjectEdge, NEAR } from './math3d.js';
-
 const BG = 0x050a10;
-
 // depth-cue buckets: [maxDepth, lineWidth, alphaFloor]
 // Near = bright & thick; far = dim & thin. Four buckets is the whole
 // lighting model, like the original.
@@ -19,7 +16,6 @@ const BUCKETS = [
     [1600, 1.0, 0.55],
     [Infinity, 1.0, 0.30]
 ];
-
 export class VectorRenderer {
     constructor(scene) {
         this.scene = scene;
@@ -38,21 +34,20 @@ export class VectorRenderer {
         this._pa = { x: 0, y: 0 };
         this._pb = { x: 0, y: 0 };
     }
-
     beginFrame() {
-        for (const g of this.layers) g.clear();
+        for (const g of this.layers)
+            g.clear();
         this.sil.clear();
         this.dyn.clear();
         this.lineCount = 0;
     }
-
     pickLayer(avgZ) {
         for (let i = 0; i < BUCKETS.length; i++) {
-            if (avgZ < BUCKETS[i][0]) return this.layers[i];
+            if (avgZ < BUCKETS[i][0])
+                return this.layers[i];
         }
         return this.layers[BUCKETS.length - 1];
     }
-
     // ---- raw 2D segment (screen space; used by HUD + dynamic bolts) ----
     line(x1, y1, x2, y2, color = 0xffffff, alpha = 1, width = 2) {
         const g = this.dyn;
@@ -60,15 +55,20 @@ export class VectorRenderer {
         g.lineBetween(x1, y1, x2, y2);
         this.lineCount++;
     }
-
     // ---- world-space edge: project + clip + depth cue ----
-    worldEdge(cam, a, b, color = 0xffffff) {
+    // The scene also passes a fifth argument (its own per-entity alpha), which
+    // this method has always ignored: the depth bucket alone sets the alpha.
+    worldEdge(cam, a, b, color = 0xffffff, _alpha) {
         const f = clipProjectEdge(cam, a, b, this._va, this._vb, this._pa, this._pb);
-        if (f < 0) return false;
+        if (f < 0)
+            return false;
         const z = (this._va.z + this._vb.z) * 0.5;
         let bi = BUCKETS.length - 1;
         for (let i = 0; i < BUCKETS.length; i++) {
-            if (z < BUCKETS[i][0]) { bi = i; break; }
+            if (z < BUCKETS[i][0]) {
+                bi = i;
+                break;
+            }
         }
         const bkt = BUCKETS[bi];
         const alpha = bkt[2] * Math.max(0.35, f);
@@ -77,12 +77,12 @@ export class VectorRenderer {
         this.lineCount++;
         return true;
     }
-
     // ---- silhouette: dark fill + stroke of a closed projected loop ----
     // occludes stars behind the rock. Points are WORLD space.
     worldLoop(cam, pts, strokeColor = 0xffffff, strokeFade = 1) {
         const n = pts.length;
-        if (n < 3) return false;
+        if (n < 3)
+            return false;
         // project all pts; abort if every endpoint is behind the camera
         let anyIn = false;
         const screen = this._loopScratch || (this._loopScratch = []);
@@ -93,17 +93,21 @@ export class VectorRenderer {
                 anyIn = true;
                 cam.project(v, this._pa);
                 screen.push({ x: this._pa.x, y: this._pa.y });
-            } else {
+            }
+            else {
                 screen.push(null); // filled in below if edge crosses near plane
             }
         }
-        if (!anyIn) return false;
+        if (!anyIn)
+            return false;
         // patch holes: if a pt is behind the camera but its neighbour is in
         // front, clip the edge at the near plane and use that point.
         for (let i = 0; i < n; i++) {
-            if (screen[i]) continue;
+            if (screen[i])
+                continue;
             const prev = screen[(i - 1 + n) % n], next = screen[(i + 1) % n];
-            if (prev && next) continue;             // both neighbours visible: skip (rare)
+            if (prev && next)
+                continue; // both neighbours visible: skip (rare)
             cam.toView(pts[i], this._va);
             if (this._va.z > NEAR) {
                 cam.project(this._va, this._pa);
@@ -112,16 +116,23 @@ export class VectorRenderer {
         }
         // worst-case guard: drop points still null (fully-behind edges)
         const clean = [];
-        for (let i = 0; i < n; i++) if (screen[i]) clean.push(screen[i]);
-        if (clean.length < 3) return false;
+        // the `if` on this line skips the null holes, so the push never sees one
+        for (let i = 0; i < n; i++)
+            if (screen[i])
+                clean.push(screen[i]);
+        if (clean.length < 3)
+            return false;
         // depth cue from the frontmost point
         let zmin = Infinity;
         for (let i = 0; i < n; i++) {
             cam.toView(pts[i], this._va);
-            if (this._va.z > NEAR && this._va.z < zmin) zmin = this._va.z;
+            if (this._va.z > NEAR && this._va.z < zmin)
+                zmin = this._va.z;
         }
         const alpha = Math.max(0.25, cam.fade(zmin)) * strokeFade;
         this.sil.fillStyle(BG, 1);
+        // fillPoints() is declared with Phaser.Math.Vector2[] but only reads x/y;
+        // the scratch holds plain { x, y } points
         this.sil.fillPoints(clean, true);
         this.sil.lineStyle(2, strokeColor, alpha);
         for (let i = 0; i < clean.length; i++) {
@@ -131,7 +142,6 @@ export class VectorRenderer {
         }
         return true;
     }
-
     // dotted line on the dynamic layer (reticle, HUD hints) with the house
     // twinkle vocabulary handled by the caller per-dot alpha
     dot(x, y, size = 2, color = 0x00ffcc, alpha = 1) {
@@ -140,5 +150,4 @@ export class VectorRenderer {
         g.fillRect(x - size / 2, y - size / 2, size, size);
     }
 }
-
 export { BUCKETS, BG };

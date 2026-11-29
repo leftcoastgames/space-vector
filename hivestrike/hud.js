@@ -11,33 +11,26 @@
 // (the reticle now LIVES here), and the gun-funnel brackets. The master
 // caution lamp sits on the glareshield's right end.
 // All screen-space (800x600), drawn onto the renderer's dynamic layer.
-
 import { COCKPIT, COLORS } from './models.js';
-
 const CX = 400, CY = 300;
-
 export class Hud {
     constructor(scene, vr) {
         this.scene = scene;
         this.vr = vr;
         this.lampOn = false;
         this.lampTimer = 0;
-        // gun-barrel charge meters (M7): 1 = ready, 0 = empty; the scene
-        // recharges them and the HUD draws the ammo quarters on the combiner
-        this.barrelA = 1; this.barrelB = 1;
+        this.barrelA = 1;
+        this.barrelB = 1;
     }
-
     warn() { this.lampOn = true; this.lampTimer = 0.9; }
-
     // bank: -1..1 steer x; cockpit frame tilts with it
     // invuln: >0 while respawn-blinking — draws the shield ring + blink
     draw(t, dt, steerX, steerY, reticle, invuln = 0) {
         const vr = this.vr;
         const scene = this.scene;
-        const bank = steerX * 0.10;   // radians-ish tilt for the frame
+        const bank = steerX * 0.10; // radians-ish tilt for the frame
         const cb = Math.cos(bank), sb = Math.sin(bank);
         const rot = (x, y) => ({ x: CX + x * cb - y * sb, y: CY + y * cb + x * sb });
-
         // ---- panel band: filled silhouette (occludes the world) ----
         const poly = (pts, color, alpha, width = 1.5) => {
             for (let i = 0; i < pts.length - 1; i++) {
@@ -51,18 +44,18 @@ export class Hud {
         const panelPts = COCKPIT.panel;
         const screenPanel = panelPts.map(p => rot(p[0], p[1]));
         vr.dyn.fillStyle(0x050a10, 1);
+        // fillPoints() is declared with Phaser.Math.Vector2[] but only reads x/y;
+        // the panel holds plain { x, y } points
         vr.dyn.fillPoints(screenPanel, true);
         // panel edge stroke (the dash silhouette)
         for (let i = 0; i < screenPanel.length - 1; i++) {
-            vr.line(screenPanel[i].x, screenPanel[i].y,
-                screenPanel[i + 1].x, screenPanel[i + 1].y, COLORS.panelTeal, 0.55, 2);
+            vr.line(screenPanel[i].x, screenPanel[i].y, screenPanel[i + 1].x, screenPanel[i + 1].y, COLORS.panelTeal, 0.55, 2);
         }
         // canopy rails + glareshield lines (structure, dim)
         poly(COCKPIT.railL, COLORS.structure, 0.30);
         poly(COCKPIT.railR, COLORS.structure, 0.30);
         poly(COCKPIT.wingL, COLORS.panelTeal, 0.5);
         poly(COCKPIT.wingR, COLORS.panelTeal, 0.5);
-
         // ---- instruments ON the panel (they bank with the frame) ----
         const ins = (ix, iy, r, fn) => {
             // instrument center in banked frame
@@ -82,10 +75,8 @@ export class Hud {
                 const a0 = -Math.PI + (i / seg) * Math.PI;
                 const a1 = -Math.PI + ((i + 1) / seg) * Math.PI;
                 // blue (sky): upper semicircle above chord line
-                vr.line(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r,
-                    cx + Math.cos(a1) * r, cy + Math.sin(a1) * r, COLORS.adBlue, 0.8, 1.5);
-                vr.line(cx + Math.cos(a0) * r, cy - Math.sin(a0) * r,
-                    cx + Math.cos(a1) * r, cy - Math.sin(a1) * r, COLORS.adBrown, 0.8, 1.5);
+                vr.line(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r, cx + Math.cos(a1) * r, cy + Math.sin(a1) * r, COLORS.adBlue, 0.8, 1.5);
+                vr.line(cx + Math.cos(a0) * r, cy - Math.sin(a0) * r, cx + Math.cos(a1) * r, cy - Math.sin(a1) * r, COLORS.adBrown, 0.8, 1.5);
             }
             // horizon chord + the fixed miniature wings (the aircraft datum)
             vr.line(cx - bcx * r / Math.cos(0), cy + bcy, cx + bcx * r / Math.cos(0), cy + bcy, COLORS.white, 0.85, 1.5);
@@ -101,8 +92,7 @@ export class Hud {
                 const seg = 10;
                 for (let i = 0; i < seg; i++) {
                     const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
-                    vr.line(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r,
-                        cx + Math.cos(a1) * r, cy + Math.sin(a1) * r, COLORS.grey, 0.6, 1);
+                    vr.line(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r, cx + Math.cos(a1) * r, cy + Math.sin(a1) * r, COLORS.grey, 0.6, 1);
                 }
                 // needle: left pair read speed (rail speed), right pair read
                 // altitude (distance) — live data, swept by steer for life
@@ -119,8 +109,7 @@ export class Hud {
             const seg = 12;
             for (let i = 0; i < seg; i++) {
                 const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
-                vr.line(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r,
-                    cx + Math.cos(a1) * r, cy + Math.sin(a1) * r, COLORS.grey, 0.7, 1);
+                vr.line(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r, cx + Math.cos(a1) * r, cy + Math.sin(a1) * r, COLORS.grey, 0.7, 1);
             }
             // center aircraft silhouette (the "you" mark)
             vr.line(cx, cy - 5, cx, cy + 5, COLORS.green, 0.7, 1);
@@ -130,15 +119,16 @@ export class Hud {
             if (scene.drones || scene.towers) {
                 const armed = [];
                 for (const e of [...(scene.drones || []), ...(scene.towers || []),
-                                  ...(scene.turrets || []), ...(scene.pylons || [])]) {
-                    if (e.armed && !e.dead) armed.push(e);
+                    ...(scene.turrets || []), ...(scene.pylons || [])]) {
+                    if (e.armed && !e.dead)
+                        armed.push(e);
                 }
                 for (let i = 0; i < armed.length && i < 8; i++) {
                     const e = armed[i];
                     const dx = e.p.x - scene.cam.x, dz = Math.max(60, e.p.z - scene.cam.z);
-                    const bear = Math.atan2(dx, dz);        // 0 = dead ahead
+                    const bear = Math.atan2(dx, dz); // 0 = dead ahead
                     const ax = cx + Math.sin(bear) * (r - 3);
-                    const ay = cy - Math.cos(bear) * (r - 3) * 0.6;   // scope squash
+                    const ay = cy - Math.cos(bear) * (r - 3) * 0.6; // scope squash
                     vr.dot(ax, ay, 3, COLORS.paleYellow, 0.95);
                 }
             }
@@ -160,14 +150,14 @@ export class Hud {
                 const mc = rot(150, 246);
                 vr.dot(mc.x, mc.y, 5, COLORS.red, 0.95);
             }
-            if (this.lampTimer <= 0) this.lampOn = false;
+            if (this.lampTimer <= 0)
+                this.lampOn = false;
         }
         // the stick boot at the bottom center (the center stick's base)
         const sb2 = rot(0, 296);
         vr.line(sb2.x - 10, sb2.y, sb2.x + 10, sb2.y, COLORS.grey, 0.4, 1);
         vr.line(sb2.x - 7, sb2.y - 4, sb2.x - 10, sb2.y, COLORS.grey, 0.4, 1);
         vr.line(sb2.x + 7, sb2.y - 4, sb2.x + 10, sb2.y, COLORS.grey, 0.4, 1);
-
         // ---- ILS-31 combiner glass (does NOT bank — it is glass) ----
         const hud = COCKPIT.hud;
         const hx = CX + hud.x, hy = CY + hud.y;
@@ -221,26 +211,21 @@ export class Hud {
         const quartersB = Math.round(this.barrelB * 4);
         for (let i = 0; i < 4; i++) {
             const on = i < quartersA;
-            vr.line(hx + hw - 18, hy + hh - 22 + i * 5, hx + hw - 10, hy + hh - 22 + i * 5,
-                G, on ? 0.75 : 0.25, 1.5);
+            vr.line(hx + hw - 18, hy + hh - 22 + i * 5, hx + hw - 10, hy + hh - 22 + i * 5, G, on ? 0.75 : 0.25, 1.5);
             const onB = i < quartersB;
-            vr.line(hx + hw - 8, hy + hh - 22 + i * 5, hx + hw - 4, hy + hh - 22 + i * 5,
-                G, onB ? 0.75 : 0.25, 1.5);
+            vr.line(hx + hw - 8, hy + hh - 22 + i * 5, hx + hw - 4, hy + hh - 22 + i * 5, G, onB ? 0.75 : 0.25, 1.5);
         }
-
         // ---- respawn shield: green ring around the reticle while invuln ----
         if (invuln > 0) {
-            const on = Math.floor(t * 5) % 2 === 0;   // hard blink 5Hz (house rule)
+            const on = Math.floor(t * 5) % 2 === 0; // hard blink 5Hz (house rule)
             if (on) {
                 const rr = 34, seg = 20;
                 for (let i = 0; i < seg; i++) {
                     const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
-                    vr.line(CX + Math.cos(a0) * rr, CY + Math.sin(a0) * rr,
-                        CX + Math.cos(a1) * rr, CY + Math.sin(a1) * rr, COLORS.green, 0.5, 1.5);
+                    vr.line(CX + Math.cos(a0) * rr, CY + Math.sin(a0) * rr, CX + Math.cos(a1) * rr, CY + Math.sin(a1) * rr, COLORS.green, 0.5, 1.5);
                 }
             }
         }
-
         // ---- the gun cross (the reticle, now ON the combiner glass) ----
         const rx = reticle.x, ry = reticle.y;
         const tick = 7, gap = 4;
@@ -249,7 +234,6 @@ export class Hud {
         vr.line(rx, ry - gap - tick, rx, ry - gap, G, 0.95, 2);
         vr.line(rx, ry + gap, rx, ry + gap + tick, G, 0.95, 2);
         vr.dot(rx, ry, 2, G, 0.95);
-
         // steer position pip: tiny orange dot showing where the stick is
         // relative to the reticle bounds (rail steer is absolute in M0)
         vr.dot(rx, ry - 14, 2, COLORS.orange, 0.6);

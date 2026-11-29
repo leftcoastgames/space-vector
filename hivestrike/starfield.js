@@ -3,7 +3,6 @@
 // with min + (max-min)*(0.5+0.5*sin(t*speed+phase)), speed 1.5..5. Stars
 // streak into short lines near the camera rail (warp cue during the dive,
 // calm drift in space). Own Graphics layer, below the world.
-
 export class Starfield {
     constructor(scene) {
         this.scene = scene;
@@ -12,12 +11,11 @@ export class Starfield {
         this.seed = 4242;
         this.build(160);
     }
-
     build(count) {
         let rng = this._rng || (this._rng = mulberry());
         this.stars.length = 0;
         for (let i = 0; i < count; i++) {
-            const depth = rng();                       // 0 = far, 1 = near
+            const depth = rng(); // 0 = far, 1 = near
             this.stars.push({
                 x: rng() * 800,
                 y: rng() * 600,
@@ -33,7 +31,6 @@ export class Starfield {
             });
         }
     }
-
     // dx/dy: camera steer shift in world metres; near stars move more.
     // warp 0..1: dive streak factor — near stars stretch into radial lines
     // from screen center (the "throat" transition cue); 0 = calm space.
@@ -59,22 +56,24 @@ export class Starfield {
                 const x2 = x - vx / d * len, y2 = y - vy / d * len;
                 g.lineStyle(1, s.color, Math.min(1, tw * (0.4 + k)));
                 g.lineBetween(x, y, x2, y2);
-            } else {
+            }
+            else {
                 g.fillStyle(s.color, tw);
                 g.fillRect(x, y, s.size, s.size);
             }
         }
     }
 }
-
 function pickStarColor(rng) {
     const roll = rng();
-    if (roll < 0.6) return 0xffffff;
-    if (roll < 0.8) return 0xaaffff;
-    if (roll < 0.95) return 0xffffcc;
+    if (roll < 0.6)
+        return 0xffffff;
+    if (roll < 0.8)
+        return 0xaaffff;
+    if (roll < 0.95)
+        return 0xffffcc;
     return 0x00ffcc;
 }
-
 function mulberry() {
     let t = 0x9E3779B9;
     return function () {
