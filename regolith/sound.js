@@ -1,35 +1,41 @@
 // Regolith - Sound Module (Web Audio, procedural, arcade priorities)
 // The engine is a persistent filtered-noise rumble whose cutoff and gain
 // track throttle -- same idea as Phix tying rumble to enemy scale.
+// scene.sound is a union of three managers; only the Web Audio one has a context
+function soundContext(scene) {
+    const sound = scene.sound;
+    return 'context' in sound ? sound.context : undefined;
+}
 export class SoundManager {
     constructor(scene) {
         this.scene = scene;
         this.disabled = false;
-
         try {
-            this.ctx = scene.sound.context;
-            if (!this.ctx) throw new Error("No Audio Context");
-
+            const ctx = soundContext(scene);
+            if (!ctx)
+                throw new Error("No Audio Context");
+            this.ctx = ctx;
             this.masterGain = this.ctx.createGain();
+            // index.html declares <input type="range" id="vol-slider">: the one element, typed
             let slider = document.getElementById('vol-slider');
+            // .value is typed string; the original relies on JS numeric coercion in `/`
             this.masterGain.gain.value = slider ? (slider.value / 100) : 0.7;
             this.masterGain.connect(this.ctx.destination);
-
             this.slider = slider;
             this.sliderListener = null;
             if (slider) {
                 this.sliderListener = (e) => {
-                    if (this.masterGain) this.masterGain.gain.value = e.target.value / 100;
+                    // the 'input' event's target is the slider; .value is typed string (JS coerces it in `/`)
+                    if (this.masterGain)
+                        this.masterGain.gain.value = e.target.value / 100;
                 };
                 slider.addEventListener('input', this.sliderListener);
             }
-
             this.activeSFX = null;
             this.currentSound = null;
             this.lastPlayTime = {};
-
             this.priorities = {
-                engine: 0,      // lowest: always interruptible
+                engine: 0, // lowest: always interruptible
                 touchdown: 2,
                 yield: 3,
                 crash: 4,
@@ -38,7 +44,6 @@ export class SoundManager {
                 gameover: 7,
                 click: 8
             };
-
             this.buildEngineRumble();
             this.buildRcsHiss();
             this.buildDrillLoop();
@@ -51,12 +56,12 @@ export class SoundManager {
             this.clickBuffer = this.generateClickBuffer();
             this.pingBuffer = this.generatePingBuffer();
             this.revealBuffer = this.generateRevealBuffer();
-        } catch (err) {
+        }
+        catch (err) {
             console.error("SoundManager failed to initialize. Running mute.", err);
             this.disabled = true;
         }
     }
-
     // ----- persistent engine loop -----
     buildEngineRumble() {
         let sr = this.ctx.sampleRate;
@@ -73,7 +78,6 @@ export class SoundManager {
             let sub2 = Math.sin(2 * Math.PI * 87 * t) * 0.18;
             data[i] = Math.tanh((lp * 22 + sub + sub2) * 1.6) * 0.6;
         }
-
         this.engineSrc = null;
         this.engineGain = this.ctx.createGain();
         this.engineGain.gain.value = 0;
@@ -81,11 +85,12 @@ export class SoundManager {
         this.engineFilter.type = 'lowpass';
         this.engineFilter.frequency.value = 400;
         this.engineGain.connect(this.engineFilter);
+        // created by the constructor just before it calls this builder
         this.engineFilter.connect(this.masterGain);
     }
-
     startEngine() {
-        if (this.disabled || this.engineSrc) return;
+        if (this.disabled || this.engineSrc)
+            return;
         let src = this.ctx.createBufferSource();
         src.buffer = this.engineBuffer;
         src.loop = true;
@@ -93,15 +98,17 @@ export class SoundManager {
         src.start();
         this.engineSrc = src;
     }
-
     stopEngine() {
-        if (!this.engineSrc) return;
-        try { this.engineSrc.stop(); } catch (e) {}
+        if (!this.engineSrc)
+            return;
+        try {
+            this.engineSrc.stop();
+        }
+        catch (e) { }
         this.engineSrc.disconnect();
         this.engineSrc = null;
         this.engineGain.gain.value = 0;
     }
-
     // ----- drill loop (M3e / §6.6): a low grinding loop whose pitch tracks
     // siphon rate -- an experienced player hears throughput. One of the
     // concurrent loop layers (engine, drill, hiss; the swarm whine joins in
@@ -113,7 +120,7 @@ export class SoundManager {
         let data = this.drillBuffer.getChannelData(0);
         let phase = 0;
         for (let i = 0; i < n; i++) {
-            phase += 58 / sr;                        // ~58 Hz grind fundamental
+            phase += 58 / sr; // ~58 Hz grind fundamental
             let tooth = (phase % 1) < 0.5 ? 0.7 : -0.7;
             let grit = (Math.random() * 2 - 1) * ((i % 97) < 9 ? 0.55 : 0.12);
             data[i] = Math.tanh(tooth + grit) * 0.5;
@@ -125,11 +132,12 @@ export class SoundManager {
         this.drillFilter.type = 'lowpass';
         this.drillFilter.frequency.value = 260;
         this.drillGain.connect(this.drillFilter);
+        // created by the constructor just before it calls this builder
         this.drillFilter.connect(this.masterGain);
     }
-
     setDrill(rate) {
-        if (this.disabled) return;
+        if (this.disabled)
+            return;
         const active = rate > 0.05;
         if (active && !this.drillSrc) {
             let src = this.ctx.createBufferSource();
@@ -144,12 +152,14 @@ export class SoundManager {
             this.drillGain.gain.setTargetAtTime(active ? 0.22 : 0, this.ctx.currentTime, 0.08);
         }
         if (!active && this.drillSrc && this.drillGain.gain.value < 0.005) {
-            try { this.drillSrc.stop(); } catch (e) {}
+            try {
+                this.drillSrc.stop();
+            }
+            catch (e) { }
             this.drillSrc.disconnect();
             this.drillSrc = null;
         }
     }
-
     // ----- boil-off hiss (M3d's deferral lands here / §6.6): soft noise
     // scaled to how much of the visible strip is actively boiling off
     buildHissLoop() {
@@ -157,7 +167,8 @@ export class SoundManager {
         let n = Math.floor(sr * 1.2);
         this.hissBuffer = this.ctx.createBuffer(1, n, sr);
         let data = this.hissBuffer.getChannelData(0);
-        for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+        for (let i = 0; i < n; i++)
+            data[i] = Math.random() * 2 - 1;
         this.hissSrc = null;
         this.hissGain = this.ctx.createGain();
         this.hissGain.gain.value = 0;
@@ -166,11 +177,12 @@ export class SoundManager {
         this.hissFilter.frequency.value = 3200;
         this.hissFilter.Q.value = 0.7;
         this.hissGain.connect(this.hissFilter);
+        // created by the constructor just before it calls this builder
         this.hissFilter.connect(this.masterGain);
     }
-
     setHiss(level) {
-        if (this.disabled) return;
+        if (this.disabled)
+            return;
         if (level > 0.01 && !this.hissSrc) {
             let src = this.ctx.createBufferSource();
             src.buffer = this.hissBuffer;
@@ -181,7 +193,6 @@ export class SoundManager {
         }
         this.hissGain.gain.setTargetAtTime(level * 0.12, this.ctx.currentTime, 0.25);
     }
-
     // RCS maneuvering thrusters: a thin band-passed gas hiss, gated on firing
     buildRcsHiss() {
         let sr = this.ctx.sampleRate;
@@ -202,12 +213,13 @@ export class SoundManager {
         this.rcsFilter.frequency.value = 2600;
         this.rcsFilter.Q.value = 0.8;
         this.rcsGain.connect(this.rcsFilter);
+        // created by the constructor just before it calls this builder
         this.rcsFilter.connect(this.masterGain);
     }
-
     // on = any RCS port firing this frame
     setRcs(on) {
-        if (this.disabled || !this.rcsGain) return;
+        if (this.disabled || !this.rcsGain)
+            return;
         let now = this.ctx.currentTime;
         if (!on) {
             this.rcsGain.gain.setTargetAtTime(0, now, 0.06);
@@ -223,58 +235,64 @@ export class SoundManager {
         }
         this.rcsGain.gain.setTargetAtTime(0.05, now, 0.04);
     }
-
     // throttle 0..1, fuel-out silences
     updateEngine(throttle, alive) {
-        if (this.disabled) return;
+        if (this.disabled)
+            return;
         if (!alive || throttle <= 0.05) {
-            if (this.engineGain) this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
+            if (this.engineGain)
+                this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
             return;
         }
-        if (!this.engineSrc) this.startEngine();
+        if (!this.engineSrc)
+            this.startEngine();
         let g = 0.12 + 0.5 * throttle;
         this.engineGain.gain.setTargetAtTime(g, this.ctx.currentTime, 0.05);
         this.engineFilter.frequency.setTargetAtTime(240 + 900 * throttle, this.ctx.currentTime, 0.08);
     }
-
     resume() {
-        if (!this.disabled && this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        if (!this.disabled && this.ctx && this.ctx.state === 'suspended')
+            this.ctx.resume();
     }
-
     hardStopCurrent() {
         if (this.activeSFX) {
             this.activeSFX.onended = null;
-            try { this.activeSFX.stop(); } catch (e) {}
+            try {
+                this.activeSFX.stop();
+            }
+            catch (e) { }
             this.activeSFX.disconnect();
             this.activeSFX = null;
         }
         this.currentSound = null;
     }
-
     playSFX(buffer, name, rate = 1) {
-        if (this.disabled) return;
-        if (this.currentSound && this.priorities[name] < this.priorities[this.currentSound]) return;
-
+        if (this.disabled)
+            return;
+        // priorities is a Partial record: a lookup yields a number or undefined, compared exactly as in the JS
+        if (this.currentSound && this.priorities[name] < this.priorities[this.currentSound])
+            return;
         let now = this.ctx.currentTime;
-        if (this.lastPlayTime[name] && now - this.lastPlayTime[name] < 0.08) return;
+        if (this.lastPlayTime[name] && now - this.lastPlayTime[name] < 0.08)
+            return;
         this.lastPlayTime[name] = now;
-
         this.hardStopCurrent();
-
         let src = this.ctx.createBufferSource();
         src.buffer = buffer;
         src.playbackRate.value = rate;
+        // non-null (latent, kept): destroy() nulls masterGain without setting `disabled`,
+        // so a one-shot requested after scene shutdown throws here exactly as the original does
         src.connect(this.masterGain);
-
         this.activeSFX = src;
         this.currentSound = name;
-
         src.onended = () => {
-            if (this.activeSFX === src) { this.activeSFX = null; this.currentSound = null; }
+            if (this.activeSFX === src) {
+                this.activeSFX = null;
+                this.currentSound = null;
+            }
         };
         src.start();
     }
-
     playTouchdown() { this.playSFX(this.touchdownBuffer, "touchdown", 1); }
     playCrash() { this.playSFX(this.crashBuffer, "crash", 1); }
     playLegYield() { this.playSFX(this.warnBuffer, "yield", 0.8); }
@@ -283,19 +301,21 @@ export class SoundManager {
     playGameOver() { this.playSFX(this.gameOverBuffer, "gameover"); }
     playWarn() { this.playSFX(this.warnBuffer, "click", 1.2); }
     playClick() { this.playSFX(this.clickBuffer, "click", 1); }
-
     stopAll() {
-        if (this.disabled) return;
+        if (this.disabled)
+            return;
         this.hardStopCurrent();
         this.stopEngine();
         this.setRcs(false);
         if (this.rcsSrc) {
-            try { this.rcsSrc.stop(); } catch (e) {}
+            try {
+                this.rcsSrc.stop();
+            }
+            catch (e) { }
             this.rcsSrc.disconnect();
             this.rcsSrc = null;
         }
     }
-
     destroy() {
         this.stopAll();
         if (this.slider && this.sliderListener) {
@@ -303,11 +323,13 @@ export class SoundManager {
             this.sliderListener = null;
         }
         if (this.masterGain) {
-            try { this.masterGain.disconnect(); } catch (e) {}
+            try {
+                this.masterGain.disconnect();
+            }
+            catch (e) { }
             this.masterGain = null;
         }
     }
-
     // ----- buffers -----
     // radar ping (M3c): a downward chirp -- the search phase's voice.
     generatePingBuffer() {
@@ -324,7 +346,6 @@ export class SoundManager {
         }
         return buf;
     }
-
     // claim reveal: a short clean blip; playSFX rate scales pitch with the
     // claim's mass (bigger pocket = lower voice -- size is audible, §4.2)
     generateRevealBuffer() {
@@ -339,10 +360,8 @@ export class SoundManager {
         }
         return buf;
     }
-
     playPing() { this.playSFX(this.pingBuffer, 'ping', 1); }
     playReveal(rate) { this.playSFX(this.revealBuffer, 'reveal', rate); }
-
     generateTouchdownBuffer() {
         let sr = this.ctx.sampleRate;
         let dur = 0.5;
@@ -360,7 +379,6 @@ export class SoundManager {
         }
         return buffer;
     }
-
     generateCrashBuffer() {
         let sr = this.ctx.sampleRate;
         let dur = 1.1;
@@ -380,7 +398,6 @@ export class SoundManager {
         }
         return buffer;
     }
-
     generateClearBuffer() {
         let sr = this.ctx.sampleRate;
         let n = sr;
@@ -399,7 +416,6 @@ export class SoundManager {
         }
         return buffer;
     }
-
     generateGameOverBuffer() {
         let sr = this.ctx.sampleRate;
         let dur = 2.0;
@@ -419,7 +435,6 @@ export class SoundManager {
         }
         return buffer;
     }
-
     generateWarnBuffer() {
         let sr = this.ctx.sampleRate;
         let dur = 0.22;
@@ -434,7 +449,6 @@ export class SoundManager {
         }
         return buffer;
     }
-
     generateClickBuffer() {
         let sr = this.ctx.sampleRate;
         let dur = 0.05;

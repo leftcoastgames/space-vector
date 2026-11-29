@@ -10,84 +10,73 @@ import { Predictor } from './prediction.js';
 import { SoundManager } from './sound.js';
 import { TwinkleFX } from './fx.js';
 import { Controls } from './controls.js';
-
 const COLOR = {
     ui: 0x00ffcc,
     warn: 0xffcc00,
     danger: 0xff4444
 };
-
 // landing camera tuning (M1f rework): the zoom range + the low-and-slow gate.
 // altMax 140px at a clean 26px/s descent ~= 5s of zoom-in lead ("the last few
 // seconds of a landing"); spdMax 40px/s covers clean approaches (vy 26 + vx 20
 // ~= 33) while excluding fast low passes.
-const CAM_ZOOM_OUT = VIEW_W / W;   // 0.5: the min-zoom full-strip view
-const CAM_ZOOM_IN = 2.0;           // the landing view
-const CAM_ALT_MAX = 140;           // px AGL where the zoom-in gate starts opening
-const CAM_SPD_MAX = 40;            // px/s speed where the gate starts opening
-
+const CAM_ZOOM_OUT = VIEW_W / W; // 0.5: the min-zoom full-strip view
+const CAM_ZOOM_IN = 2.0; // the landing view
+const CAM_ALT_MAX = 140; // px AGL where the zoom-in gate starts opening
+const CAM_SPD_MAX = 40; // px/s speed where the gate starts opening
 class RegolithScene extends Phaser.Scene {
     constructor() {
         super('regolith');
     }
-
     preload() {
         this.load.on('loaderror', (file) => {
             console.error('Phaser asset failed to load:', file.src);
             window.showFatalError('Asset: ' + file.src);
         });
     }
-
     create(data = {}) {
         try {
             this.level = data.level || 1;
             this.score = data.score || 0;
             this.highScore = 0;
-            this.run = getRun();            // the run outlives probes (M1d)
+            this.run = getRun(); // the run outlives probes (M1d)
             this.sorties = this.run.sorties;
-            this.world = this.run.world;    // world spec: geology + gravPx (M2c)
-            this.ship = SHIPS.RL1;          // ship spec: thrust/mass/Isp (M2c)
+            this.world = this.run.world; // world spec: geology + gravPx (M2c)
+            this.ship = SHIPS.RL1; // ship spec: thrust/mass/Isp (M2c)
             this.legsYielded = 0;
-            try { this.highScore = parseInt(localStorage.getItem('regolithHighScore') || '0', 10) || 0; } catch (e) {}
-
+            try {
+                this.highScore = parseInt(localStorage.getItem('regolithHighScore') || '0', 10) || 0;
+            }
+            catch (e) { }
             this.gameState = 'READY';
             this.levelConf = LEVELS[this.level] || LEVELS[1];
-
             // graphics layers (depth: stars -10, terrain 2, beacons 4, flame 10,
             // lander 11, scrape 12, prediction 15, verdict text 16, dust 20, ui 60)
             this.padG = this.add.graphics().setDepth(1);
             this.uiG = this.add.graphics().setDepth(60);
-
             this.terrain = new Regolith(this);
             this.buildLevelGeometry();
-
             this.twinkle = new TwinkleFX(this);
             this.twinkle.createStars(100);
-
             this.predictor = new Predictor(this);
-
             this.controls = new Controls(this);
             this.controls.onAdvance = () => this.advance();
+            // non-null: the game is created with keyboard input enabled (default), so the plugin exists
             this.input.keyboard.on('keydown-ENTER', () => this.requestRestart());
+            // non-null: same keyboard plugin as above
             this.input.keyboard.on('keydown-SPACE', () => this.advance());
-
             this.lander = null;
             this.landingTimer = 0;
             this.winnerTimer = 0;
             this.deathTimer = 0;
             this.warningFlash = 0;
-
             // text pool for per-frame labels (verdict + PNR)
             this.labelPool = {};
-
             this.titleText = this.add.text(VIEW_W / 2, 210, 'REGOLITH', { fontFamily: 'Courier New', fontSize: '48px', color: '#00ffcc' }).setOrigin(0.5).setDepth(61);
             this.levelNameText = this.add.text(VIEW_W / 2, 260, this.levelConf.name, { fontFamily: 'Courier New', fontSize: '18px', color: '#ffffff' }).setOrigin(0.5).setDepth(61);
             this.promptText = this.add.text(VIEW_W / 2, 300, 'CLICK OR TAP TO LAUNCH', { fontFamily: 'Courier New', fontSize: '20px', color: '#ffffff' }).setOrigin(0.5).setDepth(61);
-
             this.resultText = this.add.text(VIEW_W / 2, 240, '', { fontFamily: 'Courier New', fontSize: '36px', color: '#ffffff' }).setOrigin(0.5).setDepth(61).setVisible(false);
             this.resultSubText = this.add.text(VIEW_W / 2, 285, '', { fontFamily: 'Courier New', fontSize: '16px', color: '#aaaaaa', align: 'center' }).setOrigin(0.5).setDepth(61).setVisible(false);
             this.nextText = this.add.text(VIEW_W / 2, 330, 'CLICK OR TAP TO CONTINUE', { fontFamily: 'Courier New', fontSize: '16px', color: '#00ffcc' }).setOrigin(0.5).setDepth(61).setVisible(false);
-
             // single camera: it renders the 2x world zoomed, and the HUD layer
             // is drawn each frame in world space with the camera transform
             // folded in (uiG.setPosition/setScale + layoutUI), so the HUD
@@ -96,18 +85,19 @@ class RegolithScene extends Phaser.Scene {
             const spawnX = this.levelConf.spawn.x;
             this.cameras.main.setZoom(CAM_ZOOM_OUT);
             this.cameras.main.centerOn(spawnX, H / 2);
-            this.camCX = spawnX; this.camCY = H / 2; this.camZoom = CAM_ZOOM_OUT;
-            this.followX = spawnX;   // window-slide target (probe x when playing)
-
+            this.camCX = spawnX;
+            this.camCY = H / 2;
+            this.camZoom = CAM_ZOOM_OUT;
+            this.followX = spawnX; // window-slide target (probe x when playing)
             this.soundManager = new SoundManager(this);
             this.events.once('shutdown', () => this.soundManager.destroy());
-
             this.refreshHUD();
             window.gameLoaded = true;
             window.__rgScene = this; // debug/testing bridge
             // devkit bridge (tools/regolith-devkit harnesses): deterministic
             // digests + snapshots for scenario asserts. Queried only by tests;
             // inert in normal play. House pattern: hivestrike's window.__hive.
+            // The literal is typed as RgBridge (page.d.ts) through the window.__rg declaration.
             const rgScene = this;
             window.__rg = {
                 version: 1,
@@ -171,17 +161,18 @@ class RegolithScene extends Phaser.Scene {
                 // optional span (default: the window), LIVE boil-off mass
                 deposits(x0Opt, x1Opt) {
                     const s = rgScene;
-                    if (!s.terrain || !s.world) return null;
+                    if (!s.terrain || !s.world)
+                        return null;
                     const x0 = x0Opt != null ? x0Opt : s.terrain.winX0;
                     const x1 = x1Opt != null ? x1Opt : x0 + s.terrain.winCols;
                     const now = s.run.elapsedS;
                     return resolveDeposits(s.run, s.world.seed, x0, x1, s.world)
                         .map((d) => ({ id: d.id, type: d.type, cx: +d.cx.toFixed(1),
-                            baseKg: d.baseKg != null ? d.baseKg : d.massKg,
-                            massKg: +liveMassKg(d, now).toFixed(2),
-                            halfLifeS: d.halfLifeS,
-                            discovered: !!d.discovered, exposed: d.exposedAtS != null,
-                            dead: claimDead(d, now), erupts: d.erupts }));
+                        baseKg: d.baseKg != null ? d.baseKg : d.massKg,
+                        massKg: +liveMassKg(d, now).toFixed(2),
+                        halfLifeS: d.halfLifeS,
+                        discovered: !!d.discovered, exposed: d.exposedAtS != null,
+                        dead: claimDead(d, now), erupts: d.erupts }));
                 },
                 // fresh run: resets run state and restarts the scene on it
                 // (debug/title-screen seam; the only remaining scene.restart)
@@ -196,69 +187,77 @@ class RegolithScene extends Phaser.Scene {
                 // run-to-run identity net lives in the Node simtrace harness.
                 terrainHash() {
                     const t = rgScene.terrain;
-                    if (!t || !t.hcol) return null;
+                    if (!t || !t.hcol)
+                        return null;
                     let h = 0x811c9dc5;
                     const byte = (b) => { h ^= b & 255; h = Math.imul(h, 16777619) >>> 0; };
                     for (let i = 0; i < t.hcol.length; i++) {
                         const v = Math.round(t.hcol[i] * 4) | 0;
-                        byte(v & 255); byte((v >>> 8) & 255); byte(t.mat[i]);
+                        byte(v & 255);
+                        byte((v >>> 8) & 255);
+                        byte(t.mat[i]);
                     }
                     if (t.dust) {
                         const c = t.dust.count | 0;
-                        byte(c & 255); byte((c >>> 8) & 255); byte((c >>> 16) & 255);
+                        byte(c & 255);
+                        byte((c >>> 8) & 255);
+                        byte((c >>> 16) & 255);
                     }
                     return (h >>> 0).toString(16);
                 },
             };
-        } catch (err) {
+        }
+        catch (err) {
             console.error('Scene create() failed:', err);
+            // the catch binding is unknown; the original reads .message off it
             window.showFatalError(err.message);
         }
     }
-
     // ----- level geometry helpers -----
-
     buildLevelGeometry() {
         // the strip: infinite, deterministic, pads embedded as structures.
         // Journals come from the run (M1d): carried across probe reissue so
         // your digging outlives your landings, and re-attached post-build so
         // run and terrain share one journal Map.
         this.terrain.buildStrip(this.run.world, this.levelConf.spawn.x, this.run.journals);
-        this.depositLayer = new DepositLayer(this, this.run);   // claim markers (M3b)
-        this.radar = new RadarState();                          // ping charges + wavefronts (M3c)
-        this.drill = newDrillState();                           // extraction state (M3e)
-        this.drillEnabled = true;                               // touch DRILL toggle (§6.5)
-        this.radarGfx = this.add.graphics().setDepth(7);        // wavefront rings, world space
+        this.depositLayer = new DepositLayer(this, this.run); // claim markers (M3b)
+        this.radar = new RadarState(); // ping charges + wavefronts (M3c)
+        this.drill = newDrillState(); // extraction state (M3e)
+        this.drillEnabled = true; // touch DRILL toggle (§6.5)
+        this.radarGfx = this.add.graphics().setDepth(7); // wavefront rings, world space
         this.run.journals = this.terrain.journals;
         // pad marker slabs sit ON the terrain (drawn under dust)
         this.padG.clear();
         let level = this.levelConf;
         if (level.pads) {
             for (let p of level.pads) {
+                // as (x2): the original reads this.h, a member the scene does not have, so depth is
+                // NaN and never used; the statement is kept verbatim (its initializer is not provably pure)
                 let depth = this.h - p.top; // 468 -> 600 - 468 = 132
+                void depth;
                 this.padG.lineStyle(2, 0x00ffcc, 0.9);
                 this.padG.lineBetween(p.x0, p.top, p.x1, p.top);
                 // pad fill rendered by the CA bedrock; just outline it
             }
         }
     }
-
     // ----- flow -----
-
     advance() {
-        if (this.gameState === 'READY') { this.startSortie(); return; }
-        if (this.gameState === 'RESULT') this.continueFromResult();
+        if (this.gameState === 'READY') {
+            this.startSortie();
+            return;
+        }
+        if (this.gameState === 'RESULT')
+            this.continueFromResult();
     }
-
     startSortie() {
         this.titleText.setVisible(false);
         this.levelNameText.setVisible(false);
         this.promptText.setVisible(false);
         this.soundManager.resume();
-
         let sp = this.levelConf.spawn;
-        this.radar.reset();                     // fresh probe, fresh charges
-        this.drill = newDrillState();           // fresh probe, cold drill
+        this.radar.reset(); // fresh probe, fresh charges
+        this.drill = newDrillState(); // fresh probe, cold drill
         this.touchToasted = false;
         this.lander = new Lander(this, sp.x, sp.y, sp.vx, sp.vy);
         this.gameState = 'PLAYING';
@@ -267,7 +266,6 @@ class RegolithScene extends Phaser.Scene {
         this.landingTimer = 0;
         this.refreshHUD();
     }
-
     requestRestart() {
         if (this.gameState === 'PLAYING' || this.gameState === 'RESULT') {
             // R abandons the probe and reissues a fresh one -- same world, same
@@ -275,7 +273,6 @@ class RegolithScene extends Phaser.Scene {
             this.reissueProbe();
         }
     }
-
     // M1d: reissue the probe WITHOUT touching the world. The terrain (and its
     // journals) persist across probes -- your crater outlives your landings.
     // No scene.restart anywhere in the sortie loop anymore; scene.restart is
@@ -284,7 +281,10 @@ class RegolithScene extends Phaser.Scene {
         this.soundManager.stopEngine();
         this.soundManager.setRcs(false);
         this.terrain.clearPlume();
-        if (this.lander) { this.lander.destroy(); this.lander = null; }
+        if (this.lander) {
+            this.lander.destroy();
+            this.lander = null;
+        }
         this.hideLabels();
         this.resultText.setVisible(false);
         this.resultSubText.setVisible(false);
@@ -296,26 +296,27 @@ class RegolithScene extends Phaser.Scene {
         this.followX = this.levelConf.spawn.x;
         this.refreshHUD();
     }
-
     onLegYield(leg) {
         // a skid corner over-stressed on touchdown: that corner loses grip
         this.legsYielded++;
         this.soundManager.playLegYield();
+        // non-null (x2): only Lander.integrate() calls this, so the scene's lander exists
         this.showFloatText(legMountX(this.lander, leg), this.lander.y + 20, 'HULL STRESS', 0xff8800);
     }
-
     hullImpact(p) {
-        if (this.gameState !== 'PLAYING') return;
+        if (this.gameState !== 'PLAYING')
+            return;
+        // non-null (x5): only Lander.integrate() calls this, so the scene's lander exists
         let speed = Math.hypot(this.lander.vx, this.lander.vy);
         if (speed > 40) {
             this.finishCrash(p);
-        } else {
+        }
+        else {
             // gentle belly contact: bounce off lightly, keep flying
             this.lander.vy = -Math.abs(this.lander.vy) * 0.25;
-            this.lander.y -= 2;
+            this.lander.y -= 2; // non-null: same caller invariant as above
         }
     }
-
     finishBanked() {
         // M2f: climbed out of the world top -- the haul is banked aboard the
         // off-screen ship. Score is purely banked cargo value (M3 wires the
@@ -326,9 +327,10 @@ class RegolithScene extends Phaser.Scene {
         this.showResult('BANKED', '#66ff66', 'HAUL SECURED -- CLIMB AND REPEAT', false);
         this.refreshHUD();
     }
-
     finishCrash(p, cause = 'HULL INTEGRITY LOST') {
         this.gameState = 'CRASHED';
+        // non-null: every caller holds a probe (hullImpact via Lander.integrate, the lander-guarded
+        // checkLanding / burial branches, and onVolatileIgnite's own `this.lander &&` test)
         this.lander.dead = true;
         this.terrain.clearPlume();
         this.terrain.explosion(p.x, p.y, 16);
@@ -338,26 +340,26 @@ class RegolithScene extends Phaser.Scene {
         this.showResult('CRASHED', '#ff4444', cause, true);
         this.refreshHUD();
     }
-
     // radar ping (M3c): X / the PING button. Fires from the probe's position;
     // the crossing reveal happens in update() when the wavefront passes a claim.
     tryPing() {
-        if (this.gameState !== 'PLAYING' || !this.lander) return;
+        if (this.gameState !== 'PLAYING' || !this.lander)
+            return;
         const w = this.radar.fire(this.lander.x, this.lander.y);
-        if (w) this.soundManager.playPing();
+        if (w)
+            this.soundManager.playPing();
     }
-
     // volatile ignition (M3a): terrain has already blasted the pocket; the
     // scene's job is legibility (§4.1: the death names its cause in one line)
     // and the physical consequence -- a probe inside the blast dies of it.
     onVolatileIgnite(x, y, label) {
-        if (this.gameState !== 'PLAYING') return;
+        if (this.gameState !== 'PLAYING')
+            return;
         this.igniteFlash = { text: label + ' IGNITION', until: this.time.now + 1200 };
         if (this.lander && Math.hypot(this.lander.x - x, this.lander.y - y) < 48) {
             this.finishCrash({ x: this.lander.x, y: this.lander.y }, label + ' IGNITION');
         }
     }
-
     touchdown(verdict) {
         // M3e: a safe landing is no longer sortie-terminal -- the loop is
         // land, drill, lift, bank (§4.4; §6.5 makes DRILLING a sub-state of
@@ -365,42 +367,44 @@ class RegolithScene extends Phaser.Scene {
         // the probe stays down on its skids, controllable. Only a crash or
         // banking ends the sortie now. The old pad-landing score retires with
         // it -- the design's score ruling is purely banked cargo value (3f).
+        // non-null: every caller runs inside a `this.lander` truthy branch
         const L = this.lander;
-        if (this.touchToasted) return;
+        if (this.touchToasted)
+            return;
         this.touchToasted = true;
         if (verdict === LAND_VERDICTS.VSAFE) {
             this.soundManager.playTouchdown();
             this.showFloatText(L.x, L.y - 44, 'TOUCHDOWN -- CLEAN', 0x66ff66);
-        } else if (verdict === LAND_VERDICTS.VDAMAGED) {
+        }
+        else if (verdict === LAND_VERDICTS.VDAMAGED) {
             this.soundManager.playDamage();
-            this.showFloatText(L.x, L.y - 44,
-                this.legsYielded > 0 ? 'HARD -- ' + this.legsYielded + ' STRUT(S)' : 'HARD LANDING', 0xff8800);
-        } else {
+            this.showFloatText(L.x, L.y - 44, this.legsYielded > 0 ? 'HARD -- ' + this.legsYielded + ' STRUT(S)' : 'HARD LANDING', 0xff8800);
+        }
+        else {
             this.soundManager.playTouchdown();
             this.showFloatText(L.x, L.y - 44, 'TOUCHDOWN', 0x9fe8ff);
         }
         this.refreshHUD();
     }
-
     punctureGeode(claim) {
         // Table 4's geyser wildcard: the puncture is pure physics -- blast,
         // carve, dust, and a proximity impulse that can be ridden as a free
         // launch or turned into a crash. No direct damage: the world's
         // hazards are all physics here, just like the drones' soft push.
+        // non-null: every caller runs inside a `this.lander` truthy branch
         const L = this.lander;
         const dx = Math.round(L.x), sy = this.terrain.surfaceYAt(dx);
         this.terrain.explosion(dx, sy + 12, 26);
         this.terrain.carve(dx, sy + 16, 12, false);
         this.soundManager.playCrash();
-        if (L.anchored) L.unAnchor();          // the blast releases the pin
+        if (L.anchored)
+            L.unAnchor(); // the blast releases the pin
         L.vy = -DRILL.geodeImpulse;
         L.vx += (Math.random() - 0.5) * 30;
         L.onGround = false;
         this.run.depositState.set(claim.id, { ...claim, puncturedAt: this.run.elapsedS });
         this.showFloatText(L.x, L.y - 60, 'GEODE ERUPTION', 0xffcc66);
     }
-
-
     showResult(title, color, sub, isDeath) {
         this.resultText.setText(title).setColor(color).setVisible(true);
         this.resultSubText.setText(sub).setVisible(true);
@@ -412,18 +416,18 @@ class RegolithScene extends Phaser.Scene {
         this.input.enabled = false;
         this.time.delayedCall(700, () => { this.input.enabled = true; });
     }
-
     continueFromResult() {
         this.reissueProbe();
     }
-
     saveHighScore() {
         if (this.score > this.highScore) {
             this.highScore = this.score;
-            try { localStorage.setItem('regolithHighScore', String(this.highScore)); } catch (e) {}
+            try {
+                localStorage.setItem('regolithHighScore', String(this.highScore));
+            }
+            catch (e) { }
         }
     }
-
     showFloatText(x, y, str, color) {
         // screen-anchored: created at the ship's projected position, scaled
         // to stay 1:1 on screen for the life of the float
@@ -431,7 +435,6 @@ class RegolithScene extends Phaser.Scene {
         let t = this.add.text(this.uiX(x), this.uiY(y), str, { fontFamily: 'Courier New', fontSize: '14px', color: '#' + color.toString(16).padStart(6, '0') }).setOrigin(0.5).setScale(s).setDepth(70);
         this.tweens.add({ targets: t, y: t.y - 24 * s, alpha: 0, duration: 900, ease: 'Quad.out', onComplete: () => t.destroy() });
     }
-
     // label pool used by the predictor (avoids per-frame text churn).
     // Labels anchor to world-space markers, so they render on the zoomed
     // gameplay camera alongside the diamonds and rings.
@@ -441,22 +444,22 @@ class RegolithScene extends Phaser.Scene {
         if (!t || !t.active) {
             t = this.add.text(x, y, str, { fontFamily: 'Courier New', fontSize: '12px', color: css }).setOrigin(0, 0.5).setDepth(16);
             this.labelPool[key] = t;
-        } else {
+        }
+        else {
             t.setText(str).setColor(css).setPosition(Math.round(x), Math.round(y));
         }
         t.visible = true;
         return t;
     }
-
     hideLabels() {
-        for (let k in this.labelPool) this.labelPool[k].visible = false;
+        for (let k in this.labelPool)
+            this.labelPool[k].visible = false;
     }
-
     hidePoolLabel(key) {
         let t = this.labelPool[key];
-        if (t) t.visible = false;
+        if (t)
+            t.visible = false;
     }
-
     // ----- screen-space UI helpers -----
     // Phaser pivots zoom at the view center: a world point renders at
     // screen = (world - (scroll + VIEW/2)) * zoom + VIEW/2. These map
@@ -471,10 +474,12 @@ class RegolithScene extends Phaser.Scene {
         return c.scrollY + VIEW_H / 2 + (sy - VIEW_H / 2) / c.zoom;
     }
     uiScale() { return 1 / this.cameras.main.zoom; }
-
     layoutUI() {
         let s = this.uiScale();
-        let place = (t, sx, sy) => { if (t) { t.setPosition(this.uiX(sx), this.uiY(sy)); t.setScale(s); } };
+        let place = (t, sx, sy) => { if (t) {
+            t.setPosition(this.uiX(sx), this.uiY(sy));
+            t.setScale(s);
+        } };
         place(this.titleText, VIEW_W / 2, 210);
         place(this.levelNameText, VIEW_W / 2, 260);
         place(this.promptText, VIEW_W / 2, 300);
@@ -482,30 +487,28 @@ class RegolithScene extends Phaser.Scene {
         place(this.resultSubText, VIEW_W / 2, 285);
         place(this.nextText, VIEW_W / 2, 330);
     }
-
     // ----- per-frame -----
-
     update(time, delta) {
         // frame-delta guard: a non-finite or negative delta (Phaser's first
         // frame after a context loss can deliver one) would poison the whole
         // sim with NaN in a single pass -- skip the frame instead.
         let dt = Math.min(delta / 1000, 0.05);
-        if (!Number.isFinite(dt) || dt <= 0) return;
-
-        this.run.elapsedS += dt;   // the run clock (M3d): decay reads are closed-form off it
+        if (!Number.isFinite(dt) || dt <= 0)
+            return;
+        this.run.elapsedS += dt; // the run clock (M3d): decay reads are closed-form off it
         this.twinkle.update(time, dt);
-        this.terrain.slideTo(this.followX);   // window follows the probe (page-granular)
-        if (this.depositLayer) this.depositLayer.update(time);   // claim markers (M3b)
+        this.terrain.slideTo(this.followX); // window follows the probe (page-granular)
+        if (this.depositLayer)
+            this.depositLayer.update(time); // claim markers (M3b)
         // radar (M3c): wavefronts advance; a claim the front crosses flips its
         // discovered flag IN THE RUN (survives reissue) and chirps back -- the
         // reveal blip's pitch scales with the pocket's mass (size is audible).
         if (this.gameState === 'PLAYING' && this.radar) {
-            const revealed = this.radar.update(dt,
-                (x0, x1) => resolveDeposits(this.run, this.world.seed, x0, x1, this.world),
-                (x) => this.terrain.surfaceYAt(x | 0));
+            const revealed = this.radar.update(dt, (x0, x1) => resolveDeposits(this.run, this.world.seed, x0, x1, this.world), (x) => this.terrain.surfaceYAt(x | 0));
             for (const d of revealed) {
                 const live = getDeposit(this.run, this.world.seed, d.id, this.world, d.cx - 400, d.cx + 400);
-                if (live) live.discovered = true;
+                if (live)
+                    live.discovered = true;
                 this.soundManager.playReveal(1 + 1.5 / Math.max(20, d.massKg));
             }
             const rg = this.radarGfx;
@@ -522,12 +525,12 @@ class RegolithScene extends Phaser.Scene {
         // itself is a closed-form read off run.elapsedS.
         tickExposure(this.run, this.terrain, this.world.seed, this.world, dt);
         this.terrain.update(time, dt);
-
         if (this.gameState === 'PLAYING' && this.lander) {
             this.followX = this.lander.x;
             this.lander.update(time, dt, this.world.gravPx);
             // banking (M2f): climbed out of the world top with upward speed
-            if (this.lander.y <= 0 && this.lander.vy < 0) this.finishBanked();
+            if (this.lander.y <= 0 && this.lander.vy < 0)
+                this.finishBanked();
             // ascent margin cache (M2e): the climb sim runs at ~2Hz, not per frame
             this.marginT = (this.marginT || 0) + dt;
             if (this.marginT >= 0.5 || this.ascentMarginState === undefined) {
@@ -546,9 +549,11 @@ class RegolithScene extends Phaser.Scene {
             if (this.drillEnabled !== false && !dr.engaged && L2.settled()) {
                 const found = claimUnderProbe(this.run, this.world.seed, this.world, L2.x);
                 if (found) {
+                    // non-null (latent, kept): the original dereferences the lookup without a null check
                     const stored = getDeposit(this.run, this.world.seed, found.id, this.world, found.cx - 500, found.cx + 500);
                     const recent = stored.puncturedAt != null && this.run.elapsedS - stored.puncturedAt < 3;
-                    if (stored.erupts && !recent) this.punctureGeode(stored);
+                    if (stored.erupts && !recent)
+                        this.punctureGeode(stored);
                     else if (!stored.erupts) {
                         // deployT is sticky per probe: a bounce that breaks
                         // settled() must not restart the deploy animation --
@@ -556,7 +561,8 @@ class RegolithScene extends Phaser.Scene {
                         // also REVEALS what it hits: a drilled claim is
                         // discovered, so its exposure stamp can fire once the
                         // bore surfaces the volatile (the boil clock starts).
-                        dr.engaged = stored; dr.fired = false;
+                        dr.engaged = stored;
+                        dr.fired = false;
                         stored.discovered = true;
                         this.showFloatText(L2.x, L2.y - 56, 'DRILL DEPLOYED', 0x9fe8ff);
                     }
@@ -568,21 +574,26 @@ class RegolithScene extends Phaser.Scene {
                     dr.engaged = null;
                     this.fullCued = false;
                     this.soundManager.setDrill(0);
-                } else {
+                }
+                else {
                     L2.drilling = true;
                     const ev = stepDrill(dr, L2, this.terrain, cl, this.run, this.world.seed, this.world, dt);
                     this.soundManager.setDrill(dr.deployT >= DRILL.deployS ? dr.rate : 0);
-                    if (ev.full && !this.fullCued) { this.fullCued = true; this.showFloatText(L2.x, L2.y - 56, 'HOLD FULL', 0xffcc66); }
+                    if (ev.full && !this.fullCued) {
+                        this.fullCued = true;
+                        this.showFloatText(L2.x, L2.y - 56, 'HOLD FULL', 0xffcc66);
+                    }
                     if (ev.ignited) {
                         const ix = Math.round(cl.cx), iy = this.terrain.surfaceYAt(ix) + 10;
-                        drainMass(cl, this.run.elapsedS, 1e9);   // the pocket detonates: stripped
+                        drainMass(cl, this.run.elapsedS, 1e9); // the pocket detonates: stripped
                         this.terrain.explosion(ix, iy, 40);
                         dr.engaged = null;
                         this.soundManager.setDrill(0);
                         this.onVolatileIgnite(ix, iy, DEPOSITS.TYPES[cl.type].label);
                     }
                 }
-            } else {
+            }
+            else {
                 coolDrill(dr, dt);
                 this.soundManager.setDrill(0);
             }
@@ -593,22 +604,25 @@ class RegolithScene extends Phaser.Scene {
             // §6.6 boil-off hiss: exposed, live claims in the window
             this.soundManager.setHiss(this.boilHissLevel());
             // burial (M3h): an anchored probe that let a landslide feed sand over
-        // its skids. Tolerable while shallow (warning); past the limit the
-        // probe is buried and lost -- legible, and it was watchable the
-        // whole time.
-        if (this.lander.anchored && this.lander.burialPx > 0) {
-            if (this.lander.burialPx >= BURIAL.dead) {
-                this.finishCrash({ x: this.lander.x, y: this.lander.y }, 'BURIED');
-            } else if (this.lander.burialPx >= BURIAL.warn && !this.burialWarned) {
-                this.burialWarned = true;
-                this.showFloatText(this.lander.x, this.lander.y - 56, 'SAND RISING -- LIFT OFF', 0xffcc66);
+            // its skids. Tolerable while shallow (warning); past the limit the
+            // probe is buried and lost -- legible, and it was watchable the
+            // whole time.
+            if (this.lander.anchored && this.lander.burialPx > 0) {
+                if (this.lander.burialPx >= BURIAL.dead) {
+                    this.finishCrash({ x: this.lander.x, y: this.lander.y }, 'BURIED');
+                }
+                else if (this.lander.burialPx >= BURIAL.warn && !this.burialWarned) {
+                    this.burialWarned = true;
+                    this.showFloatText(this.lander.x, this.lander.y - 56, 'SAND RISING -- LIFT OFF', 0xffcc66);
+                }
             }
-        } else if (this.lander.burialPx < BURIAL.warn * 0.5) {
-            this.burialWarned = false;
-        }
-        this.checkLanding(time, dt);
+            else if (this.lander.burialPx < BURIAL.warn * 0.5) {
+                this.burialWarned = false;
+            }
+            this.checkLanding(time, dt);
             this.checkFallenDust();
-        } else {
+        }
+        else {
             this.predictor.update(time, dt); // clears its graphics
             this.hideLabels();
             if (this.gameState === 'CRASHED') {
@@ -618,7 +632,6 @@ class RegolithScene extends Phaser.Scene {
             this.soundManager.updateEngine(0, false);
             this.soundManager.setRcs(false);
         }
-
         // ----- landing camera (M1f rework) -----
         // The ship is always center frame: x follows exactly (the strip is
         // infinite), y follows but clamps to the world's vertical extent so
@@ -642,19 +655,20 @@ class RegolithScene extends Phaser.Scene {
             const target = CAM_ZOOM_OUT + (CAM_ZOOM_IN - CAM_ZOOM_OUT) * k;
             // ease; zoom-out slightly faster so ascents open up promptly
             this.camZoom += (target - this.camZoom) * Math.min(1, dt * (target < this.camZoom ? 3.0 : 2.0));
-        } else {
+        }
+        else {
             // menus/results hold the full-map view over the probe's region
-            tx = this.followX; ty = H / 2;
+            tx = this.followX;
+            ty = H / 2;
             this.camZoom += (CAM_ZOOM_OUT - this.camZoom) * Math.min(1, dt * 2);
         }
-        this.camCX = tx; this.camCY = ty;   // the ship is center frame all the time
+        this.camCX = tx;
+        this.camCY = ty; // the ship is center frame all the time
         cam.zoom = this.camZoom;
         cam.centerOn(this.camCX, this.camCY);
-
         this.drawHUD(time, dt);
         this.layoutUI();
     }
-
     // the landing gate: 1 when the probe is both low AND slow (zoom in), 0
     // otherwise (zoom out) -- smoothstep in both axes so the blend never
     // flaps at the thresholds. Pure function, exposed for the scenariotest.
@@ -665,11 +679,11 @@ class RegolithScene extends Phaser.Scene {
         };
         return smooth01((CAM_ALT_MAX - agl) / CAM_ALT_MAX) * smooth01((CAM_SPD_MAX - spd) / CAM_SPD_MAX);
     }
-
-    checkLanding(time, dt) {
+    checkLanding(_time, dt) {
+        // non-null: the only caller runs inside a `this.lander` truthy branch
         let L = this.lander;
-        if (L.dead) return;
-
+        if (L.dead)
+            return;
         // judged only once per sortie, on the first-contact impact state
         if (L.onGround) {
             this.landingTimer += dt;
@@ -677,36 +691,40 @@ class RegolithScene extends Phaser.Scene {
             if (this.landingTimer > 0.6 && !this.touchToasted) {
                 let verdict = L.assessLanding();
                 this.lastVerdict = verdict;
-                if (verdict === LAND_VERDICTS.VCRASHED) this.finishCrash({ x: L.x, y: L.y + 12 });
-                else this.touchdown(verdict);
+                if (verdict === LAND_VERDICTS.VCRASHED)
+                    this.finishCrash({ x: L.x, y: L.y + 12 });
+                else
+                    this.touchdown(verdict);
             }
-        } else {
+        }
+        else {
             // brief hops off the legs shouldn't fully reset the settle clock
             this.landingTimer = Math.max(0, this.landingTimer - dt * 1.5);
-            if (this.landingTimer <= 0) this.touchToasted = false;
+            if (this.landingTimer <= 0)
+                this.touchToasted = false;
         }
     }
-
     checkFallenDust() {
         // dust resting on pads slowly buries them (self-inflicted hazard)
     }
-
     boilHissLevel() {
         // §6.6: a soft hiss scaled to decay rate -- every exposed, live
         // claim in the window contributes; capped so a crowded strip saturates
-        if (!this.terrain || !this.world) return 0;
+        if (!this.terrain || !this.world)
+            return 0;
         const x0 = this.terrain.winX0, x1 = x0 + this.terrain.winCols;
         const now = this.run.elapsedS;
         let n = 0;
         for (const d of resolveDeposits(this.run, this.world.seed, x0, x1, this.world)) {
-            if (d.exposedAtS != null && !d.erupts && !claimDead(d, now)) n++;
+            if (d.exposedAtS != null && !d.erupts && !claimDead(d, now))
+                n++;
         }
         return Math.min(1, n * 0.34);
     }
-
-    drawHUD(time, dt) {
+    drawHUD(time, _dt) {
         this.uiG.clear();
-        if (!this.lander) return;
+        if (!this.lander)
+            return;
         let L = this.lander;
         // HUD renders in WORLD space: every primitive is placed through the
         // uiX/uiY screen->world helpers with sizes scaled by uiScale(), so
@@ -726,7 +744,6 @@ class RegolithScene extends Phaser.Scene {
         this.uiG.lineBetween(vx + 8 * s, vy, vx + 8 * s + Math.cos(ang) * dLen, vy + Math.sin(ang) * dLen);
         this.uiG.fillStyle(vcol, 1);
         this.uiG.fillRect(vx + 8 * s + Math.cos(ang) * dLen - s, vy + Math.sin(ang) * dLen - s, 3 * s, 3 * s);
-
         // altitude AGL (measured to the skids); tick stack is fixed top-right
         let agl = Math.max(0, this.terrain.surfaceYAt(L.x | 0) - L.y - 18);
         let acol = agl < 40 ? COLOR.warn : COLOR.ui;
@@ -734,14 +751,14 @@ class RegolithScene extends Phaser.Scene {
         for (let k = 0; k < 5; k++) {
             this.uiG.fillRect(this.uiX(VIEW_W - 12), this.uiY(20 + k * 5), 4 * s, 2 * s);
         }
-
         // strut stress bar (landing suspension load, bottom-left of the HUD cluster)
         let sx = this.uiX(12), sy = this.uiY(28);
         this.uiG.lineStyle(s, COLOR.ui, 0.6);
         this.uiG.strokeRect(sx, sy, 64 * s, 6 * s);
         let maxStress = 0;
         for (let leg of L.legs) {
-            if (leg.stress > maxStress) maxStress = leg.stress;
+            if (leg.stress > maxStress)
+                maxStress = leg.stress;
             if (leg.yield) {
                 // mark stressed skid corners with orange ticks
                 this.uiG.fillStyle(0xff8800, 1);
@@ -750,7 +767,6 @@ class RegolithScene extends Phaser.Scene {
         }
         this.uiG.fillStyle(maxStress > 0.8 ? COLOR.danger : COLOR.ui, 0.85);
         this.uiG.fillRect(sx + s, sy + s, Math.max(0, (64 - 2) * s * Math.min(1, maxStress)), 4 * s);
-
         // fuel + cargo gauge cluster (M2g): two tall vertical bars with the
         // BINGO tick living inside the fuel bar. BINGO = the fuel needed to
         // climb to the banking ceiling at the CURRENT mass (the live ascent
@@ -792,7 +808,8 @@ class RegolithScene extends Phaser.Scene {
             this.labelPool['fuel'].setPosition(fx, underY).setScale(s)
                 .setText('FUEL ' + Math.round(L.fuelKg) + 'kg  CARGO ' + Math.round(L.cargoKg) + 'kg')
                 .setColor(warn ? '#ff4444' : '#00ffcc').setVisible(true);
-        } else {
+        }
+        else {
             this.labelPool['fuel'] = this.add.text(fx, underY, 'FUEL ' + Math.round(L.fuelKg) + 'kg  CARGO ' + Math.round(L.cargoKg) + 'kg', { fontFamily: 'Courier New', fontSize: '11px', color: '#00ffcc' }).setOrigin(0).setScale(s).setDepth(62);
         }
         // radar charge pips (M3c): the information budget, visible at a glance
@@ -805,7 +822,8 @@ class RegolithScene extends Phaser.Scene {
             const px = this.uiX(VIEW_W - 150), py = this.uiY(28 + fh + 22);
             if (this.labelPool['ping']) {
                 this.labelPool['ping'].setPosition(px, py).setScale(s).setText(pingText).setVisible(true);
-            } else {
+            }
+            else {
                 this.labelPool['ping'] = this.add.text(px, py, pingText, { fontFamily: 'Courier New', fontSize: '11px', color: '#7fd4ff' }).setOrigin(0).setScale(s).setDepth(62);
             }
         }
@@ -814,10 +832,10 @@ class RegolithScene extends Phaser.Scene {
         if (this.labelPool['ascent']) {
             this.labelPool['ascent'].setPosition(cx + barW + 8, tickY - 6).setScale(s)
                 .setText(bingoText).setColor(bingoColor).setVisible(true);
-        } else {
+        }
+        else {
             this.labelPool['ascent'] = this.add.text(cx + barW + 8, tickY - 6, bingoText, { fontFamily: 'Courier New', fontSize: '11px', color: '#ffffff' }).setOrigin(0).setScale(s).setDepth(62);
         }
-
         // dust opacity warning: sensors fouled
         if (this.gameState === 'PLAYING') {
             let occl = this.dustOcclusionNear(L.x, L.y);
@@ -828,24 +846,24 @@ class RegolithScene extends Phaser.Scene {
                 if (this.labelPool['sensors']) {
                     let lt = this.labelPool['sensors'];
                     lt.setPosition(this.uiX(VIEW_W / 2 - 86), this.uiY(10)).setScale(s).setText('SENSORS FOULED').setColor('#000000').setVisible(true);
-                } else {
+                }
+                else {
                     this.labelPool['sensors'] = this.add.text(this.uiX(VIEW_W / 2 - 86), this.uiY(10), 'SENSORS FOULED', { fontFamily: 'Courier New', fontSize: '11px', color: '#000000' }).setOrigin(0).setScale(s).setDepth(62);
                 }
             }
         }
-
         // volatile ignition flash (M3a): the one-line cause, center screen
         if (this.igniteFlash && time < this.igniteFlash.until) {
             const t = this.labelPool['ignite'];
             const ix = this.uiX(VIEW_W / 2), iy = this.uiY(110);
             if (t) {
                 t.setPosition(ix, iy).setScale(s).setText(this.igniteFlash.text).setColor('#ff8844').setVisible(true);
-            } else {
+            }
+            else {
                 this.labelPool['ignite'] = this.add.text(ix, iy, this.igniteFlash.text, { fontFamily: 'Courier New', fontSize: '14px', color: '#ff8844' }).setOrigin(0.5, 0).setScale(s).setDepth(64);
             }
         }
     }
-
     dustOcclusionNear(x, y) {
         // occlusion of the sensor column: the cloud the prediction has to
         // shine through -- from just above the lander's sensor mast down to
@@ -856,23 +874,21 @@ class RegolithScene extends Phaser.Scene {
         for (let py = Math.round(y) - 16; py < groundY - 1; py += 4) {
             for (let ox = -32; ox <= 32; ox += 8) {
                 samples++;
-                if (d.get(x + ox, py)) hits++;
+                if (d.get(x + ox, py))
+                    hits++;
             }
         }
         return samples ? hits / samples : 0;
     }
-
     refreshHUD() {
         if (window.updateStats) {
             window.updateStats(this.score, this.highScore, this.level, this.sorties);
         }
     }
 }
-
 function legMountX(lander, leg) {
     return lander.x + leg.x;
 }
-
 const config = {
     type: Phaser.AUTO,
     parent: 'game-container',
@@ -881,5 +897,4 @@ const config = {
     scene: RegolithScene,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
 };
-
-const game = new Phaser.Game(config);
+new Phaser.Game(config);

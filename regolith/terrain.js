@@ -17,35 +17,27 @@
 // never see window indices. M1b scope note: window columns are regenerated
 // pristine on eviction -- edits persist only while in-window until M1c's
 // edit journals arrive (asserted as truth by seamtest).
-import { sampleColumn, PAGE_COLS as PAGE, MAT, VOLATILE_PROPS, isVolatile, surfaceMatAt } from './strata.js';
-
-export const W = 1600;      // camera reference width: the min-zoom view (zoom 0.5)
-                            // frames exactly this span; NOT a world bound anymore
+import { sampleColumn, PAGE_COLS as PAGE, VOLATILE_PROPS, isVolatile, surfaceMatAt } from './strata.js';
+export const W = 1600; // camera reference width: the min-zoom view (zoom 0.5)
+// frames exactly this span; NOT a world bound anymore
 export const H = 1200;
-export const VIEW_W = 800;  // canvas size the zoomed gameplay camera renders into
+export const VIEW_W = 800; // canvas size the zoomed gameplay camera renders into
 export const VIEW_H = 600;
-
 // the sliding window: covers the min-zoom view (1600) plus CA margin
-export const WIN_COLS = W + 640;   // 2240 columns, i.e. ±320 px of margin
+export const WIN_COLS = W + 640; // 2240 columns, i.e. ±320 px of margin
 const WIN_MARGIN = 320;
-
 // materials (ids aligned with strata.MAT -- see that file's note). 4-6 are
 // the M3a volatile bands: reactive, non-slumping, rendered with their own
 // surface tones.
 const SAND = 0, GLASS = 1, BEDROCK = 2;
 const MAT_COL = [0xffffff, 0x9fdcff, 0x2faab8, 0x9a9a9a, 0xd8d0ff, 0xaaffee, 0x9fc8ff];
-
-const SAND_REPOSE = 1.55;   // max px drop per column before sand flows
-const FLOOR = H - 8;        // terrain can never dig past here
+const SAND_REPOSE = 1.55; // max px drop per column before sand flows
+const FLOOR = H - 8; // terrain can never dig past here
 const DUST_TICK_RATE = 24;
-const DUST_FALL_CHANCE = 0.35;   // ~8 px/s in low-g: dust never settles quickly
+const DUST_FALL_CHANCE = 0.35; // ~8 px/s in low-g: dust never settles quickly
 const DUST_DRIFT_CHANCE = 0.22;
 const DUST_DECAY_CHANCE = 0.0004;
 const DUST_MAX = 70000;
-
-// Level metadata -- spawn/grav/name/pads only. The two fixed maps are gone
-// (strip-only, M1b): pads live in strata WORLDS as structures, and the
-// predictor's zone checks read these same pad spans.
 export const LEVELS = {
     1: {
         name: 'BASE APPROACH',
@@ -65,36 +57,31 @@ export const LEVELS = {
         target: { cx: 1040, cy: 940, r: 68 }
     }
 };
-
 export class Regolith {
     constructor(scene) {
         this.scene = scene;
         this.winCols = WIN_COLS;
         this.winMargin = WIN_MARGIN;
-        this.w = WIN_COLS;      // legacy alias (DustField sizing): window cols
+        this.w = WIN_COLS; // legacy alias (DustField sizing): window cols
         this.h = H;
         this.hcol = new Float32Array(WIN_COLS); // surface y per column (window-local)
-        this.mat = new Uint8Array(WIN_COLS);    // SAND | GLASS | BEDROCK
-        this.seed = 0;                          // set by buildStrip
-        this.structures = null;                 // world-spec pads
-        this.journals = new Map();              // pageIndex -> packed edit journal
-        this.winX0 = 0;                         // world x of window column 0
+        this.mat = new Uint8Array(WIN_COLS); // SAND | GLASS | BEDROCK
+        this.seed = 0; // set by buildStrip
+        this.structures = null; // world-spec pads
+        this.journals = new Map(); // pageIndex -> packed edit journal
+        this.winX0 = 0; // world x of window column 0
         this.flowClock = Math.random();
         this.plume = null; // { ix, iy, power } set by the lander each frame
         this.jetOriginY = null;
-
         // vector terrain (PeriLune-style): body fills + surface line + bands
         this.gfx = scene.add.graphics().setDepth(2);
-
         this.dust = new DustField(scene, WIN_COLS);
     }
-
     // window-local index for a world x, or -1 when outside the window
     widx(x) {
         const i = Math.floor(x) - this.winX0;
         return (i >= 0 && i < this.winCols) ? i : -1;
     }
-
     // interpolated surface y at world x (columns are 1px, lerp for queries).
     // Outside the window: journaled state first (edits survive eviction!), then
     // the pure strata function -- pristine truth at infinite reach. The
@@ -103,35 +90,33 @@ export class Regolith {
         const i = Math.floor(x) - this.winX0;
         if (i < 0 || i >= this.winCols - 1) {
             const j = this.journalLookup(Math.floor(x));
-            if (j) return j.h;
+            if (j)
+                return j.h;
             return sampleColumn(this.seed, x, this.structures).h;
         }
         const f = x - Math.floor(x);
         return this.hcol[i] + (this.hcol[i + 1] - this.hcol[i]) * f;
     }
     surfaceYAt(x) { return this.surfaceY(x); }
-
     // surface MATERIAL in world coords (M3d): the window mat[] when in-window,
     // else the journal-aware pure path -- the same fallback discipline as
     // surfaceY, so boil-off exposure checks work at any distance.
     surfaceMatAt(x) {
         const xi = Math.round(x);
         const i = xi - this.winX0;
-        if (i >= 0 && i < this.winCols) return this.mat[i];
+        if (i >= 0 && i < this.winCols)
+            return this.mat[i];
         return surfaceMatAt(this.seed, xi, this.surfaceY(xi), this.structures);
     }
-
     solidAt(x, y) {
-        if (y < 0) return false;
+        if (y < 0)
+            return false;
         return y >= this.surfaceY(x);
     }
-
     slopeAt(x, span) {
         return this.surfaceY(x + span) - this.surfaceY(x - span);
     }
-
     // ----- strip construction & window sliding -----
-
     // Build the live window over a world spec (strata.WORLDS). Replaces the
     // old fixed-map builders (strip-only, M1b). Fresh generation: the whole
     // window is filled from strata (slideTo's shift logic assumes a populated
@@ -149,7 +134,6 @@ export class Regolith {
         this.genColumns(0, this.winCols, target);
         this.render();
     }
-
     // Re-center the window on the probe, page-granular. Cheap no-op until the
     // center crosses a page boundary. Arrays shift in place -- allocated once
     // at construction, never reallocated (seamtest asserts the identity).
@@ -157,7 +141,8 @@ export class Regolith {
     slideTo(centerWorldX) {
         const target = Math.floor((centerWorldX - this.winCols / 2) / PAGE) * PAGE;
         const raw = target - this.winX0;
-        if (!raw) return;
+        if (!raw)
+            return;
         if (raw > this.winCols || raw < -this.winCols) {
             // teleport-scale jump (defensive; travel is page-granular): journal
             // the entire outgoing window, rebuild, drop dust -- it belongs to
@@ -178,7 +163,8 @@ export class Regolith {
             this.hcol.copyWithin(0, shift);
             this.mat.copyWithin(0, shift);
             this.genColumns(cols - shift, cols, this.winX0 + cols);
-        } else {
+        }
+        else {
             // traveling left: journal the EVICTED RIGHT pages (window indices
             // [cols-s, cols), world [winX0+cols-s, winX0+cols)), then drop them.
             // The revealed left side must NEVER be captured here -- capturing
@@ -194,7 +180,6 @@ export class Regolith {
         this.winX0 = target;
         this.dust.slide(shift, target);
     }
-
     // ----- edit journals (M1c) -----
     // One packed journal per page: edited[] flags the journaled columns and
     // h[]/mat[] hold their exact window state (Float32 copies -- replay is a
@@ -204,7 +189,6 @@ export class Regolith {
     // edited back to pristine self-heal out of the journal. Dust is never
     // journaled (ephemeral by design). Invariant: state lives in objects or
     // journals, never in process memory.
-
     // Diff-and-capture `count` pages starting at world page x `xa`. Call while
     // the pages are still inside the window (eviction does exactly that).
     // Prune guard: a page journal is only dropped when its columns were
@@ -213,14 +197,16 @@ export class Regolith {
     capturePages(xa, count) {
         for (let p = 0; p < count; p++) {
             const pi = Math.floor(xa / PAGE) + p;
-            const px0 = pi * PAGE;                     // page-aligned world start
+            const px0 = pi * PAGE; // page-aligned world start
             let j = this.journals.get(pi);
-            let seen = false;                          // columns in-window?
-            if (j) j.edited.fill(0);                   // re-evaluate from scratch
+            let seen = false; // columns in-window?
+            if (j)
+                j.edited.fill(0); // re-evaluate from scratch
             let kept = 0;
             for (let c = 0; c < PAGE; c++) {
                 const i = px0 + c - this.winX0;
-                if (i < 0 || i >= this.winCols) continue;
+                if (i < 0 || i >= this.winCols)
+                    continue;
                 seen = true;
                 const s = sampleColumn(this.seed, px0 + c, this.structures);
                 const h = this.hcol[i], m = this.mat[i];
@@ -229,32 +215,34 @@ export class Regolith {
                         j = { edited: new Uint8Array(PAGE), h: new Float32Array(PAGE), mat: new Uint8Array(PAGE) };
                         this.journals.set(pi, j);
                     }
-                    j.edited[c] = 1; j.h[c] = h; j.mat[c] = m;
+                    j.edited[c] = 1;
+                    j.h[c] = h;
+                    j.mat[c] = m;
                     kept++;
                 }
             }
-            if (j && seen && !kept) this.journals.delete(pi);  // healed in-window: drop
+            if (j && seen && !kept)
+                this.journals.delete(pi); // healed in-window: drop
         }
     }
-
     // Journaled state for a world column (integer), or null when pristine.
     journalLookup(x) {
         const pi = Math.floor(x / PAGE);
         const j = this.journals.get(pi);
-        if (!j) return null;
+        if (!j)
+            return null;
         const c = x - pi * PAGE;
         return j.edited[c] ? { h: j.h[c], mat: j.mat[c] } : null;
     }
-
     // telemetry / test surface: how much edit state is being carried
     journalStats() {
         let columns = 0;
         for (const j of this.journals.values()) {
-            for (let c = 0; c < PAGE; c++) columns += j.edited[c];
+            for (let c = 0; c < PAGE; c++)
+                columns += j.edited[c];
         }
         return { pages: this.journals.size, columns };
     }
-
     // fill window columns [dst0, dst1) from strata for world x starting at
     // worldX0, then overlay any journaled edits (replay = pure overwrite)
     genColumns(dst0, dst1, worldX0) {
@@ -267,24 +255,24 @@ export class Regolith {
         // (pure copy of captured Float32 state -- byte-identical round-trips)
         for (let i = dst0; i < dst1; i++) {
             const j = this.journalLookup(worldX0 + (i - dst0));
-            if (j) { this.hcol[i] = j.h; this.mat[i] = j.mat; }
+            if (j) {
+                this.hcol[i] = j.h;
+                this.mat[i] = j.mat;
+            }
         }
     }
-
     // ----- exhaust plume interaction -----
-
     setPlume(ix, iy, power) { this.plume = { ix: ix, iy: iy, power: power }; }
     clearPlume() { this.plume = null; }
-
     // The plume digs a glass-floored bowl under the jet and scatters fines.
     // Bedrock pads hold their exact shape but still kick up the jet dust
     // that fouls the sensors on approach.
     applyPlumeCarve() {
-        if (!this.plume) return;
+        if (!this.plume)
+            return;
         let { ix, iy, power } = this.plume;
         let r = 26 * power; // plume scales with the 2x hull
         let changed = this.carve(ix, iy, r, true, 3);
-
         // M3a volatile reactions at the plume's ground contact: frozen CO2
         // flashes off (wide sublimation bowl + dust burst), clathrate
         // IGNITES (cooldown-paced so a continuous hover burns once, not
@@ -296,7 +284,8 @@ export class Regolith {
             if (props.plume === 'sublimate') {
                 this.carve(ix, iy, r * 2.0, false, 12);
                 this.dust.burst(ix, iy, r, 60);
-            } else if (props.plume === 'ignite' && !(this.igniteCd > 0)) {
+            }
+            else if (props.plume === 'ignite' && !(this.igniteCd > 0)) {
                 this.igniteCd = 0.5;
                 this.explosion(ix, iy, 30);
                 if (this.scene && this.scene.onVolatileIgnite) {
@@ -304,7 +293,6 @@ export class Regolith {
                 }
             }
         }
-
         let jetLen = (this.jetOriginY !== null && this.jetOriginY !== undefined)
             ? Math.max(0, Math.min(1, (iy - this.jetOriginY) / 90)) : 0.5;
         let n = 1 + (Math.random() * (3 + 9 * jetLen) * power | 0) + (changed > 0 ? 3 : 0);
@@ -315,7 +303,6 @@ export class Regolith {
             this.dust.spawn(ix + Math.cos(a) * dist, iy - height, 1);
         }
     }
-
     // One carve = one bowl. Every column in the radius is pushed to the
     // circle's bottom; vitrify sets glass so slump can't heal the crater.
     // Bedrock columns are untouched. maxDig caps how deep a single call may
@@ -323,15 +310,18 @@ export class Regolith {
     // of columns changed. Columns outside the window are skipped -- the probe
     // is always window-centered, so its own blasts land inside by construction.
     carve(cx, cy, r, vitrify, maxDig) {
-        if (maxDig === undefined) maxDig = 1e9;
+        if (maxDig === undefined)
+            maxDig = 1e9;
         let changed = 0;
         let i0 = Math.max(0, Math.floor(cx - r) - this.winX0);
         let i1 = Math.min(this.winCols - 1, Math.ceil(cx + r) - this.winX0);
         for (let i = i0; i <= i1; i++) {
-            if (this.mat[i] === BEDROCK) continue;
+            if (this.mat[i] === BEDROCK)
+                continue;
             let dx = (this.winX0 + i) - cx;
             let dy2 = r * r - dx * dx;
-            if (dy2 <= 0) continue;
+            if (dy2 <= 0)
+                continue;
             let blastBot = cy + Math.sqrt(dy2);
             let nh = Math.min(Math.max(this.hcol[i], blastBot), this.hcol[i] + maxDig, FLOOR);
             if (nh > this.hcol[i] + 0.25) {
@@ -341,36 +331,35 @@ export class Regolith {
                 // only fuses sand/rock, never a volatile: its reaction rules
                 // take over instead).
                 let m = surfaceMatAt(this.seed, this.winX0 + i, nh, this.structures);
-                if (vitrify && !isVolatile(m)) m = GLASS;
+                if (vitrify && !isVolatile(m))
+                    m = GLASS;
                 this.mat[i] = m;
                 changed++;
             }
         }
         return changed;
     }
-
     // uniform single-column subsidence (M3h extraction): the siphon pulls
     // mass out of the claim's span -- NOT under the probe's feet -- and the
     // overburden settles. Bedrock untouched; the surface material re-derives
     // from the new depth (exposure contract, M3a).
     lowerColumn(x, px) {
         const i = Math.round(x) - this.winX0;
-        if (i < 0 || i >= this.winCols) return false;
-        if (this.mat[i] === BEDROCK) return false;
+        if (i < 0 || i >= this.winCols)
+            return false;
+        if (this.mat[i] === BEDROCK)
+            return false;
         const nh = this.hcol[i] + px;
         this.hcol[i] = nh;
         this.mat[i] = surfaceMatAt(this.seed, this.winX0 + i, nh, this.structures);
         return true;
     }
-
     explosion(x, y, r) {
         // hull crash: sand craters; bedrock and old glass hold their depth
         this.carve(x, y, r, false);
         this.dust.burst(x, y, r, 260);
     }
-
     // ----- simulation -----
-
     update(time, dt) {
         this.slump();
         // vacuum ablation (M3a): exposed volatile surfaces sink into their
@@ -382,7 +371,8 @@ export class Regolith {
             this.ablAcc -= 1;
             for (let i = 0; i < this.winCols; i++) {
                 const m = this.mat[i];
-                if (!isVolatile(m)) continue;
+                if (!isVolatile(m))
+                    continue;
                 this.hcol[i] = Math.min(FLOOR, this.hcol[i] + VOLATILE_PROPS[m].ablate);
                 this.mat[i] = surfaceMatAt(this.seed, this.winX0 + i, this.hcol[i], this.structures);
             }
@@ -410,63 +400,75 @@ export class Regolith {
         this.dust.update(time, dt, this.plume);
         this.render();
     }
-
     // Slump: sand flows downhill at the repose angle -- but only between two
     // SAND columns. Glass is immovable CA state (steep faces hold forever)
     // and bedrock never flows. Stochastically paced, PeriLune-style.
     // Window-local: the CA owns exactly the window columns.
     slump() {
         this.flowClock += 0.35;
-        if (this.flowClock < 1) return;
+        if (this.flowClock < 1)
+            return;
         this.flowClock -= 1;
         for (let i = 1; i < this.winCols - 1; i++) {
-            if (this.mat[i] !== SAND || this.mat[i + 1] !== SAND) continue;
+            if (this.mat[i] !== SAND || this.mat[i + 1] !== SAND)
+                continue;
             let dh = this.hcol[i + 1] - this.hcol[i]; // positive: i+1 sits lower
-            if (dh > SAND_REPOSE) { this.hcol[i] += 1; this.hcol[i + 1] -= 1; }
-            else if (dh < -SAND_REPOSE) { this.hcol[i] -= 1; this.hcol[i + 1] += 1; }
+            if (dh > SAND_REPOSE) {
+                this.hcol[i] += 1;
+                this.hcol[i + 1] -= 1;
+            }
+            else if (dh < -SAND_REPOSE) {
+                this.hcol[i] -= 1;
+                this.hcol[i + 1] += 1;
+            }
         }
     }
-
     // ----- rendering (vector, PeriLune-style) -----
     // Draws exactly the window span, in world coordinates: the camera shows
     // at most the min-zoom view (1600 px), the window always covers it.
-
     render() {
         let g = this.gfx;
         g.clear();
         const xA = this.winX0, xZ = this.winX0 + this.winCols; // window world span
-
         // window body in the pale regolith tone
         const body = [{ x: xA, y: H }];
-        for (let x = xA; x < xZ; x += 8) body.push({ x, y: this.hcol[x - xA] });
+        for (let x = xA; x < xZ; x += 8)
+            body.push({ x, y: this.hcol[x - xA] });
         body.push({ x: xZ - 1, y: this.hcol[this.winCols - 1] });
         body.push({ x: xZ, y: H });
         g.fillStyle(0xe8edf5, 1);
+        // plain { x, y } points: fillPoints reads only x/y of its Vector2[]
         g.fillPoints(body, true);
-
         // bedrock blocks render as distinct dark-teal fills with cyan top edges
         let runs = [];
         let start = -1;
         for (let x = xA; x <= xZ; x++) {
             let isBed = x < xZ && this.mat[x - xA] === BEDROCK;
-            if (isBed && start < 0) start = x;
-            if (!isBed && start >= 0) { runs.push([start, x - 1]); start = -1; }
+            if (isBed && start < 0)
+                start = x;
+            if (!isBed && start >= 0) {
+                runs.push([start, x - 1]);
+                start = -1;
+            }
         }
         for (let [x0, x1] of runs) {
             const pts = [{ x: x0, y: H }];
-            for (let x = x0; x <= x1; x += 4) pts.push({ x, y: this.hcol[x - xA] });
-            if ((x1 - x0) % 4 !== 0) pts.push({ x: x1, y: this.hcol[x1 - xA] });
+            for (let x = x0; x <= x1; x += 4)
+                pts.push({ x, y: this.hcol[x - xA] });
+            if ((x1 - x0) % 4 !== 0)
+                pts.push({ x: x1, y: this.hcol[x1 - xA] });
             pts.push({ x: x1, y: H });
             g.fillStyle(0x0d4852, 1);
+            // plain { x, y } points: fillPoints reads only x/y of its Vector2[]
             g.fillPoints(pts, true);
             g.lineStyle(2, 0x2faab8, 1);
             let px = x0, py = this.hcol[x0 - xA];
             for (let x = x0 + 4; x <= x1; x += 4) {
                 g.lineBetween(px, py, x, this.hcol[x - xA]);
-                px = x; py = this.hcol[x - xA];
+                px = x;
+                py = this.hcol[x - xA];
             }
         }
-
         // surface line: per-material tones (M2g palette lookup -- sand white,
         // glass pale blue, bedrock cyan, rock gray, volatiles their own tints)
         let px = xA, py = this.hcol[0], seg = this.mat[0];
@@ -476,16 +478,18 @@ export class Regolith {
             if (m !== seg) {
                 g.lineStyle(2, MAT_COL[seg] || 0xffffff, 1);
                 g.lineBetween(px, py, x, py);
-                px = x; py = this.hcol[x - xA]; seg = m;
+                px = x;
+                py = this.hcol[x - xA];
+                seg = m;
                 g.lineStyle(2, lineCol, 1);
                 g.lineBetween(px, py, x, py);
                 continue;
             }
             g.lineStyle(2, lineCol, 1);
             g.lineBetween(px, py, x, this.hcol[x - xA]);
-            px = x; py = this.hcol[x - xA];
+            px = x;
+            py = this.hcol[x - xA];
         }
-
         // volatile bands: one translucent band per exposed volatile column at
         // its own height (same visual grammar as glass -- frozen surfaces read
         // as continuous slabs instead of dot-staircases)
@@ -499,12 +503,13 @@ export class Regolith {
                     g.lineStyle(2, MAT_COL[this.mat[x - xA]] || 0xaaffee, 0.7);
                     g.lineBetween(prevVolX, prevVolY, x, y);
                 }
-                prevVolX = x; prevVolY = y;
-            } else {
+                prevVolX = x;
+                prevVolY = y;
+            }
+            else {
                 prevVolX = -2;
             }
         }
-
         // glass: one translucent band per vitrified column at its own height,
         // plus a wall connector between adjacent glass columns (steep faces
         // read as continuous vitrified surfaces instead of dot-staircases)
@@ -522,14 +527,15 @@ export class Regolith {
                         g.fillStyle(0x9fdcff, 0.9);
                     }
                 }
-                prevGlassX = x; prevGlassY = y;
-            } else {
+                prevGlassX = x;
+                prevGlassY = y;
+            }
+            else {
                 prevGlassX = -2;
             }
         }
     }
 }
-
 // DustField: loose particles, slow low-g settling, blown around by plumes.
 // Lives on its own canvas ABOVE the prediction HUD: occlusion is the mechanic.
 // The grid is WINDOW-anchored: its column 0 is world x = winX0 (maintained by
@@ -544,17 +550,17 @@ class DustField {
         this.grid = new Uint8Array(this.w * this.h);
         this.acc = 0;
         this.count = 0;
-        this.bandTop = 0;   // active row band: the only rows iterated by tick()
+        this.bandTop = 0; // active row band: the only rows iterated by tick()
         this.bandBot = this.h - 1;
-
-        if (scene.textures.exists('dustTex')) scene.textures.remove('dustTex');
+        if (scene.textures.exists('dustTex'))
+            scene.textures.remove('dustTex');
+        // non-null: the remove() just above frees the key, so the canvas is always created
         this.tex = scene.textures.createCanvas('dustTex', this.w, this.h);
         this.ctx = this.tex.getContext();
         this.img = this.ctx.createImageData(this.w, this.h);
         this.image = scene.add.image(0, 0, 'dustTex').setOrigin(0, 0).setDepth(20);
         this.dirty = { x0: this.w, y0: this.h, x1: 0, y1: 0, active: false };
     }
-
     // terrain calls this on every window slide: shift grid AND pixel buffer in
     // place (memmove-fast -- retained dust re-lands at its correct canvas
     // position), reveal empty strip, re-anchor the canvas at the new origin,
@@ -563,7 +569,8 @@ class DustField {
     slide(shift, newWinX0) {
         this.winX0 = newWinX0;
         this.image.setPosition(newWinX0, 0);
-        if (!shift) return;
+        if (!shift)
+            return;
         const g = this.grid, w = this.w, h = this.h;
         const px = this.img.data;
         if (shift > 0) {
@@ -574,7 +581,8 @@ class DustField {
                 px.copyWithin(prow, prow + shift * 4, prow + w * 4);
                 px.fill(0, prow + (w - shift) * 4, prow + w * 4);
             }
-        } else {
+        }
+        else {
             const s = -shift;
             for (let y = 0; y < h; y++) {
                 const row = y * w, prow = y * w * 4;
@@ -587,7 +595,6 @@ class DustField {
         this.dirty = { x0: this.w, y0: this.h, x1: 0, y1: 0, active: false };
         this.ctx.putImageData(this.img, 0, 0);
     }
-
     clear() {
         this.grid.fill(0);
         this.count = 0;
@@ -596,54 +603,62 @@ class DustField {
         this.dirty = { x0: 0, y0: 0, x1: this.w - 1, y1: this.h - 1, active: true };
         this.repaint();
     }
-
     // world coords in, window-local storage: there is NO dust outside the window
     get(x, y) {
-        x = (x | 0) - this.winX0; y |= 0;
-        if (x < 0 || x >= this.w || y < 0 || y >= this.h) return 0;
+        x = (x | 0) - this.winX0;
+        y |= 0;
+        if (x < 0 || x >= this.w || y < 0 || y >= this.h)
+            return 0;
         return this.grid[y * this.w + x];
     }
-
     mark(x, y) {
-        if (x < this.dirty.x0) this.dirty.x0 = x;
-        if (x > this.dirty.x1) this.dirty.x1 = x;
-        if (y < this.dirty.y0) this.dirty.y0 = y;
-        if (y > this.dirty.y1) this.dirty.y1 = y;
+        if (x < this.dirty.x0)
+            this.dirty.x0 = x;
+        if (x > this.dirty.x1)
+            this.dirty.x1 = x;
+        if (y < this.dirty.y0)
+            this.dirty.y0 = y;
+        if (y > this.dirty.y1)
+            this.dirty.y1 = y;
         this.dirty.active = true;
-        if (y < this.bandTop) this.bandTop = y;
-        if (y > this.bandBot) this.bandBot = y;
+        if (y < this.bandTop)
+            this.bandTop = y;
+        if (y > this.bandBot)
+            this.bandBot = y;
     }
-
     spawn(x, y, n) {
         for (let k = 0; k < n; k++) {
-            if (this.count >= DUST_MAX) return;
+            if (this.count >= DUST_MAX)
+                return;
             let px = ((x | 0) - this.winX0) + (Math.random() * 3 | 0) - 1;
             let py = (y | 0) - (Math.random() * 2 | 0);
-            if (px < 0 || px >= this.w || py < 0 || py >= this.h) continue;
+            if (px < 0 || px >= this.w || py < 0 || py >= this.h)
+                continue;
             let i = py * this.w + px;
-            if (this.grid[i] || this.scene.terrain.solidAt(this.winX0 + px, py)) continue;
+            if (this.grid[i] || this.scene.terrain.solidAt(this.winX0 + px, py))
+                continue;
             this.grid[i] = 1;
             this.count++;
             this.mark(px, py);
         }
     }
-
     burst(x, y, r, n) {
         for (let k = 0; k < n; k++) {
             let a = Math.random() * Math.PI - Math.PI; // upward half-disc
             let dist = r + 2 + Math.random() * r * 1.6;
             let px = ((x + Math.cos(a) * dist) | 0) - this.winX0;
             let py = (y - Math.abs(Math.sin(a)) * dist * 0.7 - 2) | 0;
-            if (px < 0 || px >= this.w || py < 0 || py >= this.h) continue;
+            if (px < 0 || px >= this.w || py < 0 || py >= this.h)
+                continue;
             let i = py * this.w + px;
-            if (this.grid[i] || this.scene.terrain.solidAt(this.winX0 + px, py)) continue;
+            if (this.grid[i] || this.scene.terrain.solidAt(this.winX0 + px, py))
+                continue;
             this.grid[i] = 1;
             this.count++;
             this.mark(px, py);
         }
     }
-
-    update(time, dt, plume) {
+    update(_time, dt, plume) {
         this.acc += dt;
         let steps = 0;
         while (this.acc >= 1 / DUST_TICK_RATE && steps < 6) {
@@ -651,34 +666,35 @@ class DustField {
             this.tick(plume);
             steps++;
         }
-        if (steps > 0 || this.dirty.active) this.repaint();
+        if (steps > 0 || this.dirty.active)
+            this.repaint();
     }
-
     tick(plume) {
         let g = this.grid, w = this.w, h = this.h;
         let terrain = this.scene.terrain;
         let winX0 = this.winX0;
-
         // iterate only the active row band -- rows outside it hold no dust,
         // and the band tracks spawn/mark so it stays near the ground + jets
         let yTop = Math.max(0, this.bandTop);
         let yBot = Math.min(h - 1, this.bandBot);
-        if (yBot < yTop) return;
-
+        if (yBot < yTop)
+            return;
         for (let y = yBot; y >= yTop; y--) {
             let row = y * w;
             let ltr = ((y + (this.acc * 1000 | 0)) & 1) === 0;
             for (let k = 0; k < w; k++) {
-                let x = ltr ? k : (w - 1 - k);   // window-local column
-                let xw = winX0 + x;              // world column
+                let x = ltr ? k : (w - 1 - k); // window-local column
+                let xw = winX0 + x; // world column
                 let i = row + x;
-                if (!g[i]) continue;
-
+                if (!g[i])
+                    continue;
                 // slow decay: the cloud lingers but the sky clears eventually
                 if (Math.random() < DUST_DECAY_CHANCE) {
-                    g[i] = 0; this.count--; this.mark(x, y); continue;
+                    g[i] = 0;
+                    this.count--;
+                    this.mark(x, y);
+                    continue;
                 }
-
                 // plume deflection: dust near the exhaust impact point is
                 // thrown up and outward, fouling the sensors
                 if (plume && Math.random() < 0.92) {
@@ -695,20 +711,23 @@ class DustField {
                         if (nxl >= 0 && nxl < w && ny >= 0 && ny < h) {
                             let ni = ny * w + nxl;
                             if (!g[ni] && ny < terrain.surfaceY(nx)) {
-                                g[ni] = 1; g[i] = 0;
-                                this.mark(x, y); this.mark(nxl, ny);
+                                g[ni] = 1;
+                                g[i] = 0;
+                                this.mark(x, y);
+                                this.mark(nxl, ny);
                                 continue;
                             }
                         }
                     }
                 }
-
                 // low-g settling
                 if (Math.random() < DUST_FALL_CHANCE && y + 1 < h) {
                     let bi = i + w;
                     if (!g[bi] && y + 1 < terrain.surfaceY(xw)) {
-                        g[bi] = 1; g[i] = 0;
-                        this.mark(x, y); this.mark(x, y + 1);
+                        g[bi] = 1;
+                        g[i] = 0;
+                        this.mark(x, y);
+                        this.mark(x, y + 1);
                         continue;
                     }
                 }
@@ -716,16 +735,18 @@ class DustField {
                     let d = Math.random() < 0.5 ? -1 : 1;
                     let ni = i + d;
                     if (x + d >= 0 && x + d < w && !g[ni] && y < terrain.surfaceY(xw + d)) {
-                        g[ni] = 1; g[i] = 0;
-                        this.mark(x, y); this.mark(x + d, y);
+                        g[ni] = 1;
+                        g[i] = 0;
+                        this.mark(x, y);
+                        this.mark(x + d, y);
                     }
                 }
             }
         }
     }
-
     repaint() {
-        if (!this.dirty.active) return;
+        if (!this.dirty.active)
+            return;
         let data = this.img.data, g = this.grid, w = this.w;
         let x0 = Math.max(0, this.dirty.x0);
         let y0 = Math.max(0, this.dirty.y0);
@@ -738,8 +759,14 @@ class DustField {
                 let i = row + x;
                 let on = g[i] || (x > 0 && g[i - 1]) || (y > 0 && g[i - w]) || (x > 0 && y > 0 && g[i - w - 1]);
                 let p = i << 2;
-                if (!on) { data[p + 3] = 0; continue; }
-                data[p] = 201; data[p + 1] = 201; data[p + 2] = 212; data[p + 3] = 215;
+                if (!on) {
+                    data[p + 3] = 0;
+                    continue;
+                }
+                data[p] = 201;
+                data[p + 1] = 201;
+                data[p + 2] = 212;
+                data[p + 3] = 215;
             }
         }
         this.ctx.putImageData(this.img, 0, 0, Math.max(0, x0 - 1), Math.max(0, y0 - 1), Math.min(this.w - 1, x1 + 1) - Math.max(0, x0 - 1) + 1, Math.min(this.h - 1, y1 + 1) - Math.max(0, y0 - 1) + 1);
@@ -747,9 +774,3 @@ class DustField {
         this.dirty = { x0: this.w, y0: this.h, x1: 0, y1: 0, active: false };
     }
 }
-
-
-
-
-
-

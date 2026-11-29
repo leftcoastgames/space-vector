@@ -8,14 +8,14 @@
 // the probe's kinematic fields, so the harness can drive it headless.
 import { DEPOSITS, DRILL, SHIPS } from './config.js';
 import { drainMass, liveMassKg, claimDead, resolveDeposits } from './deposits.js';
-
 // siphon throughput at a landing offset: linear interpolation on the
 // §5.4 anchor table (5.0 at the centre -> 3.1 at three-quarters; the tail
 // to the radius edge continues the last segment's slope -- §4.4's "2.8 at
 // 0.9" is that slope, the anchor table is authoritative)
 export function siphonRateAt(claim, x) {
     const frac = Math.abs(x - claim.cx) / claim.radius;
-    if (frac >= 1) return 0;
+    if (frac >= 1)
+        return 0;
     const T = DEPOSITS.SIPHON;
     for (let i = 0; i < T.length - 1; i++) {
         if (frac >= T[i].frac && frac <= T[i + 1].frac) {
@@ -29,7 +29,6 @@ export function siphonRateAt(claim, x) {
     const slope = (b.rate - a.rate) / (b.frac - a.frac);
     return Math.max(0, b.rate + slope * (frac - b.frac));
 }
-
 // the claim under the drill point, nearest centre wins. DISCOVERY-BLIND by
 // ruling: geodes are unpingable and the drill still hits them -- physics
 // does not care whether the marker was ever drawn.
@@ -38,16 +37,15 @@ export function claimUnderProbe(run, seed, world, x) {
     let best = null;
     for (const d of list) {
         if (Math.abs(x - d.cx) <= d.radius
-            && (!best || Math.abs(x - d.cx) < Math.abs(x - best.cx))) best = d;
+            && (!best || Math.abs(x - d.cx) < Math.abs(x - best.cx)))
+            best = d;
     }
     return best;
 }
-
 // mutable drill state, owned by the scene (one per probe)
 export function newDrillState() {
     return { engaged: null, deployT: 0, rate: 0, heat: 0, extractAcc: 0, fired: false };
 }
-
 // one drilling tick. Events returned on the object, never thrown:
 //   drained  kg moved claim -> hold this tick
 //   full     hold reached its cap (siphon stops)
@@ -56,32 +54,39 @@ export function newDrillState() {
 // The scene decides engagement/disengagement; this just ticks.
 export function stepDrill(drill, lander, terrain, claim, run, seed, world, dt) {
     const events = {};
-    if (drill.deployT < DRILL.deployS) {   // deploying: sprite animates, no siphon
+    if (drill.deployT < DRILL.deployS) { // deploying: sprite animates, no siphon
         drill.deployT += dt;
         return events;
     }
     const cap = (lander.shipCfg ? lander.shipCfg.holdCapacityKg : SHIPS.RL1.holdCapacityKg);
     const room = cap - lander.cargoKg;
-    if (room <= 0.001) { events.full = true; return events; }
-    if (claimDead(claim, run.elapsedS)) { events.dead = true; return events; }
-
+    if (room <= 0.001) {
+        events.full = true;
+        return events;
+    }
+    if (claimDead(claim, run.elapsedS)) {
+        events.dead = true;
+        return events;
+    }
     // throughput at this landing offset
     drill.rate = siphonRateAt(claim, lander.x);
-    if (drill.rate <= 0) return events;
+    if (drill.rate <= 0)
+        return events;
     const live = liveMassKg(claim, run.elapsedS);
     const take = Math.min(drill.rate * dt, live, room);
-    if (take <= 0) return events;
-
+    if (take <= 0)
+        return events;
     // claim drains through the re-baseline seam; hold fills; mass follows
     drainMass(claim, run.elapsedS, take);
     lander.cargoKg = Math.min(cap, lander.cargoKg + take);
-    if (lander.shipCfg) lander.massKg = lander.shipCfg.dryMassKg + lander.fuelKg + lander.cargoKg;
+    if (lander.shipCfg)
+        lander.massKg = lander.shipCfg.dryMassKg + lander.fuelKg + lander.cargoKg;
     events.drained = take;
     // the drill PIERCES the pocket (M3g): the first siphoned kg breaks the
     // seal -- the exposure clock starts here, not when the (far shallower)
     // terrain bore happens to reach the band
-    if (claim.exposedAtS == null) claim.exposedAtS = run.elapsedS;
-
+    if (claim.exposedAtS == null)
+        claim.exposedAtS = run.elapsedS;
     // extraction subsidence (M3h): pulled mass leaves the claim's surface --
     // spread proportionally across the span EXCEPT the protected footing
     // zone -- and the CA turns the subsidence into landslides where the
@@ -92,20 +97,22 @@ export function stepDrill(drill, lander, terrain, claim, run, seed, world, dt) {
     if (drill.extractAcc >= 0.35) {
         const spanCols = [];
         for (let x = Math.round(claim.x0); x <= Math.round(claim.x1); x++) {
-            if (Math.abs(x - lander.x) > DRILL.footGuard) spanCols.push(x);
+            if (Math.abs(x - lander.x) > DRILL.footGuard)
+                spanCols.push(x);
         }
         if (spanCols.length) {
             const per = Math.min(2, drill.extractAcc / spanCols.length);
             let lowered = 0;
             for (const x of spanCols) {
-                if (terrain.lowerColumn(x, per)) lowered++;
+                if (terrain.lowerColumn(x, per))
+                    lowered++;
             }
             drill.extractAcc = Math.max(0, drill.extractAcc - per * lowered);
-        } else {
+        }
+        else {
             drill.extractAcc = 0;
         }
     }
-
     // heat: the plume-fringe fuse at lower intensity. Hair trigger is
     // CLATHRATE only (ruling: CO2's drill interaction is its exposed boil,
     // ice is stable) -- the target or any neighbour whose nearest EDGE is
@@ -116,7 +123,7 @@ export function stepDrill(drill, lander, terrain, claim, run, seed, world, dt) {
     if (!drill.fired && drill.heat >= DRILL.heatIgnite) {
         const near = resolveDeposits(run, seed, lander.x - DRILL.heatRadius - 384, lander.x + DRILL.heatRadius + 384, world)
             .find((d) => !d.erupts && d.type === 'CLATHRATE' && !claimDead(d, run.elapsedS)
-                && Math.max(0, Math.abs(lander.x - d.cx) - d.radius) <= DRILL.heatRadius);
+            && Math.max(0, Math.abs(lander.x - d.cx) - d.radius) <= DRILL.heatRadius);
         if (near) {
             drill.fired = true;
             events.ignited = near;
@@ -125,7 +132,6 @@ export function stepDrill(drill, lander, terrain, claim, run, seed, world, dt) {
     }
     return events;
 }
-
 // heat cooldown while not drilling
 export function coolDrill(drill, dt) {
     drill.heat = Math.max(0, drill.heat - DRILL.heatDecay * dt);

@@ -6,30 +6,27 @@
 // discovered flag lives in run.depositState, so reveals survive probe death).
 // Geodes are never revealed: silent hazards until the drill finds them.
 import { PING } from './config.js';
-
 export class RadarState {
     constructor(tune = PING) {
         this.tune = tune;
         this.charges = tune.max;
-        this.recharge = 0;      // progress toward the next charge (s)
-        this.wavefronts = [];   // { x, y, t, r }
+        this.recharge = 0; // progress toward the next charge (s)
+        this.wavefronts = []; // { x, y, t, r }
     }
-
     reset() {
         this.charges = this.tune.max;
         this.recharge = 0;
         this.wavefronts = [];
     }
-
     // spend a charge; returns the new wavefront or null when dry
     fire(x, y) {
-        if (this.charges < 1) return null;
+        if (this.charges < 1)
+            return null;
         this.charges -= 1;
         const w = { x, y, t: 0, r: 0 };
         this.wavefronts.push(w);
         return w;
     }
-
     // advance the wavefronts; depsQuery(x0, x1) returns the deposit list for a
     // span (works out-of-window: the strip is infinite); surfY(x) gives the
     // surface height a deposit's reveal point sits at. Returns the deposits
@@ -44,7 +41,8 @@ export class RadarState {
                 this.recharge -= this.tune.rechargeS;
                 this.charges += 1;
             }
-            if (this.charges >= this.tune.max) this.recharge = 0;
+            if (this.charges >= this.tune.max)
+                this.recharge = 0;
         }
         const revealed = [];
         for (const w of this.wavefronts) {
@@ -53,9 +51,11 @@ export class RadarState {
             w.r = this.tune.speed * w.t;
             const list = depsQuery(w.x - w.r - 8, w.x + w.r + 8);
             for (const d of list) {
-                if (d.erupts || d.discovered) continue;
+                if (d.erupts || d.discovered)
+                    continue;
                 const dist = Math.hypot(d.cx - w.x, surfY(d.cx) - w.y);
-                if (dist <= w.r && dist > rPrev) revealed.push(d);
+                if (dist <= w.r && dist > rPrev)
+                    revealed.push(d);
             }
         }
         this.wavefronts = this.wavefronts.filter((w) => w.r < this.tune.maxR);

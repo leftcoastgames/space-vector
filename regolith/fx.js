@@ -1,6 +1,5 @@
 // Regolith - Background FX Module (twinkling stars, pad beacons, HUD glow)
 import { W, H } from './terrain.js';
-
 function mkTwinkle(min, max) {
     return {
         phase: Math.random() * Math.PI * 2,
@@ -9,20 +8,16 @@ function mkTwinkle(min, max) {
         max: max
     };
 }
-
 export class TwinkleFX {
     constructor(scene) {
         this.scene = scene;
         this.stars = [];
-
         this.starG = scene.add.graphics().setDepth(-10);
         this.beaconG = scene.add.graphics().setDepth(4);
     }
-
     twinkle(t, p) {
         return p.min + (p.max - p.min) * (0.5 + 0.5 * Math.sin(t * p.speed + p.phase));
     }
-
     createStars(count) {
         this.stars = [];
         let colors = [0xffffff, 0xffffff, 0xffffff, 0xaaccff, 0xffffff];
@@ -36,16 +31,13 @@ export class TwinkleFX {
             });
         }
     }
-
-    update(time, dt) {
+    update(time, _dt) {
         let t = time / 1000;
-
         this.starG.clear();
         for (let s of this.stars) {
             this.starG.fillStyle(s.color, this.twinkle(t, s.tp));
             this.starG.fillRect(s.x, s.y, s.size, s.size);
         }
-
         // pad beacons + target zone ring, twinkling exactly like PD's markers
         this.beaconG.clear();
         let scene = this.scene;

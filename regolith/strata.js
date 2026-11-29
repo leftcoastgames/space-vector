@@ -28,27 +28,23 @@
 // "what material is at (x, y)?" -- M1b carves and M3 deposits consume it.
 // VOLATILES is the M3 extension point: band entries added there are picked up
 // by geologyAt with zero further changes here.
-
 // Material ids. 0/1/2 MUST stay numerically aligned with terrain.js's private
 // SAND/GLASS/BEDROCK so spliced pages render and slump correctly (M1b unifies
 // the constants). ROCK is new with strata and only reachable by digging. 4-6
 // are the M3a volatile rock bands (buried, non-slumping, reactive).
 export const MAT = { SAND: 0, GLASS: 1, BEDROCK: 2, ROCK: 3, CO2: 4, CLATHRATE: 5, ICE: 6 };
-
-export const PAGE_COLS = 64;      // columns per materialized page
-export const FEATURE_CELL = 512;  // px per feature-lattice cell
-
+export const PAGE_COLS = 64; // columns per materialized page
+export const FEATURE_CELL = 512; // px per feature-lattice cell
 // mirrors terrain.js H (kept local so this module stays dependency-free)
 const WORLD_H = 1200;
-
 export const STRATA_TUNE = {
-    CENTER: 948,            // mean surface height (canyon coverage drags the mean
-    HARD_MIN: 700,          // ~10px below the wilds' 940; parity test allows ±40)
+    CENTER: 948, // mean surface height (canyon coverage drags the mean
+    HARD_MIN: 700, // ~10px below the wilds' 940; parity test allows ±40)
     HARD_MAX: 1184,
-    OCTAVES: [              // hash-lattice octaves (wl px, amp px). Amps are
+    OCTAVES: [
         { wl: 1142, amp: 170 }, // ~1.55x the sine stack's: value noise carries
-        { wl: 546, amp: 80 },   // ~52% of the same amp's variance; these land
-        { wl: 251, amp: 40 },   // the wilds' sigma (stratatest asserts it)
+        { wl: 546, amp: 80 }, // ~52% of the same amp's variance; these land
+        { wl: 251, amp: 40 }, // the wilds' sigma (stratatest asserts it)
         { wl: 97, amp: 16 },
     ],
     // tectonic belts (canyons / highlands). Threshold 0.62 keeps saturation
@@ -56,26 +52,23 @@ export const STRATA_TUNE = {
     // a 0.75 threshold made saturated cores a coin flip over any finite span.
     TECTO_WL: 3000,
     TECTO_THRESHOLD: 0.62,
-    TECTO_BLEND: 0.18,      // field width of the wall ramp
-    CANYON_DEPTH: 140,      // px of depression at full saturation
+    TECTO_BLEND: 0.18, // field width of the wall ramp
+    CANYON_DEPTH: 140, // px of depression at full saturation
     HIGHLAND_LIFT: 120,
     // stratigraphy
-    REGOLITH_MIN: 24,       // loose-sand depth range (px below surface)
+    REGOLITH_MIN: 24, // loose-sand depth range (px below surface)
     REGOLITH_MAX: 90,
     REGOLITH_WL: 300,
-    BEDROCK_WL: 500,        // carve-proof floor: H-30 .. H-80
+    BEDROCK_WL: 500, // carve-proof floor: H-30 .. H-80
     // feature lattice
-    SHELF_CHANCE: 0.08,     // per cell: flat BEDROCK span (the plateau)
-    MONOLITH_CHANCE: 0.15,  // per cell: steep GLASS dome (the monolith)
+    SHELF_CHANCE: 0.08, // per cell: flat BEDROCK span (the plateau)
+    MONOLITH_CHANCE: 0.15, // per cell: steep GLASS dome (the monolith)
     SHELF_WIDTH: [80, 220], // px
-    SHELF_BLEND: [24, 48],  // px of BEDROCK ramp at each end
-    MONO_R: [18, 40],       // dome radius; apex 0.85*r proud of ground (live parity)
+    SHELF_BLEND: [24, 48], // px of BEDROCK ramp at each end
+    MONO_R: [18, 40], // dome radius; apex 0.85*r proud of ground (live parity)
 };
-
 const T = STRATA_TUNE;
-
 // ---------------------------------------------------------------- hashing --
-
 // 32-bit integer hash (murmur3-finalizer style). Integer ops only, so it is
 // deterministic on every platform; the ONLY randomness source in this module.
 export function h32(seed, a, b = 0) {
@@ -88,13 +81,11 @@ export function h32(seed, a, b = 0) {
     h ^= h >>> 15;
     return h >>> 0;
 }
-const u01 = (h) => h / 4294967296;   // -> [0, 1)
-
+const u01 = (h) => h / 4294967296; // -> [0, 1)
 const smooth01 = (t) => {
     t = t < 0 ? 0 : t > 1 ? 1 : t;
-    return t * t * t * (t * (t * 6 - 15) + 10);   // quintic smoothstep
+    return t * t * t * (t * (t * 6 - 15) + 10); // quintic smoothstep
 };
-
 // smooth 1D value noise: hash the integer lattice around x, quintic-blend
 export function valueNoise1D(seed, x, wavelength, tag) {
     const t = x / wavelength;
@@ -104,9 +95,7 @@ export function valueNoise1D(seed, x, wavelength, tag) {
     const b = u01(h32(seed, i0 + 1, tag));
     return a + (b - a) * s;
 }
-
 // ------------------------------------------------------------ base terrain --
-
 // base dunes + tectonic belts, BEFORE features. Continuous in x by construction.
 function baseHeightAt(seed, x) {
     let h = T.CENTER;
@@ -116,11 +105,10 @@ function baseHeightAt(seed, x) {
     }
     return h + tectonicAt(seed, x);
 }
-
 // canyon/highland belts: one long field, thresholded and smoothstep-blended.
 // Wall slope stays under sand repose by construction (depth over ~300 px).
 export function tectonicAt(seed, x) {
-    const t = valueNoise1D(seed, x, T.TECTO_WL, 91) * 2 - 1;   // ~[-1, 1]
+    const t = valueNoise1D(seed, x, T.TECTO_WL, 91) * 2 - 1; // ~[-1, 1]
     if (t > T.TECTO_THRESHOLD) {
         return smooth01((t - T.TECTO_THRESHOLD) / T.TECTO_BLEND) * T.HIGHLAND_LIFT;
     }
@@ -129,7 +117,6 @@ export function tectonicAt(seed, x) {
     }
     return 0;
 }
-
 // ------------------------------------------------- volatile bands (M3a) --
 // Volatile rock bands are GENERATED from the seed on their own cell lattice
 // (replacing the launch-time static VOLATILES array): every column can ask
@@ -139,37 +126,40 @@ export function tectonicAt(seed, x) {
 // pristine page never exposes one: fresh pages still owe the CA nothing, and
 // only digging (a journaled hcol change) can reveal them. Deposit objects
 // (M3b) wrap these same cells into claims, so band and claim always agree.
-
 // per-material behaviour. ablate = px/s the exposed surface sinks into the
 // band (vacuum boil-off, the visible half of Table 3's clocks); plume = the
 // reaction to hot engine exhaust at the plume's ground contact.
 export const VOLATILE_PROPS = {
-    [MAT.CO2]:       { ablate: 1.6, plume: 'sublimate', label: 'FROZEN CO2' },
-    [MAT.CLATHRATE]: { ablate: 0.9, plume: 'ignite',    label: 'CLATHRATE' },
-    [MAT.ICE]:       { ablate: 0.35, plume: 'none',     label: 'WATER ICE' },
+    [MAT.CO2]: { ablate: 1.6, plume: 'sublimate', label: 'FROZEN CO2' },
+    [MAT.CLATHRATE]: { ablate: 0.9, plume: 'ignite', label: 'CLATHRATE' },
+    [MAT.ICE]: { ablate: 0.35, plume: 'none', label: 'WATER ICE' },
 };
 export const isVolatile = (m) => m >= MAT.CO2 && m <= MAT.ICE;
-
-const VOL_CELL = 384;         // px per volatile-lattice cell (own lattice)
+const VOL_CELL = 384; // px per volatile-lattice cell (own lattice)
 const VOL_TUNE = {
-    CHANCE: 0.55,             // fraction of cells that carry a band
-    TYPE_ROLL: [              // cumulative type mix of the bands that exist
+    CHANCE: 0.55, // fraction of cells that carry a band
+    TYPE_ROLL: [
         { upTo: 0.40, mat: MAT.ICE },
         { upTo: 0.75, mat: MAT.CO2 },
         { upTo: 1.00, mat: MAT.CLATHRATE },
     ],
-    WIDTH: [90, 200],         // px span, fully inside the cell
-    DEPTH: [14, 60],          // px below the local regolith bottom
-    THICK: [24, 64],          // px of band thickness
+    WIDTH: [90, 200], // px span, fully inside the cell
+    DEPTH: [14, 60], // px below the local regolith bottom
+    THICK: [24, 64], // px of band thickness
 };
-
 // one band per cell max, fully inside the cell behind an 8 px margin
 export function volatileAtCell(seed, ci) {
     const roll = u01(h32(seed, ci, 401));
-    if (roll >= VOL_TUNE.CHANCE) return null;
+    if (roll >= VOL_TUNE.CHANCE)
+        return null;
     const tr = u01(h32(seed, ci, 402));
     let material = MAT.ICE;
-    for (const t of VOL_TUNE.TYPE_ROLL) { if (tr < t.upTo) { material = t.mat; break; } }
+    for (const t of VOL_TUNE.TYPE_ROLL) {
+        if (tr < t.upTo) {
+            material = t.mat;
+            break;
+        }
+    }
     const w = VOL_TUNE.WIDTH[0] + u01(h32(seed, ci, 403)) * (VOL_TUNE.WIDTH[1] - VOL_TUNE.WIDTH[0]);
     const margin = 8;
     const cx = ci * VOL_CELL + w / 2 + margin
@@ -178,31 +168,26 @@ export function volatileAtCell(seed, ci) {
     const thick = VOL_TUNE.THICK[0] + u01(h32(seed, ci, 406)) * (VOL_TUNE.THICK[1] - VOL_TUNE.THICK[0]);
     return { material, cx, halfW: w / 2, depth, thick };
 }
-
 // the buried band under world column x (absolute depths: top/bottom measured
 // from the local pristine surface), or null. O(1): the band lies inside its
 // own cell, so only the containing cell can cover x.
 export function bandAtX(seed, x) {
     const b = volatileAtCell(seed, Math.floor(x / VOL_CELL));
-    if (!b || Math.abs(x - b.cx) > b.halfW) return null;
+    if (!b || Math.abs(x - b.cx) > b.halfW)
+        return null;
     const surf = surfaceHeightAt(seed, x);
     const top = surf + regolithDepthAt(seed, x) + b.depth;
     return { material: b.material, cx: b.cx, x0: b.cx - b.halfW, x1: b.cx + b.halfW, top, bottom: top + b.thick, depth: b.depth, thick: b.thick };
 }
-
 // ------------------------------------------------------- stratigraphy --
-
 export function regolithDepthAt(seed, x) {
     return T.REGOLITH_MIN + valueNoise1D(seed, x, T.REGOLITH_WL, 51) * (T.REGOLITH_MAX - T.REGOLITH_MIN);
 }
-
 export function bedrockTopAt(seed, x) {
     return (WORLD_H - 30) - valueNoise1D(seed, x, T.BEDROCK_WL, 61) * 50;
 }
-
 // (The launch-time static VOLATILES array is gone: bands are generated from
 // the seed per volatileAtCell/bandAtX above -- same extension role, now pure.)
-
 // World specs (ledger #9). The tutorial world is a FIXED seed with its pads
 // encoded as structures: they regenerate as part of the base state at zero
 // journal cost. The main-game strip (per-run seed, no structures) arrives
@@ -218,20 +203,22 @@ export const WORLDS = {
         ],
     },
 };
-
 // What material is the rock made of at world (x, y)? Depth is measured from
 // the (final, feature-inclusive) surface. Above-surface queries read SAND.
 // Volatile bands are scanned between the regolith and the bedrock (M3a).
 export function geologyAt(seed, x, y) {
     const surf = surfaceHeightAt(seed, x);
-    if (y < surf) return MAT.SAND;
-    if (y - surf < regolithDepthAt(seed, x)) return MAT.SAND;
+    if (y < surf)
+        return MAT.SAND;
+    if (y - surf < regolithDepthAt(seed, x))
+        return MAT.SAND;
     const band = bandAtX(seed, x);
-    if (band && y >= band.top && y < band.bottom) return band.material;
-    if (y >= bedrockTopAt(seed, x)) return MAT.BEDROCK;
+    if (band && y >= band.top && y < band.bottom)
+        return band.material;
+    if (y >= bedrockTopAt(seed, x))
+        return MAT.BEDROCK;
     return MAT.ROCK;
 }
-
 // The surface material for a column KNOWN to be dug to height h (terrain's
 // journaled hcol). The pristine page's material comes from sampleColumn; this
 // answers the dig: past the pristine surface the stratigraphy takes over, so
@@ -240,12 +227,11 @@ export function geologyAt(seed, x, y) {
 // material follows them for free on replay (M3a contract).
 export function surfaceMatAt(seed, x, h, structures = null) {
     const pristine = sampleColumn(seed, x, structures);
-    if (h <= pristine.h + 0.25) return pristine.mat;
+    if (h <= pristine.h + 0.25)
+        return pristine.mat;
     return geologyAt(seed, x, h);
 }
-
 // ---------------------------------------------------------------- features --
-
 // The cell-lattice feature anchor. One feature per cell max; the feature is
 // placed inside its cell with a >= 2 px exclusion gap beyond its own support
 // (halfW+blend or r), so no two features' supports can ever overlap or touch
@@ -263,8 +249,10 @@ export function featureAtCell(seed, ci) {
         const cx = ci * FEATURE_CELL + support + 2
             + u01(h32(seed, ci, 302)) * (FEATURE_CELL - 2 * support - 4);
         let top = baseHeightAt(seed, cx);
-        if (top < T.HARD_MIN) top = T.HARD_MIN;
-        if (top > T.HARD_MAX) top = T.HARD_MAX;
+        if (top < T.HARD_MIN)
+            top = T.HARD_MIN;
+        if (top > T.HARD_MAX)
+            top = T.HARD_MAX;
         return { kind: 'shelf', cx, halfW: w / 2, blend, top };
     }
     if (roll < T.SHELF_CHANCE + T.MONOLITH_CHANCE) {
@@ -275,7 +263,6 @@ export function featureAtCell(seed, ci) {
     }
     return null;
 }
-
 // final surface height + material at world column x. `structures` (world-spec
 // landing pads, see WORLDS below) are optional; harnesses pass them, the game
 // passes terrain's stored list.
@@ -285,32 +272,44 @@ export function sampleColumn(seed, x, structures = null) {
     const ci0 = Math.floor(x / FEATURE_CELL);
     for (let ci = ci0 - 1; ci <= ci0 + 1; ci++) {
         const f = featureAtCell(seed, ci);
-        if (!f) continue;
+        if (!f)
+            continue;
         const d = Math.abs(x - f.cx);
         if (f.kind === 'shelf') {
-            if (d <= f.halfW) { h = f.top; mat = MAT.BEDROCK; }
-            else if (d < f.halfW + f.blend) {   // blended ramp, also BEDROCK:
-                const k = smooth01((d - f.halfW) / f.blend);   // steep sand-free
-                h = f.top + (h - f.top) * k;                   // edges, live
-                mat = MAT.BEDROCK;                             // plateau parity
+            if (d <= f.halfW) {
+                h = f.top;
+                mat = MAT.BEDROCK;
             }
-        } else if (d <= f.r) {   // monolith: a GLASS dome of height 0.85*r proud
-            const dome = Math.cos((d / f.r) * Math.PI / 2);    // of the LOCAL
-            const lift = f.r * 0.85 * dome;                    // ground (lift -> 0
-            const candidate = h - lift;                        // at the rim, so the
-            if (candidate < h) { h = candidate; mat = MAT.GLASS; }  // dome meets the
-        }                                                       // terrain with no rim
-                                                                  // cliff on slopes
+            else if (d < f.halfW + f.blend) { // blended ramp, also BEDROCK:
+                const k = smooth01((d - f.halfW) / f.blend); // steep sand-free
+                h = f.top + (h - f.top) * k; // edges, live
+                mat = MAT.BEDROCK; // plateau parity
+            }
+        }
+        else if (d <= f.r) { // monolith: a GLASS dome of height 0.85*r proud
+            const dome = Math.cos((d / f.r) * Math.PI / 2); // of the LOCAL
+            const lift = f.r * 0.85 * dome; // ground (lift -> 0
+            const candidate = h - lift; // at the rim, so the
+            if (candidate < h) {
+                h = candidate;
+                mat = MAT.GLASS;
+            } // dome meets the
+        } // terrain with no rim
+        // cliff on slopes
     }
     // fixed structures (landing pads) from the world spec: exact BEDROCK
     // flats with blended ramps, overriding any cell feature. Deterministic
     // and seed-independent -- pads regenerate as part of the base state at
     // zero journal cost (ledger #9).
     if (structures) {
-        const PAD_BLEND = 160;   // px of ramp each side: pad tops can sit ~170 px
-        for (let i = 0; i < structures.length; i++) {   // off the local dunes, and
-            const st = structures[i];                   // a gentler bank reads (and
-            if (x >= st.x0 && x <= st.x1) { h = st.top; mat = MAT.BEDROCK; continue; }  // lands) better
+        const PAD_BLEND = 160; // px of ramp each side: pad tops can sit ~170 px
+        for (let i = 0; i < structures.length; i++) { // off the local dunes, and
+            const st = structures[i]; // a gentler bank reads (and
+            if (x >= st.x0 && x <= st.x1) {
+                h = st.top;
+                mat = MAT.BEDROCK;
+                continue;
+            } // lands) better
             const dL = x - (st.x0 - PAD_BLEND), dR = (st.x1 + PAD_BLEND) - x;
             // ramps grade local terrain up to the pad. Material follows the
             // blend: only the pad-dominated half (k >= 0.5) is BEDROCK -- the
@@ -318,25 +317,27 @@ export function sampleColumn(seed, x, structures = null) {
             // this, overlapping pad ramps weld the spawn area into one long
             // unbreakable slab (found by the M1c browser dig check).
             if (dL >= 0 && dL < PAD_BLEND) {
-                const k = smooth01(dL / PAD_BLEND);     // 0 outer -> 1 flat edge
-                h += (st.top - h) * k; mat = k >= 0.5 ? MAT.BEDROCK : MAT.SAND;
-            } else if (dR >= 0 && dR < PAD_BLEND) {
+                const k = smooth01(dL / PAD_BLEND); // 0 outer -> 1 flat edge
+                h += (st.top - h) * k;
+                mat = k >= 0.5 ? MAT.BEDROCK : MAT.SAND;
+            }
+            else if (dR >= 0 && dR < PAD_BLEND) {
                 const k = smooth01(dR / PAD_BLEND);
-                h += (st.top - h) * k; mat = k >= 0.5 ? MAT.BEDROCK : MAT.SAND;
+                h += (st.top - h) * k;
+                mat = k >= 0.5 ? MAT.BEDROCK : MAT.SAND;
             }
         }
     }
-    if (h < T.HARD_MIN) h = T.HARD_MIN;
-    if (h > T.HARD_MAX) h = T.HARD_MAX;
+    if (h < T.HARD_MIN)
+        h = T.HARD_MIN;
+    if (h > T.HARD_MAX)
+        h = T.HARD_MAX;
     return { h, mat };
 }
-
 export function surfaceHeightAt(seed, x) {
     return sampleColumn(seed, x).h;
 }
-
 // ------------------------------------------------------------------ pages --
-
 // Materialize one page of the strip. Types match terrain.js's own arrays, so
 // M1b splices pages into the windowed terrain without conversion.
 export function generatePage(seed, pageIndex, structures = null) {
@@ -350,4 +351,3 @@ export function generatePage(seed, pageIndex, structures = null) {
     }
     return { x0, hcol, mat };
 }
-
