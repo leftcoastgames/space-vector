@@ -1,34 +1,48 @@
 // Sound Module - Web Audio API direct buffer writing, single-channel arcade priority system
+/**
+ * Phaser types scene.sound as a union of its three sound managers and only the
+ * Web Audio one has a context, so `scene.sound.context` does not type-check.
+ * Returns exactly what that expression reads (undefined without Web Audio).
+ */
+function soundContext(scene) {
+    const sound = scene.sound;
+    return 'context' in sound ? sound.context : undefined;
+}
+/**
+ * Synthesizes every effect straight into AudioBuffers and plays them through a
+ * single voice: a lower-priority sound never interrupts a higher one playing.
+ * When initialization fails the manager stays in place, mute (`disabled`).
+ */
 export class SoundManager {
     constructor(scene) {
         this.scene = scene;
         this.disabled = false;
-
         try {
-            this.ctx = scene.sound.context;
-            if (!this.ctx) throw new Error("No Audio Context");
-
+            const ctx = soundContext(scene);
+            if (!ctx)
+                throw new Error("No Audio Context");
+            this.ctx = ctx;
             this.masterGain = this.ctx.createGain();
+            // index.html declares <input type="range" id="vol-slider">: the one element, typed
             let slider = document.getElementById('vol-slider');
+            // .value is typed string; the original relies on JS numeric coercion in `/`
             this.masterGain.gain.value = slider ? (slider.value / 100) : 0.7;
             this.masterGain.connect(this.ctx.destination);
-            
             // Hook up HTML volume slider; keep handles so destroy() can unhook it
             this.slider = slider;
             this.sliderListener = null;
             if (slider) {
                 this.sliderListener = (e) => {
                     if (this.masterGain) {
+                        // the 'input' event's target is the slider; .value is typed string (JS coerces it in `/`)
                         this.masterGain.gain.value = e.target.value / 100;
                     }
                 };
                 slider.addEventListener('input', this.sliderListener);
             }
-
             this.activeSFX = null;
             this.currentSound = null;
             this.lastPlayTime = {};
-
             this.priorities = {
                 launch: 1,
                 explosion: 2,
@@ -38,52 +52,53 @@ export class SoundManager {
                 gameover: 6,
                 click: 7 // Highest priority to interrupt anything
             };
-
             this.launchBuffer = this.generateLaunchBuffer();
             this.explosionBuffer = this.generateExplosionBuffer();
             this.cityHitBuffer = this.generateCityHitBuffer();
             this.clearBuffer = this.generateClearBuffer();
             this.gameOverBuffer = this.generateGameOverBuffer();
             this.clickBuffer = this.generateClickBuffer(); // New click sound
-        } catch (err) {
+        }
+        catch (err) {
             console.error("SoundManager failed to initialize. Running mute.", err);
             this.disabled = true;
         }
     }
-
     resume() {
-        if (!this.disabled && this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        if (!this.disabled && this.ctx && this.ctx.state === 'suspended')
+            this.ctx.resume();
     }
-
     hardStopCurrent() {
         if (this.activeSFX) {
             this.activeSFX.onended = null;
-            try { this.activeSFX.stop(); } catch (e) {}
+            try {
+                this.activeSFX.stop();
+            }
+            catch (e) { }
             this.activeSFX.disconnect();
             this.activeSFX = null;
         }
         this.currentSound = null;
     }
-
     playSFX(buffer, name, rate = 1) {
-        if (this.disabled) return;
-        if (this.currentSound && this.priorities[name] < this.priorities[this.currentSound]) return;
-
+        if (this.disabled)
+            return;
+        if (this.currentSound && this.priorities[name] < this.priorities[this.currentSound])
+            return;
         // Debounce identical rapid retriggers (explosion spam protection)
         let now = this.ctx.currentTime;
-        if (this.lastPlayTime[name] && now - this.lastPlayTime[name] < 0.08) return;
+        if (this.lastPlayTime[name] && now - this.lastPlayTime[name] < 0.08)
+            return;
         this.lastPlayTime[name] = now;
-
         this.hardStopCurrent();
-
         let src = this.ctx.createBufferSource();
         src.buffer = buffer;
         src.playbackRate.value = rate;
+        // set by the constructor whenever `disabled` is false; only destroy() nulls it, and it
+        // runs from the scene's 'shutdown' event, after which nothing can play a sound
         src.connect(this.masterGain);
-
         this.activeSFX = src;
         this.currentSound = name;
-
         src.onended = () => {
             if (this.activeSFX === src) {
                 this.activeSFX = null;
@@ -92,40 +107,32 @@ export class SoundManager {
         };
         src.start();
     }
-
     playLaunch() {
         this.playSFX(this.launchBuffer, "launch", 1 + (Math.random() * 0.1 - 0.05));
     }
-
     playExplosion() {
         this.playSFX(this.explosionBuffer, "explosion", 1 + (Math.random() * 0.25 - 0.125));
     }
-
     playBatteryHit() {
         this.playSFX(this.cityHitBuffer, "batteryHit", 0.7);
     }
-
     playCityHit() {
         this.playSFX(this.cityHitBuffer, "cityHit", 1);
     }
-
     playLevelClear() {
         this.playSFX(this.clearBuffer, "victory");
     }
-
     playGameOver() {
         this.playSFX(this.gameOverBuffer, "gameover");
     }
-
     playClick() {
         this.playSFX(this.clickBuffer, "click", 1);
     }
-
     stopAll() {
-        if (this.disabled) return;
+        if (this.disabled)
+            return;
         this.hardStopCurrent();
     }
-
     // Scene shutdown: unhook the slider listener and drop the gain node so a
     // scene.restart() can never stack listeners or leak connected gains.
     destroy() {
@@ -135,11 +142,13 @@ export class SoundManager {
             this.sliderListener = null;
         }
         if (this.masterGain) {
-            try { this.masterGain.disconnect(); } catch (e) {}
+            try {
+                this.masterGain.disconnect();
+            }
+            catch (e) { }
             this.masterGain = null;
         }
     }
-
     generateLaunchBuffer() {
         let sr = this.ctx.sampleRate;
         let dur = 0.35;
@@ -151,14 +160,13 @@ export class SoundManager {
             let t = i / sr;
             let env = Math.min(1, t * 400) * Math.exp(-t * 9);
             lp = lp * 0.75 + (Math.random() * 2 - 1) * 0.25;
-            let freq = 950 - 650 * (t / dur);          // descending whistle
+            let freq = 950 - 650 * (t / dur); // descending whistle
             let phase = (i % (sr / freq)) / (sr / freq);
             let whistle = (phase * 2 - 1) * 0.35;
             data[i] = Math.tanh((lp * 1.4 + whistle) * env * 2.5) * 0.5;
         }
         return buffer;
     }
-
     generateExplosionBuffer() {
         let sr = this.ctx.sampleRate;
         let dur = 0.7;
@@ -170,14 +178,13 @@ export class SoundManager {
             let t = i / sr;
             let env = Math.min(1, t * 600) * Math.exp(-t * 5);
             let white = Math.random() * 2 - 1;
-            lp = lp * 0.92 + white * 0.08;             // rumble body (one-pole lowpass)
+            lp = lp * 0.92 + white * 0.08; // rumble body (one-pole lowpass)
             let crack = white * Math.exp(-t * 45) * 0.6; // initial snap
             let thump = Math.sin(2 * Math.PI * 52 * t) * Math.exp(-t * 7) * 0.9;
             data[i] = Math.tanh((lp * 2.2 * env + crack + thump) * 1.8) * 0.6;
         }
         return buffer;
     }
-
     generateCityHitBuffer() {
         let sr = this.ctx.sampleRate;
         let dur = 1.3;
@@ -189,7 +196,7 @@ export class SoundManager {
             let t = i / sr;
             let env = Math.min(1, t * 300) * Math.exp(-t * 2.2);
             lp = lp * 0.96 + (Math.random() * 2 - 1) * 0.04;
-            let freq = 210 - 170 * (t / dur);          // falling detonation tone
+            let freq = 210 - 170 * (t / dur); // falling detonation tone
             let phase = (i % (sr / freq)) / (sr / freq);
             let square = (phase < 0.5 ? 1 : -1) * 0.25 * Math.exp(-t * 3);
             let sub = Math.sin(2 * Math.PI * 38 * t) * Math.exp(-t * 2.5) * 0.9;
@@ -197,7 +204,6 @@ export class SoundManager {
         }
         return buffer;
     }
-
     generateClearBuffer() {
         let sr = this.ctx.sampleRate;
         let n = sr;
@@ -216,7 +222,6 @@ export class SoundManager {
         }
         return buffer;
     }
-
     generateGameOverBuffer() {
         let sr = this.ctx.sampleRate;
         let dur = 2.0;
@@ -236,7 +241,6 @@ export class SoundManager {
         }
         return buffer;
     }
-
     generateClickBuffer() {
         let sr = this.ctx.sampleRate;
         let dur = 0.05;

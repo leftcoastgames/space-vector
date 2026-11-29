@@ -1,29 +1,32 @@
-// Point Defense - Enemy Module
 const W = 800;
 const GROUND_Y = 560;
-
 function pickStructure(scene) {
     let structs = [];
-    for (let b of scene.buildings) if (b.alive) structs.push(b);
-    for (let b of scene.batteries) if (b.alive) structs.push(b);
+    for (let b of scene.buildings)
+        if (b.alive)
+            structs.push(b);
+    for (let b of scene.batteries)
+        if (b.alive)
+            structs.push(b);
     if (structs.length > 0 && Math.random() < 0.8) {
         return structs[Math.floor(Math.random() * structs.length)];
     }
     return null;
 }
-
 function speedForWave(wave) {
     let maxSpeed = Math.min(140, 60 + (wave - 1) * 12);
     let minSpeed = Math.min(maxSpeed - 20, 40 + (wave - 1) * 8);
     return minSpeed + Math.random() * (maxSpeed - minSpeed);
 }
-
 export class EnemyMissile {
     constructor(scene, sx, sy, tx, ty, speed, target) {
         this.scene = scene;
-        this.ox = sx; this.oy = sy;
-        this.x = sx;  this.y = sy;
-        this.tx = tx; this.ty = ty;
+        this.ox = sx;
+        this.oy = sy;
+        this.x = sx;
+        this.y = sy;
+        this.tx = tx;
+        this.ty = ty;
         this.target = target || null;
         this.speed = speed;
         let dx = tx - sx, dy = ty - sy;
@@ -39,12 +42,13 @@ export class EnemyMissile {
         this.trail = null;
         this.noPredict = false;
     }
-
     update(dt) {
-        if (this.dead) return;
+        if (this.dead)
+            return;
         this.traveled += this.speed * dt;
         if (this.traveled >= this.total) {
-            this.x = this.tx; this.y = this.ty;
+            this.x = this.tx;
+            this.y = this.ty;
             this.dead = true;
             this.scene.enemyImpact(this);
             return;
@@ -57,13 +61,15 @@ export class EnemyMissile {
         }
     }
 }
-
 class MIRV {
     constructor(scene, sx, speed) {
         this.scene = scene;
-        this.ox = sx; this.oy = 0;
-        this.x = sx;  this.y = 0;
-        this.tx = sx; this.ty = GROUND_Y - 8;
+        this.ox = sx;
+        this.oy = 0;
+        this.x = sx;
+        this.y = 0;
+        this.tx = sx;
+        this.ty = GROUND_Y - 8;
         this.speed = speed;
         this.vx = 0;
         this.vy = speed;
@@ -79,13 +85,12 @@ class MIRV {
         this.splitY = 200 + Math.random() * 200;
         this.splitDone = false;
     }
-
     update(dt) {
-        if (this.dead) return;
+        if (this.dead)
+            return;
         this.y += this.vy * dt;
         this.traveled += this.speed * dt;
         this.x = this.ox;
-
         if (!this.splitDone && this.y >= this.splitY) {
             this.split();
             return;
@@ -95,12 +100,10 @@ class MIRV {
             this.scene.enemyImpact(this);
         }
     }
-
     split() {
         this.splitDone = true;
         this.dead = true;
         this.scene.sand.convertTrailToSand(this);
-
         let count = 2 + Math.floor(Math.random() * 3);
         let spread = Math.PI / 2;
         for (let i = 0; i < count; i++) {
@@ -116,29 +119,27 @@ class MIRV {
         }
     }
 }
-
 class LoiteringMunition {
-    constructor(scene, wave, speed) {
+    constructor(scene, _wave, speed) {
         this.scene = scene;
         let target = pickStructure(scene);
         this.target = target;
+        // unreachable else-branch: Building has a `rect` getter too, so `target.rect` is always truthy
         let tx = target ? (target.rect ? target.x : target.x + target.w / 2) : 40 + Math.random() * (W - 80);
+        // unreachable else-branch (see above)
         let ty = target ? (target.rect ? target.rect.y + target.rect.h / 2 : target.y + target.h / 2) : GROUND_Y - 8;
         this.lmTx = tx;
         this.lmTy = ty;
-
         let fromLeft = (tx >= W / 2);
         let y = 300 + Math.random() * 150;
         this.ox = fromLeft ? -10 : W + 10;
         this.oy = y;
         this.x = this.ox;
         this.y = y;
-
         this.speed = speed;
         this.dir = fromLeft ? 1 : -1;
         this.vx = this.dir * speed;
         this.vy = 0;
-
         this.phase = 'loiter';
         this.dotted = true;
         this.trail = [];
@@ -146,39 +147,33 @@ class LoiteringMunition {
         this.headSize = 3;
         this.blink = false;
         this.noPredict = true;
-
         this.tx = this.ox + this.dir * W;
         this.ty = y;
         this.total = W;
         this.traveled = 0;
     }
-
     update(dt) {
-        if (this.dead) return;
-
+        if (this.dead)
+            return;
         if (this.phase === 'loiter') {
             this.x += this.vx * dt;
             this.traveled += this.speed * dt;
-
             let hDist = Math.abs(this.lmTx - this.x);
             let vDist = Math.abs(this.lmTy - this.y);
             if (vDist >= hDist) {
                 this.goPitbull();
                 return;
             }
-
             if (this.x < -20 || this.x > W + 20) {
                 this.dead = true;
                 return;
             }
-
             if (this.x >= 0 && this.x < W && this.scene.sand.isSolid(this.x, this.y)) {
                 this.dead = true;
                 this.scene.enemyImpact(this);
             }
             return;
         }
-
         let dx = this.tx - this.x, dy = this.ty - this.y;
         let d = Math.hypot(dx, dy) || 1;
         let desVx = dx / d * this.speed;
@@ -189,22 +184,22 @@ class LoiteringMunition {
         let sp = Math.hypot(this.vx, this.vy) || 1;
         this.vx = this.vx / sp * this.speed;
         this.vy = this.vy / sp * this.speed;
-
         this.x += this.vx * dt;
         this.y += this.vy * dt;
         this.traveled += this.speed * dt;
-
         this.trail.push({ x: this.x, y: this.y });
-        if (this.trail.length > 500) this.trail.shift();
-
+        if (this.trail.length > 500)
+            this.trail.shift();
         let hitTarget = Math.hypot(this.lmTx - this.x, this.lmTy - this.y) <= Math.max(4, this.speed * dt);
         if (hitTarget || (this.x >= 0 && this.x < W && this.scene.sand.isSolid(this.x, this.y))) {
-            if (hitTarget) { this.x = this.lmTx; this.y = this.lmTy; }
+            if (hitTarget) {
+                this.x = this.lmTx;
+                this.y = this.lmTy;
+            }
             this.dead = true;
             this.scene.enemyImpact(this);
         }
     }
-
     goPitbull() {
         this.scene.sand.spawnDottedSand(this.ox, this.oy, this.x, this.y, 8);
         this.phase = 'pitbull';
@@ -219,7 +214,6 @@ class LoiteringMunition {
         this.traveled = 0;
     }
 }
-
 const ENEMY_TYPES = [
     {
         name: 'missile',
@@ -233,11 +227,15 @@ const ENEMY_TYPES = [
                 if (target.rect) {
                     tx = target.x;
                     ty = target.rect.y + target.rect.h / 2;
-                } else {
+                }
+                else {
+                    // unreachable else-branch: Building has a `rect` getter too, so `target.rect` is always truthy
                     tx = target.x + target.w / 2;
+                    // unreachable else-branch (see above)
                     ty = target.y + target.h / 2;
                 }
-            } else {
+            }
+            else {
                 tx = 40 + Math.random() * (W - 80);
                 ty = GROUND_Y - 8;
             }
@@ -265,15 +263,16 @@ const ENEMY_TYPES = [
         }
     }
 ];
-
 export function spawnRandomEnemy(scene, wave) {
     let valid = ENEMY_TYPES.filter(t => wave >= t.minWave);
-    if (valid.length === 0) return null;
+    if (valid.length === 0)
+        return null;
     let totalWeight = valid.reduce((s, t) => s + t.weight, 0);
     let r = Math.random() * totalWeight;
     for (let t of valid) {
         r -= t.weight;
-        if (r <= 0) return t.create(scene, wave);
+        if (r <= 0)
+            return t.create(scene, wave);
     }
     return valid[0].create(scene, wave);
 }

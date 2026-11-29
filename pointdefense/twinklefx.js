@@ -1,9 +1,7 @@
-// Point Defense - Twinkle Effects Module
 const W = 800;
 const GROUND_Y = 560;
 const SKY_H = 200;
 const LANE = GROUND_Y - 4;
-
 function mkTwinkle(min, max) {
     return {
         phase: Math.random() * Math.PI * 2,
@@ -12,7 +10,6 @@ function mkTwinkle(min, max) {
         max: max
     };
 }
-
 export class TwinkleFX {
     constructor(scene) {
         this.scene = scene;
@@ -20,19 +17,15 @@ export class TwinkleFX {
         this.buildings = [];
         this.vehicles = [];
         this.markers = [];
-
         this.starG = scene.add.graphics().setDepth(-10);
         this.trafficG = scene.add.graphics().setDepth(1);
         this.windowG = scene.add.graphics().setDepth(3);
         this.markerG = scene.add.graphics().setDepth(50);
-
         this.trafficTimer = 0.4 + Math.random();
     }
-
     twinkle(t, p) {
         return p.min + (p.max - p.min) * (0.5 + 0.5 * Math.sin(t * p.speed + p.phase));
     }
-
     createStars(count) {
         this.stars = [];
         let colors = [0xffffff, 0xffffff, 0xffffff, 0xaaffff, 0xffffcc];
@@ -46,24 +39,20 @@ export class TwinkleFX {
             });
         }
     }
-
     createWindows(buildings) {
         this.buildings = buildings;
     }
-
     spawnTraffic() {
         let spots = this.scene.buildings.filter(b => b.alive).map(b => b.x);
         spots.push(0, 1);
         let resolve = (i) => spots[i] === 0 ? -12 : (spots[i] === 1 ? W + 12 : spots[i]);
-
         let oi = Math.floor(Math.random() * spots.length);
         let di = Math.floor(Math.random() * spots.length);
-        if (di === oi) di = (di + 1) % spots.length;
-
+        if (di === oi)
+            di = (di + 1) % spots.length;
         let ox = resolve(oi);
         let dx = resolve(di);
         let dir = dx > ox ? 1 : -1;
-
         this.vehicles.push({
             x: ox, y: LANE, dir: dir,
             speed: 35 + Math.random() * 45,
@@ -72,30 +61,27 @@ export class TwinkleFX {
             tp: mkTwinkle(0.5, 1.0)
         });
     }
-
     spawnTargetMarker(x, y, missile) {
         this.markers.push({ x: x, y: y, missile: missile, tp: mkTwinkle(0.5, 1.0) });
     }
-
     update(time, dt) {
         let t = time / 1000;
-
         this.starG.clear();
         for (let s of this.stars) {
             this.starG.fillStyle(s.color, this.twinkle(t, s.tp));
             this.starG.fillRect(s.x, s.y, s.size, s.size);
         }
-
         this.windowG.clear();
         for (let b of this.scene.buildings) {
-            if (!b.alive) continue;
+            if (!b.alive)
+                continue;
             for (let w of b.windows) {
-                if (!w.lit) continue;
+                if (!w.lit)
+                    continue;
                 this.windowG.fillStyle(0xffee88, this.twinkle(t, w.tp));
                 this.windowG.fillRect(w.x, w.y, 2, 2);
             }
         }
-
         if (this.scene.gameState === 'PLAYING') {
             this.trafficTimer -= dt;
             if (this.trafficTimer <= 0) {
@@ -103,23 +89,21 @@ export class TwinkleFX {
                 this.trafficTimer = 0.75 + Math.random() * 1.25;
             }
         }
-        
         // Clean up traffic caught in explosions
         for (let ex of this.scene.explosions) {
             let r = ex.radius();
-            if (r < 1) continue;
+            if (r < 1)
+                continue;
             this.vehicles = this.vehicles.filter(v => Math.hypot(v.x - ex.x, v.y - ex.y) > r);
         }
-        
-        for (let v of this.vehicles) v.x += v.dir * v.speed * dt;
+        for (let v of this.vehicles)
+            v.x += v.dir * v.speed * dt;
         this.vehicles = this.vehicles.filter(v => v.dir > 0 ? v.x < v.destX : v.x > v.destX);
-
         this.trafficG.clear();
         for (let v of this.vehicles) {
             this.trafficG.fillStyle(v.color, this.twinkle(t, v.tp));
             this.trafficG.fillRect(Math.floor(v.x) - 2, v.y, 4, 3);
         }
-
         this.markers = this.markers.filter(m => !m.missile.dead);
         this.markerG.clear();
         for (let m of this.markers) {
