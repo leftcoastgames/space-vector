@@ -1,7 +1,4 @@
-// PeriLune - Effects Module
-// Starfield, parallax ridge lines, floating text, runaway wheel props,
-// laser sights and strafe beam flashes.
-
+/** Twinkling stars that drift with a small fraction of the camera scroll. */
 export class Starfield {
     constructor(scene, count = 150) {
         this.scene = scene;
@@ -19,7 +16,6 @@ export class Starfield {
         }
         this.g = scene.add.graphics().setDepth(-10);
     }
-
     render(t) {
         let g = this.g;
         g.clear();
@@ -32,7 +28,7 @@ export class Starfield {
         }
     }
 }
-
+/** Two parallax ridge lines behind the road, each a stack of three sine waves. */
 export class Ridges {
     constructor(scene) {
         this.scene = scene;
@@ -40,13 +36,11 @@ export class Ridges {
         this.frontG = scene.add.graphics().setDepth(-8);
         this.seed = Math.random() * 1000;
     }
-
     layerY(u, s, a1, a2, a3) {
         return Math.sin(u * 0.006 + s) * a1
-             + Math.sin(u * 0.017 + s * 2.3) * a2
-             + Math.sin(u * 0.043 + s * 1.7) * a3;
+            + Math.sin(u * 0.017 + s * 2.3) * a2
+            + Math.sin(u * 0.043 + s * 1.7) * a3;
     }
-
     drawLayer(g, factor, baseY, amps, fill, edge) {
         let scene = this.scene;
         g.clear();
@@ -59,19 +53,19 @@ export class Ridges {
         }
         pts.push({ x: scene.W, y: scene.H });
         g.fillStyle(fill, 1);
+        // plain { x, y } vertices: fillPoints() is declared for Vector2[] but reads only x/y
         g.fillPoints(pts, true);
         g.lineStyle(1, edge, 1);
         for (let i = 1; i < pts.length - 1; i++) {
             g.lineBetween(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
         }
     }
-
     render() {
         this.drawLayer(this.rearG, 0.12, 432, [46, 18, 7], 0x1a2338, 0x33405e);
         this.drawLayer(this.frontG, 0.30, 466, [34, 14, 6], 0x26324f, 0x3e4f78);
     }
 }
-
+/** Short-lived text that rises and fades; the returned Text is destroyed by the tween. */
 export class FloatText {
     static show(scene, str, x, y, color, size = 18) {
         let t = scene.add.text(x, y, str, {
@@ -88,7 +82,6 @@ export class FloatText {
         return t;
     }
 }
-
 // A sheared-off wheel, bouncing away down the road
 export class WheelProp {
     constructor(scene, wx, wy, vx) {
@@ -102,7 +95,6 @@ export class WheelProp {
         this.age = 0;
         this.dead = false;
     }
-
     update(dt) {
         this.age += dt;
         this.wvy += 430 * dt;
@@ -116,12 +108,13 @@ export class WheelProp {
                 this.wy = gy - 12;
                 this.wvy *= -0.42;
                 this.spin *= 0.7;
-                if (Math.abs(this.wvy) < 30) this.wvy = 0;
+                if (Math.abs(this.wvy) < 30)
+                    this.wvy = 0;
             }
         }
-        if (this.age > 2.6 || this.wx < this.scene.camX - 40) this.dead = true;
+        if (this.age > 2.6 || this.wx < this.scene.camX - 40)
+            this.dead = true;
     }
-
     render(g) {
         let sx = this.wx - this.scene.camX;
         let a = this.age > 2 ? 1 - (this.age - 2) / 0.6 : 1;
@@ -137,4 +130,3 @@ export class WheelProp {
         g.restore();
     }
 }
-

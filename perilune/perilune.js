@@ -1,7 +1,6 @@
 // PeriLune - Core Scene
 // Endless moon-runner: boid flocks overhead, lock-on missiles on cooldown,
 // a road that remembers every explosion. Final score = combat + max distance.
-
 import { Road } from './road.js';
 import { Flock } from './boids.js';
 import { Lander, Escort, drawBuggy, WHEEL_XS, WHEEL_Y } from './lander.js';
@@ -10,7 +9,6 @@ import { Missile, Explosion, BLAST_R, Shell, simulateMissilePath, LOCK_RADIUS } 
 import { Rock } from './rocks.js';
 import { Starfield, Ridges, FloatText, WheelProp } from './effects.js';
 import { SoundManager } from './sound.js';
-
 const W = 960;
 const H = 540;
 const PX_PER_M = 12;
@@ -18,17 +16,19 @@ const BASE_SCROLL = 165;
 const COOLDOWN = 0.75;
 const MIN_SX = 130;
 const MAX_SX = W - 220;
-const ENEMIES_ENABLED = true;    // birds, captor, debris — ON (sandbox tuning done)
-const CAPTOR_ENABLED = false;    // UFO kept but benched — drones own the sky for now
-const SHOT_FLOOR_H = 107;         // missiles work only above surfaceY - this
-const CANNON_CD = 0.22;           // autocannon refire
-const CANNON_SPEED = 900;         // flat, straight, honest
-
+const ENEMIES_ENABLED = true; // birds, captor, debris — ON (sandbox tuning done)
+const CAPTOR_ENABLED = false; // UFO kept but benched — drones own the sky for now
+const SHOT_FLOOR_H = 107; // missiles work only above surfaceY - this
+const CANNON_CD = 0.22; // autocannon refire
+const CANNON_SPEED = 900; // flat, straight, honest
+function addKeys(keyboard, keys) {
+    // addKeys() builds exactly one Key per name in the string; the declaration only says `object`
+    return keyboard.addKeys(keys);
+}
 export class PeriluneScene extends Phaser.Scene {
     constructor() {
         super('perilune');
     }
-
     preload() {
         this.load.on('loaderror', (file) => {
             console.error('Phaser asset failed to load:', file.src);
@@ -36,41 +36,39 @@ export class PeriluneScene extends Phaser.Scene {
         });
         this.load.audio('music', 'lunar-joyride.mp3');
     }
-
-    create(data = {}) {
+    create(_data = {}) {
         try {
             this.W = W;
             this.H = H;
             this.t = 0;
             this.hudTimer = 0;
-
             let g = this.add.graphics();
             g.fillStyle(0xffffff, 1);
             g.fillCircle(4, 4, 4);
             g.generateTexture('particle', 8, 8);
             g.destroy();
-
             this.camX = 0;
             this.baseScroll = BASE_SCROLL;
             this.maxWX = 0;
-
             this.score = 0;
             this.lives = 3;
             this.wave = 0;
             this.squadCount = 0;
-            try { this.hi = parseInt(localStorage.getItem('lpHighScore') || '0', 10) || 0; } catch (e) { this.hi = 0; }
-
+            try {
+                this.hi = parseInt(localStorage.getItem('lpHighScore') || '0', 10) || 0;
+            }
+            catch (e) {
+                this.hi = 0;
+            }
             this.road = new Road(this);
             this.starfield = new Starfield(this);
             this.ridges = new Ridges(this);
-
             this.escortG = this.add.graphics().setDepth(4);
             this.landerG = this.add.graphics().setDepth(5);
             this.enemyG = this.add.graphics().setDepth(6);
             this.missileG = this.add.graphics().setDepth(7);
             this.explG = this.add.graphics().setDepth(10);
             this.uiG = this.add.graphics().setDepth(60);
-
             // Manual emitters (screen space)
             this.dustEmitter = this.add.particles(0, 0, 'particle', {
                 speed: { min: 20, max: 90 }, angle: { min: 200, max: 340 },
@@ -102,11 +100,10 @@ export class PeriluneScene extends Phaser.Scene {
                 scale: { start: 0.8, end: 0 },
                 tint: [0x4d5766, 0x8b95a5, 0xcfd6e0], frequency: -1
             });
-
             let spawnX = this.road.findFlatSpot(260);
-            this.camX = spawnX - W * 0.25;             // frame the pad at 1/4 screen
+            this.camX = spawnX - W * 0.25; // frame the pad at 1/4 screen
             this.lander = new Lander(this, spawnX, { drop: true });
-            this.rockGenX = this.lander.wx + 450;   // rocks begin past the start pad
+            this.rockGenX = this.lander.wx + 450; // rocks begin past the start pad
             this.rocks = [];
             this.drones = [];
             this.bombs = [];
@@ -119,7 +116,6 @@ export class PeriluneScene extends Phaser.Scene {
             this.escort = null;
             this.captureGhost = null;
             this.rescueFall = null;
-
             this.flock = null;
             this.captor = null;
             this.captorTimer = 22;
@@ -127,38 +123,44 @@ export class PeriluneScene extends Phaser.Scene {
             this.squadTimer = 0;
             this.diveTimer = 5;
             this.waveClearPending = false;
-
             this.missiles = [];
             this.explosions = [];
             this.debris = [];
             this.wheelProps = [];
             this.cooldowns = [0];
-
             this.gameState = 'READY';
-
             // --- Input ---
+            // The keyboard plugin always exists unless the game config disables it.
             this.cursors = this.input.keyboard.createCursorKeys();
-            this.keys = this.input.keyboard.addKeys('W,A,S,D,SPACE,ENTER');
+            // Same plugin, same reason as the line above.
+            this.keys = addKeys(this.input.keyboard, 'W,A,S,D,SPACE,ENTER');
             this.crossX = W / 2;
             this.crossY = H / 2;
             this.hasMouse = false;
             this.pointerDown = null;
-
             this.input.on('pointermove', (p) => {
                 this.crossX = Phaser.Math.Clamp(p.x, 0, W);
                 this.crossY = Phaser.Math.Clamp(p.y, 0, H);
-                if (!p.wasTouch) this.setMouse(true);
+                if (!p.wasTouch)
+                    this.setMouse(true);
                 if (this.pointerDown && this.pointerDown.touch) {
                     let dx = p.x - this.pointerDown.x;
-                    if (Math.abs(dx) > 18) this.pointerDown.moved = true;
+                    if (Math.abs(dx) > 18)
+                        this.pointerDown.moved = true;
                     window.touchInput.left = this.pointerDown.moved && dx < -8;
                     window.touchInput.right = this.pointerDown.moved && dx > 8;
                 }
             });
             this.input.on('gameout', () => this.setMouse(false));
             this.input.on('pointerdown', (p) => {
-                if (this.gameState === 'READY') { this.startGame(); return; }
-                if (this.gameState === 'GAMEOVER') { this.scene.restart(); return; }
+                if (this.gameState === 'READY') {
+                    this.startGame();
+                    return;
+                }
+                if (this.gameState === 'GAMEOVER') {
+                    this.scene.restart();
+                    return;
+                }
                 this.pointerDown = { x: p.x, y: p.y, t: this.time.now, moved: false, touch: !!p.wasTouch };
             });
             this.input.on('pointerup', (p) => {
@@ -167,29 +169,28 @@ export class PeriluneScene extends Phaser.Scene {
                     if (!this.pointerDown.moved && dur < 350 && this.gameState === 'PLAYING') {
                         // weapon select by reticle: below the ground-relative
                         // shot floor the autocannon takes over from the tubes
-                        if (p.y > this.shotFloorY(p.x)) this.fireCannon(p.x, p.y);
-                        else this.fireMissile(p.x, p.y);
+                        if (p.y > this.shotFloorY(p.x))
+                            this.fireCannon(p.x, p.y);
+                        else
+                            this.fireMissile(p.x, p.y);
                     }
                 }
                 this.pointerDown = null;
                 window.touchInput.left = false;
                 window.touchInput.right = false;
             });
-
             // --- Texts ---
             this.titleText = this.add.text(W / 2, 190, 'PeriLune', {
                 fontFamily: 'Courier New', fontSize: '52px', color: '#00ffcc'
             }).setOrigin(0.5).setDepth(20);
-            this.subtitleText = this.add.text(W / 2, 248,
-                'ARROWS / A,D: DRIVE · W,S: ROTATE (IN AIR)\nCLICK: MISSILE (ABOVE) / CANNON (BELOW)', {
+            this.subtitleText = this.add.text(W / 2, 248, 'ARROWS / A,D: DRIVE · W,S: ROTATE (IN AIR)\nCLICK: MISSILE (ABOVE) / CANNON (BELOW)', {
                 fontFamily: 'Courier New', fontSize: '14px', color: '#4d7a7a', align: 'center', lineSpacing: 10
             }).setOrigin(0.5).setDepth(20);
             this.promptText = this.add.text(W / 2, 300, 'CLICK OR TAP TO START', {
                 fontFamily: 'Courier New', fontSize: '20px', color: '#ffffff'
             }).setOrigin(0.5).setDepth(20);
             this.tweens.add({ targets: this.promptText, alpha: 0.3, duration: 700, yoyo: true, repeat: -1 });
-            this.creditText = this.add.text(W / 2, H - 14,
-                'MUSIC: LUNAR JOYRIDE — FOXSYNERGY · CC-BY 3.0 · OPENGAMEART.ORG/CONTENT/LUNAR-JOYRIDE-8-BIT', {
+            this.creditText = this.add.text(W / 2, H - 14, 'MUSIC: LUNAR JOYRIDE — FOXSYNERGY · CC-BY 3.0 · OPENGAMEART.ORG/CONTENT/LUNAR-JOYRIDE-8-BIT', {
                 fontFamily: 'Courier New', fontSize: '9px', color: '#3a5a5a'
             }).setOrigin(0.5).setDepth(20);
             this.waveText = this.add.text(W / 2, 120, '', {
@@ -201,46 +202,54 @@ export class PeriluneScene extends Phaser.Scene {
             this.finalText = this.add.text(W / 2, 268, '', {
                 fontFamily: 'Courier New', fontSize: '19px', color: '#ffffff', align: 'center'
             }).setOrigin(0.5).setDepth(20).setVisible(false);
-
             this.soundManager = new SoundManager(this);
-            window.lpScene = this;             // dev hook for tools/framecheck.mjs
+            window.lpScene = this; // dev hook for tools/framecheck.mjs
             // Volume sliders (index.html) drive these through window setters
             try {
-                this.musicVol = parseFloat(localStorage.getItem('lpVolM'));
-                if (isNaN(this.musicVol)) this.musicVol = 0.3;
-            } catch (e) { this.musicVol = 0.3; }
+                this.musicVol = parseFloat(localStorage.getItem('lpVolM') || '');
+                if (isNaN(this.musicVol))
+                    this.musicVol = 0.3;
+            }
+            catch (e) {
+                this.musicVol = 0.3;
+            }
             let savedFx = 1;
             try {
-                savedFx = parseFloat(localStorage.getItem('lpVolF'));
-                if (isNaN(savedFx)) savedFx = 1;
-            } catch (e) {}
+                savedFx = parseFloat(localStorage.getItem('lpVolF') || '');
+                if (isNaN(savedFx))
+                    savedFx = 1;
+            }
+            catch (e) { }
             this.soundManager.setMaster(savedFx);
             window.setMusicVol = (p) => {
                 this.musicVol = Phaser.Math.Clamp(p, 0, 1);
-                if (this.music) this.music.setVolume(this.musicVol);
+                if (this.music)
+                    this.music.setVolume(this.musicVol);
             };
             window.setFxVol = (p) => {
                 this.soundManager.setMaster(Phaser.Math.Clamp(p, 0, 1));
             };
             this.events.once('shutdown', () => this.soundManager.destroy());
-
             window.updateStats(0, this.hi, this.lives, 1, 0);
             window.updateProgress(100);
             window.gameLoaded = true;
-        } catch (err) {
+        }
+        catch (err) {
             console.error('Scene create() failed:', err);
+            // the throw sites in here only throw Error objects (that is what `err.message` relied on)
             window.showFatalError(err.message);
         }
     }
-
     setMouse(present) {
-        if (this.hasMouse === present) return;
+        if (this.hasMouse === present)
+            return;
         this.hasMouse = present;
-        if (this.game.canvas) this.game.canvas.style.cursor = present ? 'none' : 'default';
+        if (this.game.canvas)
+            this.game.canvas.style.cursor = present ? 'none' : 'default';
     }
-
     startGame() {
-        if (this.gameState !== 'READY') return;
+        if (this.gameState !== 'READY')
+            return;
         this.gameState = 'PLAYING';
         this.titleText.setVisible(false);
         this.subtitleText.setVisible(false);
@@ -249,40 +258,47 @@ export class PeriluneScene extends Phaser.Scene {
         // Music: "Lunar Joyride v0.8" — FoxSynergy, CC-BY 3.0
         // https://opengameart.org/content/lunar-joyride-8-bit
         try {
-            if (!this.music) this.music = this.sound.add('music', { loop: true, volume: this.musicVol || 0.3 });
-            if (!this.music.isPlaying) this.music.play();
-        } catch (e) { /* audio unavailable — play silent */ }
+            if (!this.music)
+                this.music = this.sound.add('music', { loop: true, volume: this.musicVol || 0.3 });
+            if (!this.music.isPlaying)
+                this.music.play();
+        }
+        catch (e) { /* audio unavailable — play silent */ }
         this.soundManager.playClear();
-        if (ENEMIES_ENABLED) this.startWave(1);
+        if (ENEMIES_ENABLED)
+            this.startWave(1);
     }
-
     startWave(n) {
         this.wave = n;
         this.showWaveText('WAVE ' + n);
         let size = Math.min(20, 2 + n);
         this.flock = new Flock(this, size);
         this.spawnQueue = [];
-        for (let i = 0; i < size; i++) this.spawnQueue.push(i);
+        for (let i = 0; i < size; i++)
+            this.spawnQueue.push(i);
         this.squadTimer = 2.2;
         this.diveTimer = 6;
         this.waveClearPending = false;
     }
-
     showWaveText(str) {
         this.waveText.setText(str).setVisible(true).setAlpha(1);
         this.time.delayedCall(1500, () => this.waveText.setVisible(false));
     }
-
     waveLogic(dt) {
         if (this.spawnQueue.length > 0) {
             this.squadTimer -= dt;
             if (this.squadTimer <= 0) {
                 let side = (this.squadCount++ % 2 === 0) ? 1 : -1;
                 let n = Math.min(3, this.spawnQueue.length);
-                for (let k = 0; k < n; k++) this.flock.addBird(this.spawnQueue.shift(), side);
+                // flock: spawnQueue is only ever filled by startWave(), which assigns the flock two
+                // statements earlier (create() empties both together and nothing else nulls it).
+                // shift(): n is at most the queue length and each shift removes one entry.
+                for (let k = 0; k < n; k++)
+                    this.flock.addBird(this.spawnQueue.shift(), side);
                 this.squadTimer = 2.5;
             }
-        } else if (!this.waveClearPending && this.flock && this.flock.birds.length === 0) {
+        }
+        else if (!this.waveClearPending && this.flock && this.flock.birds.length === 0) {
             this.waveClearPending = true;
             let bonus = 100 * this.wave;
             this.addScore(bonus);
@@ -290,24 +306,25 @@ export class PeriluneScene extends Phaser.Scene {
             this.soundManager.playClear();
             this.time.delayedCall(2000, () => this.startWave(this.wave + 1));
         }
-
         this.diveTimer -= dt;
         if (this.diveTimer <= 0 && this.flock) {
             let stationed = this.flock.stationed();
             if (stationed.length > 0) {
-                let count = Math.min(stationed.length,
-                    1 + (this.wave > 3 ? 1 : 0) + (this.wave > 7 ? 1 : 0) + (Math.random() < 0.3 ? 1 : 0));
-                for (let i = 0; i < count; i++) stationed[i].beginDive();
+                let count = Math.min(stationed.length, 1 + (this.wave > 3 ? 1 : 0) + (this.wave > 7 ? 1 : 0) + (Math.random() < 0.3 ? 1 : 0));
+                for (let i = 0; i < count; i++)
+                    stationed[i].beginDive();
                 this.diveTimer = Math.max(1.6, 3.2 - this.wave * 0.12);
-            } else {
+            }
+            else {
                 this.diveTimer = 0.8;
             }
         }
     }
-
     captorLogic(dt) {
-        if (!ENEMIES_ENABLED || !CAPTOR_ENABLED) return;
-        if (this.captor && this.captor.dead) this.captor = null;
+        if (!ENEMIES_ENABLED || !CAPTOR_ENABLED)
+            return;
+        if (this.captor && this.captor.dead)
+            this.captor = null;
         if (!this.captor && !this.escort && this.wave >= 2) {
             this.captorTimer -= dt;
             if (this.captorTimer <= 0) {
@@ -318,7 +335,6 @@ export class PeriluneScene extends Phaser.Scene {
             }
         }
     }
-
     getInput() {
         return {
             left: this.cursors.left.isDown || this.keys.A.isDown || window.touchInput.left,
@@ -327,13 +343,12 @@ export class PeriluneScene extends Phaser.Scene {
             down: this.cursors.down.isDown || this.keys.S.isDown
         };
     }
-
     shotFloorY(sx) {
         return this.road.surfaceY(this.camX + sx) - SHOT_FLOOR_H;
     }
-
     fireCannon(sx, sy) {
-        if (this.gameState !== 'PLAYING' || this.cannonCd > 0 || !this.lander) return;
+        if (this.gameState !== 'PLAYING' || this.cannonCd > 0 || !this.lander)
+            return;
         // Shot solver: drive the gun toward the reticle (clamped to barrel
         // travel), then let the shell fly along the barrel's live aim from
         // the actual tip — slew lag is real, lead your shots
@@ -345,13 +360,11 @@ export class PeriluneScene extends Phaser.Scene {
         this.cameras.main.shake(90, 0.004);
         this.soundManager.playCannon();
     }
-
     // A shell has buried itself in a rock: arm the fuse; when it pops the
     // rock detonates — terrain chunk, omnidirectional dust, boom, shake
     embedShellBlast(rock, x, y) {
         this.pendingBlasts.push({ rock, x, y, t: 0.42, done: false });
     }
-
     // Unified fuzzy lock: nearest enemy within LOCK_RADIUS of the cursor
     // (floor-gated), rock on its tighter radius, spot fallback. Used by
     // fireMissile AND the shot-solver preview so what you see is what fires.
@@ -359,44 +372,63 @@ export class PeriluneScene extends Phaser.Scene {
         let target = null, best = LOCK_RADIUS;
         if (this.flock) {
             for (let b of this.flock.birds) {
-                if (b.dead || b.y > this.shotFloorY(b.x)) continue;
+                if (b.dead || b.y > this.shotFloorY(b.x))
+                    continue;
                 let d = Math.hypot(b.x - sx, b.y - sy);
-                if (d < best) { best = d; target = { type: 'bird', bird: b }; }
+                if (d < best) {
+                    best = d;
+                    target = { type: 'bird', bird: b };
+                }
             }
         }
         for (let dr of this.drones) {
-            if (dr.dead || dr.state === 'offscreen') continue;
+            if (dr.dead || dr.state === 'offscreen')
+                continue;
             let d = Math.hypot(dr.wx - this.camX - sx, dr.wy - sy);
-            if (d < best) { best = d; target = { type: 'drone', drone: dr }; }
+            if (d < best) {
+                best = d;
+                target = { type: 'drone', drone: dr };
+            }
         }
         if (this.captor && !this.captor.dead && this.captor.y <= this.shotFloorY(this.captor.x)) {
             let d = Math.hypot(this.captor.x - sx, this.captor.y - sy);
-            if (d < best) { best = d; target = { type: 'captor', captor: this.captor }; }
+            if (d < best) {
+                best = d;
+                target = { type: 'captor', captor: this.captor };
+            }
         }
         if (!target) {
             for (let rock of this.rocks) {
-                if (rock.dead) continue;
+                if (rock.dead)
+                    continue;
                 let d = Math.hypot((rock.wx - this.camX) - sx, rock.cy - sy);
-                if (d < Math.max(28, rock.r + 10)) target = { type: 'rock', rock };
+                if (d < Math.max(28, rock.r + 10))
+                    target = { type: 'rock', rock };
             }
         }
         return target || { type: 'spot', sx: sx, sy: sy };
     }
-
     fireMissile(sx, sy) {
-        if (this.gameState !== 'PLAYING' || !this.lander) return;
+        if (this.gameState !== 'PLAYING' || !this.lander)
+            return;
         let idx = -1;
         for (let i = 0; i < this.cooldowns.length; i++) {
-            if (this.cooldowns[i] <= 0) { idx = i; break; }
+            if (this.cooldowns[i] <= 0) {
+                idx = i;
+                break;
+            }
         }
-        if (idx < 0) { this.soundManager.playClick(); return; }
-        if (sy > this.shotFloorY(sx)) { this.soundManager.playClick(); return; }   // below the floor: cannon country
-
+        if (idx < 0) {
+            this.soundManager.playClick();
+            return;
+        }
+        if (sy > this.shotFloorY(sx)) {
+            this.soundManager.playClick();
+            return;
+        } // below the floor: cannon country
         sy = Phaser.Math.Clamp(sy, 30, H - 50);
         sx = Phaser.Math.Clamp(sx, 8, W - 8);
-
         const target = this.pickMissileTarget(sx, sy);
-
         let pod = this.lander.missilePod();
         let ox = pod.x;
         let oy = pod.y;
@@ -405,12 +437,10 @@ export class PeriluneScene extends Phaser.Scene {
         this.orangeSpark.explode(4, this.lander.screenX() - 26, oy);
         this.soundManager.playLaunch();
     }
-
-
     spawnExplosion(wx, wy, opts = {}) {
         let blastR = opts.blastR || BLAST_R;
         this.explosions.push(new Explosion(this, wx, wy, blastR, !!opts.direct));
-        this.road.carve(wx, wy, blastR, true);        // the explosion carves the bowl
+        this.road.carve(wx, wy, blastR, true); // the explosion carves the bowl
         this.soundManager.playBoom(blastR >= 26);
         let lander = this.lander;
         if (lander && !lander.dead && !opts.noLanderDamage) {
@@ -419,24 +449,27 @@ export class PeriluneScene extends Phaser.Scene {
             }
         }
     }
-
     killBird(bird, opts = {}) {
-        if (bird.dead) return;
+        if (bird.dead)
+            return;
         bird.dead = true;
         this.addScore(opts.direct ? 100 : 50);
         // Debris: 1/4 from a core kill, 3/4 from a shockwave-ring kill
         let chance = 0.25;
-        if (opts.explosion && opts.blastDist != null && opts.blastDist > opts.explosion.blastR) chance = 0.75;
-        if (Math.random() < chance) this.debris.push(new Debris(this, this.camX + bird.x, bird.y));
+        if (opts.explosion && opts.blastDist != null && opts.blastDist > opts.explosion.blastR)
+            chance = 0.75;
+        if (Math.random() < chance)
+            this.debris.push(new Debris(this, this.camX + bird.x, bird.y));
         this.cyanSpark.explode(6, bird.x, bird.y);
         // Divebombers (and any bird flagged explosive) die like a missile:
         // core blast + shockwave that can chain into flockmates for combos
-        if (opts.explosive) this.spawnExplosion(this.camX + bird.x, bird.y, { blastR: 52 });
+        if (opts.explosive)
+            this.spawnExplosion(this.camX + bird.x, bird.y, { blastR: 52 });
     }
-
     // Loitering munitions: keep 1-3 in the sky depending on the wave
     droneLogic(dt) {
-        if (!ENEMIES_ENABLED) return;
+        if (!ENEMIES_ENABLED)
+            return;
         const want = this.wave < 2 ? 0 : Math.min(3, 1 + Math.floor((this.wave - 1) / 2));
         if (this.drones.length < want) {
             this.droneTimer -= dt;
@@ -447,44 +480,46 @@ export class PeriluneScene extends Phaser.Scene {
             }
         }
     }
-
     killDrone(drone, opts = {}) {
-        if (drone.dead) return;
+        if (drone.dead)
+            return;
         drone.dead = true;
         this.addScore(opts.direct ? DRONE_SCORE : Math.round(DRONE_SCORE * 0.6));
         this.orangeSpark.explode(10, drone.wx - this.camX, drone.wy);
         this.soundManager.playWarn();
-        if (opts.quiet) return;   // rammed: clean kill, no blast to bite back
+        if (opts.quiet)
+            return; // rammed: clean kill, no blast to bite back
         this.spawnExplosion(drone.wx, drone.wy, { blastR: 52 });
     }
-
     damageLander(reason) {
         let lander = this.lander;
-        if (!lander || lander.dead || lander.invuln > 0 || this.gameState !== 'PLAYING') return;
+        if (!lander || lander.dead || lander.invuln > 0 || this.gameState !== 'PLAYING')
+            return;
         // Multi-hit log gate: at most one logged hit every 250ms no matter what
         // — pileup frames (chain blasts, ram + bomb on the same tick) can
         // never stack damage, even if the invuln timer were somehow cleared
         const now = this.time.now;
-        if (now - (lander.lastHitAt || 0) < 250) return;
+        if (now - (lander.lastHitAt || 0) < 250)
+            return;
         lander.lastHitAt = now;
         lander.hp -= 2;
         lander.invuln = 2.0;
         let lostIdx = lander.loseWheel();
         this.soundManager.playClank();
-        this.floatText(lostIdx >= 0 ? '-1 WHEEL  (' + reason + ')' : 'HULL DAMAGE  (' + reason + ')',
-            lander.screenX(), lander.wy - 90, '#ff8800', 13);
+        this.floatText(lostIdx >= 0 ? '-1 WHEEL  (' + reason + ')' : 'HULL DAMAGE  (' + reason + ')', lander.screenX(), lander.wy - 90, '#ff8800', 13);
         if (lostIdx >= 0) {
             this.wheelProps.push(new WheelProp(this, lander.wx + WHEEL_XS[lostIdx], lander.wy + WHEEL_Y, lander.wvx));
         }
         this.orangeSpark.explode(10, lander.screenX(), lander.wy);
-        if (lander.hp <= 2) this.wreckLander(reason);
+        if (lander.hp <= 2)
+            this.wreckLander(reason);
     }
-
     // Flip reward (called the moment a full rotation completes mid-air): put
     // a lost wheel back, or bank points when the set is complete.
-    onFlip(dir) {
+    onFlip(_dir) {
         let lander = this.lander;
-        if (!lander || lander.dead || this.gameState !== 'PLAYING') return;
+        if (!lander || lander.dead || this.gameState !== 'PLAYING')
+            return;
         let sx = lander.screenX(), sy = lander.wy - 40;
         let idx = lander.restoreWheel();
         if (idx >= 0) {
@@ -494,16 +529,17 @@ export class PeriluneScene extends Phaser.Scene {
             this.floatText('+1 WHEEL', sx, sy, '#66ff66', 14);
             this.cyanSpark.explode(16, sx, sy - 10);
             this.soundManager.playClear();
-        } else {
+        }
+        else {
             this.addScore(50);
             this.floatText('FLIP +50', sx, sy, '#ffff66', 14);
             this.orangeSpark.explode(12, sx, sy - 10);
             this.soundManager.playChain();
         }
     }
-
-    wreckLander(reason) {
-        if (this.gameState !== 'PLAYING') return;
+    wreckLander(_reason) {
+        if (this.gameState !== 'PLAYING')
+            return;
         let l = this.lander;
         this.lives--;
         this.soundManager.playDeath();
@@ -517,7 +553,6 @@ export class PeriluneScene extends Phaser.Scene {
             this.spawnExplosion(l.wx, l.wy, { blastR: 30, noLanderDamage: true });
         }
         this.lander = null;
-
         if (this.escort) {
             // Seamless promotion: the rear lander takes the lead
             let e = this.escort;
@@ -530,21 +565,22 @@ export class PeriluneScene extends Phaser.Scene {
             this.floatText('REAR LANDER PROMOTED', this.lander.screenX(), this.lander.wy - 105, '#00ffcc', 14);
             return;
         }
-
         this.gameState = 'DYING';
         this.captureGhost = null;
         this.time.delayedCall(1800, () => this.respawn());
     }
-
     respawn() {
-        if (this.lives <= 0) { this.gameOver(); return; }
+        if (this.lives <= 0) {
+            this.gameOver();
+            return;
+        }
         let wx = this.road.findFlatSpot(this.camX + W * 0.25);
         this.lander = new Lander(this, wx, { drop: true });
         this.gameState = 'PLAYING';
     }
-
     beginCapture(captor) {
-        if (this.gameState !== 'PLAYING' || !this.lander) return;
+        if (this.gameState !== 'PLAYING' || !this.lander)
+            return;
         this.gameState = 'CAPTURED';
         this.lives--;
         let l = this.lander;
@@ -558,19 +594,21 @@ export class PeriluneScene extends Phaser.Scene {
         captor.beamOn = false;
         captor.timer = 0;
         this.time.delayedCall(1500, () => {
-            if (this.lives <= 0) { this.gameOver(); return; }
+            if (this.lives <= 0) {
+                this.gameOver();
+                return;
+            }
             let wx = this.road.findFlatSpot(this.camX + W * 0.25 + 60);
             this.lander = new Lander(this, wx, { drop: true });
             this.gameState = 'PLAYING';
         });
     }
-
     beginRescue(screenX, screenY) {
         this.rescueFall = { sx: screenX, sy: screenY, vy: -40 };
         this.floatText('CAPTIVE FREED!', screenX, screenY + 30, '#00ffcc', 20);
     }
-
     updateRescueFall(dt) {
+        // The only caller (update()) calls this under `if (this.rescueFall)`, and nothing runs in between.
         let rf = this.rescueFall;
         rf.vy += 300 * dt;
         rf.sy += rf.vy * dt;
@@ -587,17 +625,20 @@ export class PeriluneScene extends Phaser.Scene {
             }
         }
     }
-
     gameOver() {
         this.gameState = 'GAMEOVER';
         this.soundManager.stopAll();
-        if (this.music) this.music.stop();   // music only lives while gameplay does
+        if (this.music)
+            this.music.stop(); // music only lives while gameplay does
         this.soundManager.playGameOver();
         let dist = this.distanceM();
         let final = this.score + dist;
         if (final > this.hi) {
             this.hi = final;
-            try { localStorage.setItem('lpHighScore', String(this.hi)); } catch (e) {}
+            try {
+                localStorage.setItem('lpHighScore', String(this.hi));
+            }
+            catch (e) { }
         }
         this.gameOverText.setVisible(true);
         this.finalText.setText('FINAL SCORE ' + final + '  =  ' + this.score + ' + ' + dist + 'm')
@@ -605,25 +646,22 @@ export class PeriluneScene extends Phaser.Scene {
         this.promptText.setText('CLICK OR TAP TO RESTART').setVisible(true);
         window.updateStats(final, this.hi, Math.max(0, this.lives), Math.max(1, this.wave), dist);
     }
-
     distanceM() { return Math.floor(this.maxWX / PX_PER_M); }
     addScore(n) { this.score += n; }
-
     floatText(str, sx, sy, color, size) {
         FloatText.show(this, str, sx, sy, color, size);
     }
-
     dustAt(wx, wy, n) { this.dustEmitter.explode(n, wx - this.camX, wy); }
-sparkAt(wx, wy, color) {
+    sparkAt(wx, wy, color) {
         let e = color === 0x00ffff ? this.cyanSpark : this.orangeSpark;
         e.emitParticleAt(wx - this.camX, wy);
     }
-
     drawCursor() {
         this.uiG.clear();
-        if (!this.hasMouse || this.gameState !== 'PLAYING') return;
+        if (!this.hasMouse || this.gameState !== 'PLAYING')
+            return;
         let x = Math.round(this.crossX), y = Math.round(this.crossY);
-        let col = y > this.shotFloorY(x) ? 0xff8800 : 0x00ffff;   // orange = cannon armed
+        let col = y > this.shotFloorY(x) ? 0xff8800 : 0x00ffff; // orange = cannon armed
         this.uiG.lineStyle(1, col, 0.9);
         this.uiG.lineBetween(x - 12, y, x - 5, y);
         this.uiG.lineBetween(x + 5, y, x + 12, y);
@@ -637,7 +675,8 @@ sparkAt(wx, wy, color) {
         const p = this.lander ? this.lander.missilePod() : null;
         if (p && y <= this.shotFloorY(x)) {
             const target = this.pickMissileTarget(x, y);
-            if (target.type === 'spot') return;   // no lock: crosshair only, no solver
+            if (target.type === 'spot')
+                return; // no lock: crosshair only, no solver
             const sim = simulateMissilePath(this, p.x, p.y, target);
             const t = this.time.now / 1000;
             // Dots every ~14px of arc length along the curve
@@ -646,10 +685,13 @@ sparkAt(wx, wy, color) {
             for (let i = 0; i < sim.pts.length && dot < 60; i++) {
                 const pt = sim.pts[i];
                 acc += Math.hypot(pt.x - px2, pt.y - py2);
-                px2 = pt.x; py2 = pt.y;
-                if (acc < 14) continue;
+                px2 = pt.x;
+                py2 = pt.y;
+                if (acc < 14)
+                    continue;
                 acc = 0;
-                while (this.aimDots.length <= dot) this.aimDots.push(Math.random() * Math.PI * 2);
+                while (this.aimDots.length <= dot)
+                    this.aimDots.push(Math.random() * Math.PI * 2);
                 const a = 0.3 + 0.5 * (0.5 + 0.5 * Math.sin(t * 5 + this.aimDots[dot]));
                 this.uiG.fillStyle(0x00ffff, a);
                 this.uiG.fillRect(Math.round(pt.x - this.camX) - 1, Math.round(pt.y) - 1, 2, 2);
@@ -662,13 +704,29 @@ sparkAt(wx, wy, color) {
             this.uiG.fillStyle(0x00ffff, 0.8);
             this.uiG.fillRect(Math.round(ex) - 1, Math.round(ey) - 1, 2, 2);
             // Lock brackets on the previewed target (what the click will lock)
+            // `as string`: this guard is always true (the 'spot' case returned above); the
+            // narrowed literal union no longer contains 'spot', so the compiler rejects the
+            // comparison without widening — the original guard is kept as written.
             if (target.type !== 'spot') {
                 let tx, ty;
-                if (target.type === 'bird') { tx = target.bird.x; ty = target.bird.y; }
-                else if (target.type === 'captor') { tx = target.captor.x; ty = target.captor.y; }
-                else if (target.type === 'drone') { tx = target.drone.wx - this.camX; ty = target.drone.wy; }
-                else if (target.type === 'rock') { tx = target.rock.wx - this.camX; ty = target.rock.cy; }
-                else return;   // unknown future type: crosshair only, never crash
+                if (target.type === 'bird') {
+                    tx = target.bird.x;
+                    ty = target.bird.y;
+                }
+                else if (target.type === 'captor') {
+                    tx = target.captor.x;
+                    ty = target.captor.y;
+                }
+                else if (target.type === 'drone') {
+                    tx = target.drone.wx - this.camX;
+                    ty = target.drone.wy;
+                }
+                else if (target.type === 'rock') {
+                    tx = target.rock.wx - this.camX;
+                    ty = target.rock.cy;
+                }
+                else
+                    return; // unknown future type: crosshair only, never crash
                 const r = 12, c = 5, la = 0.6 + 0.3 * Math.sin(t * 6);
                 this.uiG.lineStyle(1.5, 0x00ffff, la);
                 this.uiG.lineBetween(tx - r, ty - r + c, tx - r, ty - r);
@@ -682,38 +740,36 @@ sparkAt(wx, wy, color) {
             }
         }
     }
-
     update(time, delta) {
         let dt = Math.min(delta / 1000, 0.05);
         this.t = time / 1000;
-
         if (this.gameState === 'READY' && (this.keys.SPACE.isDown || this.keys.ENTER.isDown)) {
             this.startGame();
         }
-
         // The camera never waits
         if (this.gameState !== 'READY' && this.gameState !== 'GAMEOVER') {
             this.camX += this.baseScroll * dt;
         }
-
         let input = this.getInput();
         if (this.lander && (this.gameState === 'PLAYING' || this.gameState === 'READY')) {
-            if (this.gameState === 'READY') input = { left: false, right: false };
+            if (this.gameState === 'READY')
+                input = { left: false, right: false };
             let l = this.lander;
             l.update(dt, input);
             // The lander may have wrecked (or been promoted) during its own update
-            if (this.lander === l) this.maxWX = Math.max(this.maxWX, l.wx);
+            if (this.lander === l)
+                this.maxWX = Math.max(this.maxWX, l.wx);
         }
         if (this.gameState === 'PLAYING' && this.lander) {
-            if (this.lander.wx - this.camX > MAX_SX) this.camX = this.lander.wx - MAX_SX;
+            if (this.lander.wx - this.camX > MAX_SX)
+                this.camX = this.lander.wx - MAX_SX;
             if (this.lander.wx - this.camX < MIN_SX) {
                 this.lander.wx = this.camX + MIN_SX;
-                if (this.lander.wvx < this.baseScroll) this.lander.wvx = this.baseScroll;
+                if (this.lander.wvx < this.baseScroll)
+                    this.lander.wvx = this.baseScroll;
             }
         }
-
         this.road.update(this.camX, W);
-
         // --- Rocks: seeded obstacles ahead of the camera ---
         if (this.gameState === 'PLAYING') {
             while (this.rockGenX < this.camX + W + 350) {
@@ -729,24 +785,27 @@ sparkAt(wx, wy, color) {
             }
             if (this.lander) {
                 for (let rock of this.rocks) {
-                    if (!this.lander || rock.dead || Math.abs(rock.wx - this.lander.wx) > rock.r + 70) continue;
+                    if (!this.lander || rock.dead || Math.abs(rock.wx - this.lander.wx) > rock.r + 70)
+                        continue;
                     let hit = rock.hitTest(this.lander.wx, this.lander.wy, 26);
                     for (let i = 0; i < 4 && !hit; i++) {
-                        if (this.lander.wheels[i] && rock.hitTest(this.lander.wx + WHEEL_XS[i], this.lander.wy + WHEEL_Y, 7)) hit = true;
+                        if (this.lander.wheels[i] && rock.hitTest(this.lander.wx + WHEEL_XS[i], this.lander.wy + WHEEL_Y, 7))
+                            hit = true;
                     }
                     if (hit) {
-                        rock.shatter();            // the rover still destroys it
-                        this.lander.wvx *= 0.55;   // momentum thud
+                        rock.shatter(); // the rover still destroys it
+                        this.lander.wvx *= 0.55; // momentum thud
                         this.damageLander('hit a rock');
-                        if (!this.lander) break;   // died on this rock: stop checking collisions
+                        if (!this.lander)
+                            break; // died on this rock: stop checking collisions
                     }
                 }
             }
             this.rocks = this.rocks.filter(rock => !rock.dead && rock.wx > this.camX - 120);
         }
-
         if (this.gameState !== 'READY') {
-            if (this.flock) this.flock.update(dt, this.t);
+            if (this.flock)
+                this.flock.update(dt, this.t);
             if (this.gameState === 'PLAYING') {
                 this.waveLogic(dt);
                 this.captorLogic(dt);
@@ -754,25 +813,31 @@ sparkAt(wx, wy, color) {
             }
             if (this.captor && (this.gameState === 'PLAYING' || this.gameState === 'CAPTURED')) {
                 this.captor.update(dt, this.t);
-                if (this.captor.dead) this.captor = null;
+                if (this.captor.dead)
+                    this.captor = null;
             }
             if (this.captureGhost && this.captor) {
                 let cg = this.captureGhost;
                 let cx = this.camX + this.captor.x, cy = this.captor.y + 64;
                 cg.wx += (cx - cg.wx) * Math.min(1, 2.5 * dt);
                 cg.wy += (cy - cg.wy) * Math.min(1, 2.5 * dt);
-                if (Math.hypot(cx - cg.wx, cy - cg.wy) < 30 || this.captor.y < 0) this.captureGhost = null;
+                if (Math.hypot(cx - cg.wx, cy - cg.wy) < 30 || this.captor.y < 0)
+                    this.captureGhost = null;
             }
-            if (this.rescueFall) this.updateRescueFall(dt);
-            if (this.escort && this.lander) this.escort.update(dt);
-
-            for (let m of this.missiles) m.update(dt);
+            if (this.rescueFall)
+                this.updateRescueFall(dt);
+            if (this.escort && this.lander)
+                this.escort.update(dt);
+            for (let m of this.missiles)
+                m.update(dt);
             this.missiles = this.missiles.filter(m => !m.dead);
             this.cannonCd = Math.max(0, this.cannonCd - dt);
-            for (let s of this.shells) s.update(dt);
+            for (let s of this.shells)
+                s.update(dt);
             this.shells = this.shells.filter(s => !s.dead);
             // armed rock blasts: fuse, then the rock detonates
-            for (let pb of this.pendingBlasts) pb.t -= dt;
+            for (let pb of this.pendingBlasts)
+                pb.t -= dt;
             for (let pb of this.pendingBlasts) {
                 if (pb.t <= 0 && !pb.done) {
                     pb.done = true;
@@ -780,64 +845,70 @@ sparkAt(wx, wy, color) {
                 }
             }
             this.pendingBlasts = this.pendingBlasts.filter(pb => !pb.done);
-            for (let d of this.debris) d.update(dt);
+            for (let d of this.debris)
+                d.update(dt);
             this.debris = this.debris.filter(d => !d.dead);
-            for (let dr of this.drones) dr.update(dt);
+            for (let dr of this.drones)
+                dr.update(dt);
             this.drones = this.drones.filter(d => !d.dead);
-            for (let b of this.bombs) b.update(dt);
+            for (let b of this.bombs)
+                b.update(dt);
             this.bombs = this.bombs.filter(b => !b.dead);
-            for (let e of this.explosions) e.update(dt);
+            for (let e of this.explosions)
+                e.update(dt);
             this.explosions = this.explosions.filter(e => !e.dead);
-            for (let wp of this.wheelProps) wp.update(dt);
+            for (let wp of this.wheelProps)
+                wp.update(dt);
             this.wheelProps = this.wheelProps.filter(wp => !wp.dead);
-
             for (let i = 0; i < this.cooldowns.length; i++) {
                 this.cooldowns[i] = Math.max(0, this.cooldowns[i] - dt);
             }
         }
-
         // ===== Render =====
         this.starfield.render(this.t);
         this.ridges.render();
         this.road.render(this.camX, W, H);
         this.rocksG.clear();
-        for (let rock of this.rocks) rock.render(this.rocksG);
-
+        for (let rock of this.rocks)
+            rock.render(this.rocksG);
         this.escortG.clear();
-        if (this.escort) this.escort.render(this.escortG);
-
+        if (this.escort)
+            this.escort.render(this.escortG);
         this.landerG.clear();
         if (this.captureGhost) {
-            drawBuggy(this.landerG, this.captureGhost.wx - this.camX, this.captureGhost.wy, 0, 0.85,
-                [true, true, true, true], true);
+            drawBuggy(this.landerG, this.captureGhost.wx - this.camX, this.captureGhost.wy, 0, 0.85, [true, true, true, true], true);
         }
         if (this.rescueFall) {
-            drawBuggy(this.landerG, this.rescueFall.sx, this.rescueFall.sy, 0, 0.8,
-                [true, true, true, true], true);
+            drawBuggy(this.landerG, this.rescueFall.sx, this.rescueFall.sy, 0, 0.8, [true, true, true, true], true);
         }
-        if (this.lander && this.gameState !== 'GAMEOVER') this.lander.render(this.landerG, this.t);
-
+        if (this.lander && this.gameState !== 'GAMEOVER')
+            this.lander.render(this.landerG, this.t);
         this.enemyG.clear();
-        if (this.flock) this.flock.render(this.enemyG, this.t);
-        if (this.captor) this.captor.render(this.enemyG, this.t);
-        for (let dr of this.drones) dr.render(this.enemyG, this.t);
-        for (let b of this.bombs) b.render(this.enemyG);
-        for (let d of this.debris) d.render(this.enemyG, this.t);
-
+        if (this.flock)
+            this.flock.render(this.enemyG, this.t);
+        if (this.captor)
+            this.captor.render(this.enemyG, this.t);
+        for (let dr of this.drones)
+            dr.render(this.enemyG, this.t);
+        for (let b of this.bombs)
+            b.render(this.enemyG);
+        for (let d of this.debris)
+            d.render(this.enemyG, this.t);
         this.missileG.clear();
-        for (let m of this.missiles) m.render(this.missileG);
-        for (let s of this.shells) s.render(this.missileG);
-        for (let pb of this.pendingBlasts) {          // embedded shell, armed
+        for (let m of this.missiles)
+            m.render(this.missileG);
+        for (let s of this.shells)
+            s.render(this.missileG);
+        for (let pb of this.pendingBlasts) { // embedded shell, armed
             this.missileG.fillStyle(0xff8800, 1);
             this.missileG.fillRect(pb.x - this.camX - 1.5, pb.y - 1.5, 3, 3);
         }
-        for (let wp of this.wheelProps) wp.render(this.missileG);
-
+        for (let wp of this.wheelProps)
+            wp.render(this.missileG);
         this.explG.clear();
-        for (let e of this.explosions) e.render(this.explG, time);
-
+        for (let e of this.explosions)
+            e.render(this.explG, time);
         this.drawCursor();
-
         // HUD
         let minC = Math.min.apply(null, this.cooldowns);
         window.updateProgress(minC <= 0 ? 100 : (1 - minC / COOLDOWN) * 100);
@@ -845,12 +916,10 @@ sparkAt(wx, wy, color) {
         if (this.hudTimer <= 0) {
             this.hudTimer = 0.15;
             const dist = this.distanceM();
-            window.updateStats(this.score + dist, Math.max(this.hi, this.score + dist),
-                Math.max(0, this.lives), Math.max(1, this.wave), dist);
+            window.updateStats(this.score + dist, Math.max(this.hi, this.score + dist), Math.max(0, this.lives), Math.max(1, this.wave), dist);
         }
     }
 }
-
 const config = {
     type: Phaser.AUTO,
     parent: 'game-container',
@@ -859,5 +928,4 @@ const config = {
     scene: PeriluneScene,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
 };
-
-const game = new Phaser.Game(config);
+new Phaser.Game(config);

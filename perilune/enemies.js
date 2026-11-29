@@ -3,20 +3,18 @@
 // (emergent breathing) -> climb -> dive with laser sight telegraph -> pull out.
 // Captor: tractor-beam ship that steals the lead lander; kill it to rescue.
 // Debris: wreck chunks that fall and detonate, chewing road and wheels.
-
 import { drawBuggy } from './lander.js';
-
 const CLIMB_TIME = 0.55;
 const HOLD_TIME = 0.55;
 const DIVE_SPEED = 350;
 const ENTRY_SPEED = 300;
-
+/** A dive-bombing delta wing that flies in a flock and aims at the rover. */
 export class Bird {
     constructor(scene, flock, slotIndex, side) {
         this.scene = scene;
         this.flock = flock;
         this.slotIndex = slotIndex;
-        this.side = side;                       // -1 from behind, +1 from ahead
+        this.side = side; // -1 from behind, +1 from ahead
         this.state = 'entry';
         this.x = side < 0 ? -30 : scene.W + 30;
         this.y = 110 + Math.random() * 90;
@@ -26,8 +24,7 @@ export class Bird {
         this.gone = false;
         this.struck = false;
         this.timer = 0;
-        this.face = -side;                      // bombers face their direction of travel
-
+        this.face = -side; // bombers face their direction of travel
         // Cubic bezier: 45 deg descending sweep, then swoop up into the slot
         let slot = flock.slotFor(slotIndex, scene.t);
         this.p0 = { x: this.x, y: this.y };
@@ -43,7 +40,7 @@ export class Bird {
         }
         this.t01 = 0;
     }
-
+    /** Point at parameter u (0..1) of the cubic bezier p0, p1, p2 -> slot. */
     bezierPoint(u, slot) {
         let p0 = this.p0, p1 = this.p1, p2 = this.p2, p3 = { x: slot.x, y: slot.y };
         let iu = 1 - u;
@@ -53,7 +50,6 @@ export class Bird {
             y: a * p0.y + b * p1.y + c * p2.y + d * p3.y
         };
     }
-
     commitDive() {
         // Fix a ground target AHEAD of the rover (world frame), frozen forever.
         // Lead covers the WHOLE attack run — climb + hold + dive travel — so a
@@ -67,13 +63,13 @@ export class Bird {
             const dist = Math.max(60, gy - Math.min(this.y, 100));
             const tRun = CLIMB_TIME + HOLD_TIME + dist / DIVE_SPEED;
             this.diveWX = l.wx + l.wvx * tRun + 40;
-        } else {
+        }
+        else {
             this.diveWX = scene.camX + scene.W * 0.5;
         }
         this.diveWY = scene.road.valid(this.diveWX)
             ? scene.road.surfaceY(this.diveWX) : 460;
     }
-
     beginDive() {
         // Telegraph begins: climb + red flash, then a divebomb at the rover
         this.state = 'climb';
@@ -81,7 +77,6 @@ export class Bird {
         this.struck = false;
         this.scene.soundManager.playWarn();
     }
-
     update(dt, t) {
         let scene = this.scene;
         switch (this.state) {
@@ -91,13 +86,17 @@ export class Bird {
                 let p = this.bezierPoint(Math.min(1, this.t01), slot);
                 let nx = p.x, ny = p.y;
                 if (this.t01 >= 1) {
-                    this.x = slot.x; this.y = slot.y;
-                    this.vx = 0; this.vy = -40;
+                    this.x = slot.x;
+                    this.y = slot.y;
+                    this.vx = 0;
+                    this.vy = -40;
                     this.state = 'station';
-                } else {
+                }
+                else {
                     this.vx = (nx - this.x) / Math.max(dt, 0.001);
                     this.vy = (ny - this.y) / Math.max(dt, 0.001);
-                    this.x = nx; this.y = ny;
+                    this.x = nx;
+                    this.y = ny;
                 }
                 break;
             }
@@ -106,7 +105,8 @@ export class Bird {
                 let ax = (slot.x - this.x) * 6.0 - this.vx * 1.0;
                 let ay = (slot.y - this.y) * 6.0 - this.vy * 1.0;
                 for (let o of this.flock.birds) {
-                    if (o === this || o.dead) continue;
+                    if (o === this || o.dead)
+                        continue;
                     let dx = this.x - o.x, dy = this.y - o.y;
                     let d2 = dx * dx + dy * dy;
                     if (d2 < 26 * 26 && d2 > 0.01) {
@@ -116,7 +116,10 @@ export class Bird {
                     }
                 }
                 let a = Math.hypot(ax, ay);
-                if (a > 560) { ax *= 560 / a; ay *= 560 / a; }
+                if (a > 560) {
+                    ax *= 560 / a;
+                    ay *= 560 / a;
+                }
                 this.vx += ax * dt;
                 this.vy += ay * dt;
                 this.x += this.vx * dt;
@@ -132,7 +135,7 @@ export class Bird {
                 if (this.timer >= CLIMB_TIME) {
                     this.state = 'hold';
                     this.timer = 0;
-                    this.commitDive();   // fix the ground target now: X shows all through the telegraph
+                    this.commitDive(); // fix the ground target now: X shows all through the telegraph
                 }
                 break;
             }
@@ -145,7 +148,9 @@ export class Bird {
                 this.vy *= Math.pow(0.1, dt);
                 this.x += this.vx * dt;
                 this.y += this.vy * dt;
-                if (this.timer >= HOLD_TIME) { this.state = 'dive'; }
+                if (this.timer >= HOLD_TIME) {
+                    this.state = 'dive';
+                }
                 break;
             }
             case 'dive': {
@@ -167,7 +172,8 @@ export class Bird {
                     scene.killBird(this, { explosive: true, direct: false });
                     return;
                 }
-                if (this.y > scene.H + 30) this.gone = true;
+                if (this.y > scene.H + 30)
+                    this.gone = true;
                 break;
             }
             case 'pullout': {
@@ -175,11 +181,14 @@ export class Bird {
                 this.vy -= 520 * dt;
                 this.x += this.vx * dt;
                 this.y += this.vy * dt;
-                if (this.timer > 0.55) { this.state = 'station'; this.vx = 0; this.vy = 0; }
+                if (this.timer > 0.55) {
+                    this.state = 'station';
+                    this.vx = 0;
+                    this.vy = 0;
+                }
                 break;
             }
         }
-
         // Body contact with the lander: the rover is a battering ram — contact
         // ALWAYS kills the enemy, in every state (jumping into a formation
         // slaughters it). Armed attack runs (red flashing: climb/hold/dive)
@@ -193,7 +202,6 @@ export class Bird {
             }
         }
     }
-
     render(g, t) {
         const scene = this.scene;
         // Committed dive target: pulsing red X on the ground, telegraph + dive
@@ -224,20 +232,23 @@ export class Bird {
             : Math.sin(t * 1.7) * 0.06;
         const flip = this.face;
         const X = this.x, Y = this.y;
-        const xf = p => ({ x: X + (p.x * flip) * Math.cos(rot) - p.y * Math.sin(rot),
-                           y: Y + (p.x * flip) * Math.sin(rot) + p.y * Math.cos(rot) });
+        const xf = (p) => ({ x: X + (p.x * flip) * Math.cos(rot) - p.y * Math.sin(rot),
+            y: Y + (p.x * flip) * Math.sin(rot) + p.y * Math.cos(rot) });
         // Engine flare: ADD-blend flame out of the back notch
         const fl = 7 + 4 * Math.sin(t * 30 + this.slotIndex * 1.7) + (danger ? 3 : 0);
         const flare = [{ x: -6.5 * flip, y: -2.6 }, { x: -6.5 * flip, y: 2.6 }, { x: (-6.5 - fl) * flip, y: 0 }]
             .map(p => ({ x: X + p.x * Math.cos(rot) - p.y * Math.sin(rot),
-                         y: Y + p.x * Math.sin(rot) + p.y * Math.cos(rot) }));
+            y: Y + p.x * Math.sin(rot) + p.y * Math.cos(rot) }));
         g.fillStyle(danger ? 0xff5522 : 0xff8800, 0.85);
+        // plain { x, y } vertices: fillPoints() is declared for Vector2[] but reads only x/y
         g.fillPoints(flare, true);
         // Outline pass (enemy red, slightly larger) + ink body
         const OUT = SHAPE.map(p => ({ x: -1.5 + (p.x + 1.5) * 1.16, y: p.y * 1.16 })).map(xf);
         g.fillStyle(0xff4444, 1);
+        // plain { x, y } vertices: fillPoints() is declared for Vector2[] but reads only x/y
         g.fillPoints(OUT, true);
         g.fillStyle(flash ? 0xff2222 : 0x000000, 1);
+        // plain { x, y } vertices: fillPoints() is declared for Vector2[] but reads only x/y
         g.fillPoints(SHAPE.map(xf), true);
         // Cockpit glint
         g.fillStyle(0xffdddd, 0.9);
@@ -245,7 +256,7 @@ export class Bird {
         g.fillRect(cp.x - 1, cp.y - 1, 2, 2);
     }
 }
-
+/** The tractor-beam saucer: swoops over the rover and carries the lead lander off. */
 export class Captor {
     constructor(scene) {
         this.scene = scene;
@@ -256,14 +267,15 @@ export class Captor {
         this.hp = 3;
         this.flash = 0;
         this.dead = false;
-        this.captive = null;        // { hp, ox, oy } hanging beneath
+        this.captive = null; // { hp, ox, oy } hanging beneath
         this.passes = 0;
         this.beamOn = false;
         this.damagedThisPass = false;
     }
-
+    /** One autocannon/missile hit; three destroy the saucer and free the captive. */
     hit() {
-        if (this.dead) return;
+        if (this.dead)
+            return;
         this.hp--;
         this.flash = 0.15;
         this.scene.soundManager.playClank();
@@ -277,9 +289,10 @@ export class Captor {
             }
         }
     }
-
+    /** A stray hit that lands on the hanging lander instead of the saucer. */
     damageCaptive() {
-        if (!this.captive || this.captive.hp <= 0) return;
+        if (!this.captive || this.captive.hp <= 0)
+            return;
         this.captive.hp--;
         this.scene.soundManager.playClank();
         if (this.captive.hp <= 0) {
@@ -287,39 +300,53 @@ export class Captor {
             this.scene.floatText('CAPTIVE LOST', this.x, this.y + 30, '#ff4444');
         }
     }
-
     update(dt, t) {
         let scene = this.scene;
         this.timer += dt;
-        if (this.flash > 0) this.flash -= dt;
+        if (this.flash > 0)
+            this.flash -= dt;
         let lander = scene.lander;
         let targetX = lander ? lander.screenX() : scene.W / 2;
-
         switch (this.state) {
             case 'enter': {
                 let dx = scene.W / 2 - this.x, dy = 120 - this.y;
                 let d = Math.hypot(dx, dy) || 1;
                 this.x += dx / d * 220 * dt;
                 this.y += dy / d * 220 * dt;
-                if (d < 14) { this.state = 'stalk'; this.timer = 0; }
+                if (d < 14) {
+                    this.state = 'stalk';
+                    this.timer = 0;
+                }
                 break;
             }
             case 'stalk': {
                 this.x += (targetX - this.x) * Math.min(1, 1.4 * dt);
                 this.y = 120 + Math.sin(t * 2.2) * 8;
-                if (this.timer > 1.0) { this.state = 'swoop'; this.timer = 0; this.beamOn = true; this.damagedThisPass = false; }
+                if (this.timer > 1.0) {
+                    this.state = 'swoop';
+                    this.timer = 0;
+                    this.beamOn = true;
+                    this.damagedThisPass = false;
+                }
                 break;
             }
             case 'swoop': {
                 let dx = targetX - this.x;
                 this.x += Phaser.Math.Clamp(dx, -290 * dt, 290 * dt);
                 this.y += 260 * dt;
-                if (this.y >= 300) { this.state = 'beamhold'; this.timer = 0; }
+                if (this.y >= 300) {
+                    this.state = 'beamhold';
+                    this.timer = 0;
+                }
                 break;
             }
             case 'beamhold': {
                 this.beamOn = true;
-                if (this.timer > 0.7) { this.state = 'rise'; this.timer = 0; this.beamOn = false; }
+                if (this.timer > 0.7) {
+                    this.state = 'rise';
+                    this.timer = 0;
+                    this.beamOn = false;
+                }
                 break;
             }
             case 'rise': {
@@ -327,24 +354,33 @@ export class Captor {
                 if (this.y <= 120) {
                     this.y = 120;
                     this.passes++;
-                    if (this.passes >= 2 || this.captive) { this.state = this.captive ? 'depart' : 'leave'; this.timer = 0; }
-                    else { this.state = 'stalk'; this.timer = 0; }
+                    if (this.passes >= 2 || this.captive) {
+                        this.state = this.captive ? 'depart' : 'leave';
+                        this.timer = 0;
+                    }
+                    else {
+                        this.state = 'stalk';
+                        this.timer = 0;
+                    }
                 }
                 break;
             }
             case 'leave': {
                 this.y -= 200 * dt;
-                if (this.y < -60) this.dead = true;
+                if (this.y < -60)
+                    this.dead = true;
                 break;
             }
-            case 'depart': {   // carrying the captive away: slow, shootable
+            case 'depart': { // carrying the captive away: slow, shootable
                 this.y -= 46 * dt;
                 this.x += Math.sin(t * 1.1) * 22 * dt;
-                if (this.y < -70) { this.dead = true; this.captive = null; }
+                if (this.y < -70) {
+                    this.dead = true;
+                    this.captive = null;
+                }
                 break;
             }
         }
-
         // Tractor beam: capture (or punish a doubled convoy)
         if (this.beamOn && lander && !lander.dead && scene.gameState === 'PLAYING') {
             let grounded = lander.wy > scene.road.surfaceY(lander.wx) - 150;
@@ -354,23 +390,22 @@ export class Captor {
                         this.damagedThisPass = true;
                         scene.damageLander('tractor beam');
                     }
-                } else {
+                }
+                else {
                     scene.beginCapture(this);
                 }
             }
         }
     }
-
     render(g, t) {
-        let scene = this.scene;
         let color = this.flash > 0 ? 0xffffff : 0x00ffff;
-
         // Tractor beam cone
         if (this.beamOn) {
             let a = 0.14 + 0.08 * Math.sin(t * 18);
             g.fillStyle(0x00ffff, a);
-            g.fillTriangle(this.x - 12, this.y + 10, this.x + 12, this.y + 10,
-                           this.x + 42, this.y + 250, this.x - 42, this.y + 250);
+            // fillTriangle() takes exactly one triangle; the original also passed a fourth
+            // corner (this.x - 42, this.y + 250) that Phaser ignored — dropped, same shape.
+            g.fillTriangle(this.x - 12, this.y + 10, this.x + 12, this.y + 10, this.x + 42, this.y + 250);
             g.lineStyle(1, 0x00ffff, 0.5);
             for (let i = 0; i < 5; i++) {
                 let k = ((t * 160 + i * 52) % 260);
@@ -390,7 +425,6 @@ export class Captor {
         g.lineStyle(2, color, 1);
         g.lineBetween(this.x - 20, this.y + 2, this.x - 28, this.y + 12);
         g.lineBetween(this.x + 20, this.y + 2, this.x + 28, this.y + 12);
-
         // The stolen lander hanging below
         if (this.captive) {
             let cx = this.x + Math.sin(t * 3) * 14;
@@ -398,7 +432,7 @@ export class Captor {
         }
     }
 }
-
+/** A chunk of a wrecked enemy that falls and detonates on the road or the rover. */
 export class Debris {
     constructor(scene, wx, wy) {
         this.scene = scene;
@@ -411,7 +445,6 @@ export class Debris {
         this.age = 0;
         this.dead = false;
     }
-
     update(dt) {
         let scene = this.scene;
         this.age += dt;
@@ -419,7 +452,6 @@ export class Debris {
         this.wx += this.wvx * dt;
         this.wy += this.wvy * dt;
         this.rot += this.spin * dt;
-
         let lander = scene.lander;
         if (lander && !lander.dead) {
             if (Math.hypot(lander.wx - this.wx, lander.wy - this.wy) < 22) {
@@ -431,15 +463,14 @@ export class Debris {
             this.detonate();
             return;
         }
-        if (this.age > 7 || this.wx < scene.camX - 60 || this.wy > scene.H + 60) this.dead = true;
+        if (this.age > 7 || this.wx < scene.camX - 60 || this.wy > scene.H + 60)
+            this.dead = true;
     }
-
     detonate() {
         this.dead = true;
         this.scene.spawnExplosion(this.wx, this.wy, { blastR: 17, fromDebris: true });
     }
-
-    render(g, t) {
+    render(g, _t) {
         let sx = this.wx - this.scene.camX;
         g.save();
         g.translateCanvas(sx, this.wy);
@@ -449,19 +480,20 @@ export class Debris {
         g.fillStyle(0xffffff, 0.8);
         g.fillRect(-1, -4, 2, 8);
         g.restore();
-        if (Math.random() < 0.3) this.scene.sparkAt(this.wx, this.wy, 0x00ffff);
+        if (Math.random() < 0.3)
+            this.scene.sparkAt(this.wx, this.wy, 0x00ffff);
     }
 }
-
 // ---- Loitering munition: cruises overhead, locks a ground target, shows
 // the full attack plan as a red shot solver (drone -> drop point -> impact),
 // releases one parabolic bomb, egresses off-screen, then re-enters from the
 // edge it exited — attacking from the opposite direction.
+/** Points for a drone kill. */
 export const DRONE_SCORE = 150;
-const DRONE_SPEED = 230;                 // on-screen crossing speed
+const DRONE_SPEED = 230; // on-screen crossing speed
 const BOMB_GRAV = 300;
 const DRONE_BLAST = 22;
-
+/** The drone's bomb: a parabolic shell that detonates where it meets the road. */
 export class Bomb {
     constructor(scene, wx, wy, vx) {
         this.scene = scene;
@@ -475,13 +507,15 @@ export class Bomb {
         this.vy += BOMB_GRAV * dt;
         this.x += this.vx * dt;
         this.y += this.vy * dt;
-        if (Math.random() < 0.35) this.scene.sparkAt(this.x - this.scene.camX, this.y, 0xff5533);
+        if (Math.random() < 0.35)
+            this.scene.sparkAt(this.x - this.scene.camX, this.y, 0xff5533);
         if (this.scene.road.valid(this.x) && this.y >= this.scene.road.surfaceY(this.x) - 2) {
             this.scene.spawnExplosion(this.x, this.y, { blastR: DRONE_BLAST });
             this.dead = true;
             return;
         }
-        if (this.x < this.scene.camX - 220 || this.x > this.scene.camX + this.scene.W + 320) this.dead = true;
+        if (this.x < this.scene.camX - 220 || this.x > this.scene.camX + this.scene.W + 320)
+            this.dead = true;
     }
     render(g) {
         const sx = this.x - this.scene.camX;
@@ -491,6 +525,7 @@ export class Bomb {
             .map(p => ({ x: sx + p.x * c - p.y * s, y: this.y + p.x * s + p.y * c }));
         // body: solid dark, always drawn (a bomb you can lose mid-blink is worse)
         g.fillStyle(0x14141c, 1);
+        // plain { x, y } vertices: fillPoints() is declared for Vector2[] but reads only x/y
         g.fillPoints(pts, true);
         // strobing outline + nose beacon (~9 Hz hard blink — read it early, dodge it)
         const on = Math.floor(this.scene.t * 9) % 2 === 0;
@@ -507,11 +542,11 @@ export class Bomb {
         }
     }
 }
-
+/** The loitering munition: crosses the screen, drops one solved bomb, then returns from the far side. */
 export class Drone {
     constructor(scene, dir, alt) {
         this.scene = scene;
-        this.dir = dir;                          // +1 crossing right, -1 crossing left
+        this.dir = dir; // +1 crossing right, -1 crossing left
         this.wx = dir > 0 ? scene.camX - 40 : scene.camX + scene.W + 40;
         this.wy = alt;
         this.dead = false;
@@ -520,17 +555,15 @@ export class Drone {
         this.bombDropped = false;
         this.pickTarget();
     }
-
     // Pick a fresh attack run: world-frame speed for this crossing direction,
     // a fixed aim jitter for the pass, then solve the live release point
     pickTarget() {
         const scene = this.scene;
         this.jitter = Math.random() * 60 - 30;
-        this.wvx = scene.baseScroll + this.dir * DRONE_SPEED;   // world-frame speed
+        this.wvx = scene.baseScroll + this.dir * DRONE_SPEED; // world-frame speed
         this.bombDropped = false;
         this.retarget();
     }
-
     // Live release solve, run every frame until the bomb is away: aim where
     // the rover WILL be when the bomb lands, then back out the release point
     retarget() {
@@ -547,11 +580,12 @@ export class Drone {
         // aim at the closest deliverable point so the red arc and X always
         // show where the bomb WILL land, never a promise it can't keep.
         const reach = this.wx + this.wvx * t;
-        if (this.wvx > 0 && this.targetWX > reach) this.targetWX = reach;
-        if (this.wvx < 0 && this.targetWX < reach) this.targetWX = reach;
+        if (this.wvx > 0 && this.targetWX > reach)
+            this.targetWX = reach;
+        if (this.wvx < 0 && this.targetWX < reach)
+            this.targetWX = reach;
         this.dropWX = this.targetWX - this.wvx * t;
     }
-
     update(dt) {
         const scene = this.scene;
         if (this.state === 'offscreen') {
@@ -586,9 +620,9 @@ export class Drone {
             this.offscreenT = 2.5 + Math.random() * 1.5;
         }
     }
-
     render(g, t) {
-        if (this.state === 'offscreen') return;
+        if (this.state === 'offscreen')
+            return;
         const scene = this.scene;
         const sx = this.wx - scene.camX;
         const y = this.wy;
@@ -602,21 +636,26 @@ export class Drone {
                 x += this.wvx * sdt;
                 yy += vy * sdt;
                 acc += Math.hypot(x - px, yy - py);
-                px = x; py = yy;
+                px = x;
+                py = yy;
                 if (acc >= 13) {
                     acc = 0;
-                    if (scene.road.valid(x) && yy >= scene.road.surfaceY(x) - 2) break;
-                    if (x - scene.camX < -20 || x - scene.camX > scene.W + 20) break;
+                    if (scene.road.valid(x) && yy >= scene.road.surfaceY(x) - 2)
+                        break;
+                    if (x - scene.camX < -20 || x - scene.camX > scene.W + 20)
+                        break;
                     const a = 0.3 + 0.45 * (0.5 + 0.5 * Math.sin(t * 6 + dot * 0.9));
                     g.fillStyle(0xff4444, a);
                     g.fillRect(Math.round(x - scene.camX) - 1, Math.round(yy) - 1, 2, 2);
                     dot++;
-                    if (dot > 42) break;
+                    if (dot > 42)
+                        break;
                 }
             }
             // drop-point diamond
             const dx = this.dropWX - scene.camX;
             g.fillStyle(0xff4444, 0.9);
+            // plain { x, y } vertices: fillPoints() is declared for Vector2[] but reads only x/y
             g.fillPoints([{ x: dx, y: y - 5 }, { x: dx + 4, y: y }, { x: dx, y: y + 5 }, { x: dx - 4, y: y }], true);
             // target X on the surface
             const tx = this.targetWX - scene.camX;
@@ -636,25 +675,33 @@ export class Drone {
         const FIN = [{ x: -8, y: -2 }, { x: -12, y: -2 }, { x: -12, y: -8.5 }, { x: -10, y: -8.5 }];
         const shapes = [FUSE, WING_F, WING_A, FIN];
         // Outline pass: each shape scaled about its own centroid (enemy red)
-        const big = s => {
+        const big = (s) => {
             let cx = 0, cy = 0;
-            for (const p of s) { cx += p.x; cy += p.y; }
-            cx /= s.length; cy /= s.length;
+            for (const p of s) {
+                cx += p.x;
+                cy += p.y;
+            }
+            cx /= s.length;
+            cy /= s.length;
             return s.map(p => ({ x: cx + (p.x - cx) * 1.28, y: cy + (p.y - cy) * 1.28 }));
         };
         g.fillStyle(0xff4444, 1);
-        for (const s of shapes) g.fillPoints(big(s).map(p => ({ x: sx + p.x * f, y: y + p.y })), true);
+        // plain { x, y } vertices: fillPoints() is declared for Vector2[] but reads only x/y
+        for (const s of shapes)
+            g.fillPoints(big(s).map(p => ({ x: sx + p.x * f, y: y + p.y })), true);
         g.fillStyle(0x101018, 1);
-        for (const s of shapes) g.fillPoints(s.map(p => ({ x: sx + p.x * f, y: y + p.y })), true);
+        // plain { x, y } vertices: fillPoints() is declared for Vector2[] but reads only x/y
+        for (const s of shapes)
+            g.fillPoints(s.map(p => ({ x: sx + p.x * f, y: y + p.y })), true);
         // details: panel rings, bomb pylon, nose sensor, tail exhaust
         g.lineStyle(1, 0xff4444, 0.5);
         g.lineBetween(sx + 4 * f, y - 2.5, sx + 4 * f, y + 2.5);
         g.lineBetween(sx - 6 * f, y - 2.5, sx - 6 * f, y + 2.5);
         g.fillStyle(0xff4444, 1);
-        g.fillRect(sx - 1.5, y + 2.5, 4, 3);            // bomb pylon under the belly
+        g.fillRect(sx - 1.5, y + 2.5, 4, 3); // bomb pylon under the belly
         g.fillStyle(0xffffff, 0.9);
-        g.fillRect(sx + 14 * f - 1, y - 1, 2, 2);       // nose sensor
+        g.fillRect(sx + 14 * f - 1, y - 1, 2, 2); // nose sensor
         g.fillStyle(0xff5533, 0.45 + 0.3 * Math.sin(t * 11));
-        g.fillRect(sx - 15.5 * f - 1, y - 1, 2, 2);     // engine glow at the tail
+        g.fillRect(sx - 15.5 * f - 1, y - 1, 2, 2); // engine glow at the tail
     }
 }

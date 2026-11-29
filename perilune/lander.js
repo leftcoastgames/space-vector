@@ -4,37 +4,34 @@
 // grounded, squatting under throttle and diving under brakes. Throttle spools
 // up like an engine already in motion; brakes slam. Airborne, W/S rotate the
 // chassis. Damage is wheels.
-
-import {
-    HULL, ARCHES, DETAILS, LINES,
-    TURRET_BASKET, TURRET, TURRET_DETAILS, TURRET_LINES, TURRET_MOUNT, MUZZLE, BARREL_PIVOT,
-    WHEEL_XS as ART_WHEEL_XS, WHEEL_Y as ART_WHEEL_Y, WHEEL_R as ART_WHEEL_R
-} from './bodyshape.js';
-
-export const WHEEL_XS = ART_WHEEL_XS;   // actual BTR-80A axle layout (uneven pairs)
-export const WHEEL_Y = ART_WHEEL_Y;     // wheel center below chassis origin
+import { HULL, ARCHES, DETAILS, LINES, TURRET_BASKET, TURRET, TURRET_DETAILS, TURRET_LINES, TURRET_MOUNT, MUZZLE, BARREL_PIVOT, 
+// The `as` below are import renames (the artwork's constants are aliased under ART_* because
+// this module defines its own WHEEL_XS / WHEEL_Y), not type assertions.
+WHEEL_XS as ART_WHEEL_XS, WHEEL_Y as ART_WHEEL_Y, WHEEL_R as ART_WHEEL_R } from './bodyshape.js';
+export const WHEEL_XS = ART_WHEEL_XS; // actual BTR-80A axle layout (uneven pairs)
+export const WHEEL_Y = ART_WHEEL_Y; // wheel center below chassis origin
 const WHEEL_R = ART_WHEEL_R;
 const HUB_R = WHEEL_R * 0.3;
-const BODY_LIFT_MAX = 9.5;              // body ride height above wheels, in air
-const BODY_LIFT_MIN = 1.2;              // ...when suspension is fully compressed
+const BODY_LIFT_MAX = 9.5; // body ride height above wheels, in air
+const BODY_LIFT_MIN = 1.2; // ...when suspension is fully compressed
 const GRAVITY = 430;
 const MAX_SPEED = 520;
 const BRAKE = 900;
-const SPOOL_TIME = 1.15;     // seconds for full throttle spool-up
+const SPOOL_TIME = 1.15; // seconds for full throttle spool-up
 const INERTIA_INV = 0.0002;
 const AIR_TILT = 9.2;
-const GROUND_TILT = 2.2;     // grounded W/S: visible suspension stress, no flip
-const SPRING_K = 48;                    // wheel spring stiffness (per px penetration)
-const SPRING_DAMP = 2.1;                // wheel spring damping (per px/s wheel vy)
-const REST_PEN = GRAVITY / SPRING_K;    // equilibrium penetration at rest (~9 px)
-const COMP_TRAVEL = 13;                 // pen above rest counted as 100% compressed
-const WHEEL_DROOP = 12;                 // visual wheel travel: air hang vs full tuck
-const MILL_RATE = 12;                   // px/s of regolith eaten per px of pen force
-const GUN_MIN = -60 * Math.PI / 180;    // barrel travel: full up
-const GUN_MAX = 4 * Math.PI / 180;      // barrel travel: just below horizontal
-const FLIP_INVULN = 3.0;                // flip awards refresh a shield window (s)
-const GUN_SLEW = 5;                     // rad/s of visible gun animation
-const GUN_PIVOT_RISE = 3.0;             // barrel seat: raised toward the drum roof
+const GROUND_TILT = 2.2; // grounded W/S: visible suspension stress, no flip
+const SPRING_K = 48; // wheel spring stiffness (per px penetration)
+const SPRING_DAMP = 2.1; // wheel spring damping (per px/s wheel vy)
+const REST_PEN = GRAVITY / SPRING_K; // equilibrium penetration at rest (~9 px)
+const COMP_TRAVEL = 13; // pen above rest counted as 100% compressed
+const WHEEL_DROOP = 12; // visual wheel travel: air hang vs full tuck
+const MILL_RATE = 12; // px/s of regolith eaten per px of pen force
+const GUN_MIN = -60 * Math.PI / 180; // barrel travel: full up
+const GUN_MAX = 4 * Math.PI / 180; // barrel travel: just below horizontal
+const FLIP_INVULN = 3.0; // flip awards refresh a shield window (s)
+const GUN_SLEW = 5; // rad/s of visible gun animation
+const GUN_PIVOT_RISE = 3.0; // barrel seat: raised toward the drum roof
 const GUN_PIVOT = { x: BARREL_PIVOT.x - 6, y: BARREL_PIVOT.y - GUN_PIVOT_RISE };
 // Authored barrel: a thin rectangle in barrel-local space (origin = trunnion
 // = BARREL_PIVOT, +x toward the muzzle), drawn rotating around the trunnion
@@ -45,7 +42,6 @@ const BARREL_V = [
     { x: BARREL_LEN, y: 1.1 },
     { x: 0, y: 1.1 },
 ];
-
 // ---- shape data ----
 // Hull/turret vectors come from bodyshape.js (generated from the BTR-80A
 // line-art SVGs by tools/vecgen.mjs). The tread wheel below is game-native:
@@ -66,13 +62,15 @@ function makeTreadWheel(R, teeth, depth) {
     return pts;
 }
 const WHEEL_TREAD = makeTreadWheel(WHEEL_R, TREAD_TEETH, TREAD_DEPTH);
-
+/** Wraps an angle into [-PI, PI]. */
 function normAngle(a) {
-    while (a > Math.PI) a -= Math.PI * 2;
-    while (a < -Math.PI) a += Math.PI * 2;
+    while (a > Math.PI)
+        a -= Math.PI * 2;
+    while (a < -Math.PI)
+        a += Math.PI * 2;
     return a;
 }
-
+/** The player's BTR-80A buggy: driving physics, wheel damage and suspension animation. */
 export class Lander {
     constructor(scene, wx, opts = {}) {
         this.scene = scene;
@@ -82,65 +80,74 @@ export class Lander {
         this.wvy = 0;
         this.angle = 0;
         this.angVel = 0;
-        this.hp = 2;                       // 1 hit to kill: one -2 damage event wrecks
+        this.hp = 2; // 1 hit to kill: one -2 damage event wrecks
         this.wheels = [true, true, true, true];
-        this.lostOrder = [1, 2];           // center pair goes first; outers stay on
-        this.airSpin = 0;                  // signed rotation accumulated airborne
-        this.flipLevel = 0;                // full rotations already awarded this air
-        this.millAcc = [0, 0, 0, 0];       // fractional regolith eaten per wheel
-        this.hissAcc = 0;                  // px eaten this frame (drives the hiss)
-        this.flexLevel = 0;                // smoothed suspension travel rate
-        this.hissLevel = 0;                // smoothed mill rate
-        this.thumpClock = 0;               // bottom-out thump rate limiter
-        this.turretAim = 0;                // gun elevation, hull-local radians
-        this.turretTarget = 0;             // where the reticle wants the gun
+        this.lostOrder = [1, 2]; // center pair goes first; outers stay on
+        this.airSpin = 0; // signed rotation accumulated airborne
+        this.flipLevel = 0; // full rotations already awarded this air
+        this.millAcc = [0, 0, 0, 0]; // fractional regolith eaten per wheel
+        this.hissAcc = 0; // px eaten this frame (drives the hiss)
+        this.flexLevel = 0; // smoothed suspension travel rate
+        this.hissLevel = 0; // smoothed mill rate
+        this.thumpClock = 0; // bottom-out thump rate limiter
+        this.turretAim = 0; // gun elevation, hull-local radians
+        this.turretTarget = 0; // where the reticle wants the gun
         this.onGround = false;
         this.spool = 0;
         this.wallClock = 0;
-        this.comp = [0, 0, 0, 0];          // per-wheel suspension compression 0..1
-        this.susp = [0, 0, 0, 0];          // per-wheel suspension extension 0..1
-        this._pen = [0, 0, 0, 0];          // raw penetration this frame, per wheel
+        this.comp = [0, 0, 0, 0]; // per-wheel suspension compression 0..1
+        this.susp = [0, 0, 0, 0]; // per-wheel suspension extension 0..1
+        this._pen = [0, 0, 0, 0]; // raw penetration this frame, per wheel
         this.lift = BODY_LIFT_MIN + (BODY_LIFT_MAX - BODY_LIFT_MIN) * 0.5;
-        this.roll = 0;                     // wheel roll angle (drives tread lugs)
+        this.roll = 0; // wheel roll angle (drives tread lugs)
         this.rollVel = 0;
         this.invuln = opts.drop ? 2.2 : 1.0;
         this.dead = false;
         this.landedOnce = opts.drop ? false : true;
     }
-
+    /** Indices of the wheels that are still on. */
     activeWheels() {
         let out = [];
-        for (let i = 0; i < 4; i++) if (this.wheels[i]) out.push(i);
+        for (let i = 0; i < 4; i++)
+            if (this.wheels[i])
+                out.push(i);
         return out;
     }
-
+    /** Removes the next wheel in loss order; returns its index or -1 if none is left. */
     loseWheel() {
         for (let i of this.lostOrder) {
-            if (this.wheels[i]) { this.wheels[i] = false; return i; }
+            if (this.wheels[i]) {
+                this.wheels[i] = false;
+                return i;
+            }
         }
         return -1;
     }
-
     // Flip reward: put a lost center wheel back (reverse loss order)
     restoreWheel() {
         for (let i of this.lostOrder) {
-            if (!this.wheels[i]) { this.wheels[i] = true; return i; }
+            if (!this.wheels[i]) {
+                this.wheels[i] = true;
+                return i;
+            }
         }
         return -1;
     }
-
+    /** One physics step: throttle, air control, wheel springs, suspension, gun slew, landing and wall judgment. */
     update(dt, input) {
         let road = this.scene.road;
-
         // --- Throttle: acceleration ramps toward its maximum (engine spool) ---
-        if (input.right) this.spool = Math.min(1, this.spool + dt / SPOOL_TIME);
-        else this.spool = Math.max(0, this.spool - dt / 0.25);
-
+        if (input.right)
+            this.spool = Math.min(1, this.spool + dt / SPOOL_TIME);
+        else
+            this.spool = Math.max(0, this.spool - dt / 0.25);
         if (this.onGround) {
             // Wheels have traction: horizontal motion is engine, brakes,
             // the pull of the slope, and rolling resistance. No sideways skate.
-            if (input.right) this.wvx += (130 + 390 * this.spool * this.spool) * dt;
-            if (input.left) this.wvx -= BRAKE * dt;   // brakes: no ceremony, just slam
+            if (input.right)
+                this.wvx += (130 + 390 * this.spool * this.spool) * dt;
+            if (input.left)
+                this.wvx -= BRAKE * dt; // brakes: no ceremony, just slam
             let slope = road.slopeAt(this.wx);
             this.wvx += GRAVITY * Math.sin(slope) * dt;
             if (!input.right && !input.left && this.scene.gameState === 'PLAYING') {
@@ -152,20 +159,19 @@ export class Lander {
             }
         }
         this.wvx = Phaser.Math.Clamp(this.wvx, 0, MAX_SPEED);
-
         // --- Air control: W = clockwise, S = counterclockwise ---
         if (!this.onGround) {
-            if (input.up) this.angVel += AIR_TILT * dt;     // W: rotate CW
-            if (input.down) this.angVel -= AIR_TILT * dt;   // S: rotate CCW
+            if (input.up)
+                this.angVel += AIR_TILT * dt; // W: rotate CW
+            if (input.down)
+                this.angVel -= AIR_TILT * dt; // S: rotate CCW
             this.angVel *= Math.pow(0.45, dt);
             this.angVel = Phaser.Math.Clamp(this.angVel, -7, 7);
         }
-
         this.wvy += GRAVITY * dt;
         this.wx += this.wvx * dt;
         this.wy += this.wvy * dt;
         this.angle += this.angVel * dt;
-
         // --- Wheels: sprung along the surface normal (vertical work only;
         // horizontal is traction's job, handled above) ---
         let prevGround = this.onGround;
@@ -173,9 +179,9 @@ export class Lander {
         let fy = 0, torque = 0, contacts = 0, groundAng = 0;
         let cos = Math.cos(this.angle), sin = Math.sin(this.angle);
         this._pen[0] = this._pen[1] = this._pen[2] = this._pen[3] = 0;
-
         for (let i = 0; i < 4; i++) {
-            if (!this.wheels[i]) continue;
+            if (!this.wheels[i])
+                continue;
             let lx = WHEEL_XS[i], ly = WHEEL_Y;
             let px = this.wx + lx * cos - ly * sin;
             let py = this.wy + lx * sin + ly * cos;
@@ -186,11 +192,11 @@ export class Lander {
                 let s = Math.tan(road.slopeAt(px));
                 let nl = Math.sqrt(1 + s * s);
                 let ny = -1 / nl;
-                let wheelVy = this.wvy + this.angVel * lx;    // good enough
+                let wheelVy = this.wvy + this.angVel * lx; // good enough
                 let f = Phaser.Math.Clamp(pen * SPRING_K + wheelVy * SPRING_DAMP, 0, 3000);
                 let Fy = ny * f;
                 fy += Fy;
-                let rx = px - this.wx, ry = py - this.wy;
+                let rx = px - this.wx;
                 torque += (rx * Fy) * INERTIA_INV;
                 groundAng += road.slopeAt(px);
                 contacts++;
@@ -208,13 +214,13 @@ export class Lander {
                         this.hissAcc += milled;
                         // 4 motes per pixel destroyed — the PB fxSpark plume
                         this.scene.regolithEmit.explode(milled * 4, px - this.scene.camX, gy - 1);
-                    } else {
-                        this.millAcc[i] = 0;       // glass / floor: stop trying
+                    }
+                    else {
+                        this.millAcc[i] = 0; // glass / floor: stop trying
                     }
                 }
             }
         }
-
         if (contacts > 0) {
             groundAng /= contacts;
             // Self-righting while rolling
@@ -222,13 +228,14 @@ export class Lander {
             torque += (normAngle(groundAng - this.angle)) * 26 * cf - this.angVel * 7 * cf;
             // Grounded W/S stress the suspension: the ground-following torque
             // out-muscles this, so the body leans without ever flipping over
-            if (input.up) this.angVel += GROUND_TILT * dt;     // W: lean nose down
-            if (input.down) this.angVel -= GROUND_TILT * dt;   // S: lean nose up
+            if (input.up)
+                this.angVel += GROUND_TILT * dt; // W: lean nose down
+            if (input.down)
+                this.angVel -= GROUND_TILT * dt; // S: lean nose up
         }
         this.wvy += fy * dt;
         this.angVel += torque * dt;
         this.onGround = contacts > 0;
-
         // --- Suspension animation state: per-wheel compression + body ride ---
         // Throttle squats the rear pair, braking dives the front pair: the body
         // visibly leans into acceleration and stops.
@@ -238,7 +245,7 @@ export class Lander {
         const prevComp = [this.comp[0], this.comp[1], this.comp[2], this.comp[3]];
         let compSum = 0;
         for (let i = 0; i < 4; i++) {
-            const bias = i < 2 ? squat : dive;     // 0,1 = rear pair; 2,3 = front
+            const bias = i < 2 ? squat : dive; // 0,1 = rear pair; 2,3 = front
             const target = this.wheels[i]
                 ? Phaser.Math.Clamp((this._pen[i] - REST_PEN) / COMP_TRAVEL + bias, 0, 1) : 0;
             this.comp[i] += (target - this.comp[i]) * Math.min(1, 14 * dt);
@@ -249,9 +256,9 @@ export class Lander {
         this.lift += (targetLift - this.lift) * Math.min(1, 7 * dt);
         // smoothed suspension travel rate: drives the flex creak
         let dSum = 0;
-        for (let i = 0; i < 4; i++) dSum += Math.abs(this.comp[i] - prevComp[i]);
+        for (let i = 0; i < 4; i++)
+            dSum += Math.abs(this.comp[i] - prevComp[i]);
         this.flexLevel += ((dSum / Math.max(dt, 1e-4)) - this.flexLevel) * Math.min(1, 8 * dt);
-
         // per-wheel extension (0 = hanging in air, 0.41 = resting, 1 = tucked)
         // drives the independent wheel travel; roll drives the tread lugs
         for (let i = 0; i < 4; i++) {
@@ -259,7 +266,8 @@ export class Lander {
             this.susp[i] += (e - this.susp[i]) * Math.min(1, 13 * dt);
         }
         // Suspension bottoms out: audible thump (rate-limited)
-        if (this.thumpClock > 0) this.thumpClock -= dt;
+        if (this.thumpClock > 0)
+            this.thumpClock -= dt;
         if (this.thumpClock <= 0) {
             for (let i = 0; i < 4; i++) {
                 if (this._pen[i] > REST_PEN + COMP_TRAVEL - 1) {
@@ -277,14 +285,16 @@ export class Lander {
                 this.grantFlipShield();
                 this.scene.onFlip(Math.sign(this.airSpin));
             }
-        } else {
+        }
+        else {
             this.airSpin = 0;
             this.flipLevel = 0;
         }
-        if (this.onGround) this.rollVel = this.wvx / WHEEL_R;
-        else this.rollVel = Math.min(MAX_SPEED / WHEEL_R, this.rollVel + 2600 * dt); // free-spin in air
+        if (this.onGround)
+            this.rollVel = this.wvx / WHEEL_R;
+        else
+            this.rollVel = Math.min(MAX_SPEED / WHEEL_R, this.rollVel + 2600 * dt); // free-spin in air
         this.roll += this.rollVel * dt;
-
         // --- Gun aim: slew the barrel toward the reticle only when the
         // reticle is below the shot floor (cannon armed); above the floor the
         // barrel holds its current angle and leaves shooting to the missiles ---
@@ -301,7 +311,6 @@ export class Lander {
             }
             // above the floor: hold the current angle — missiles are armed
         }
-
         // --- Landing judgment: terrain NEVER instant-kills. Only an
         // extremely bad landing — wildly misaligned AND falling hard, nearly
         // sideways, or a truly enormous fall — costs a single hit. Everything
@@ -313,19 +322,22 @@ export class Lander {
                 this.wvy = -190;
                 this.angVel = normAngle(groundAng - this.angle) * 2;
                 this.scene.dustAt(this.wx, road.surfaceY(this.wx), 12);
-            } else if (preVY > 240) {
+            }
+            else if (preVY > 240) {
                 this.scene.dustAt(this.wx, road.surfaceY(this.wx), 6);
             }
         }
-        if (this.onGround) this.landedOnce = true;
-
+        if (this.onGround)
+            this.landedOnce = true;
         // --- Walls: punish only a long-sustained, badly misaligned ram into a
         // steep face at speed — riding ramps and glass slopes is fair game,
         // and terrain can still never kill outright. ---
         if (this.onGround && contacts > 0) {
             let cos2 = Math.cos(this.angle), sin2 = Math.sin(this.angle);
             let fw = -1;
-            for (let i = 0; i < 4; i++) if (this.wheels[i] && WHEEL_XS[i] > fw) fw = WHEEL_XS[i];
+            for (let i = 0; i < 4; i++)
+                if (this.wheels[i] && WHEEL_XS[i] > fw)
+                    fw = WHEEL_XS[i];
             if (fw >= 0) {
                 let px = this.wx + fw * cos2 - WHEEL_Y * sin2;
                 let py = this.wy + fw * sin2 + WHEEL_Y * cos2;
@@ -333,8 +345,10 @@ export class Lander {
                 if (pen > 32) {
                     let faceSlope = road.slopeAt(px);
                     let mis = Math.abs(normAngle(this.angle - faceSlope));
-                    if (mis > 0.6) this.wallClock += dt;
-                    else this.wallClock = 0;
+                    if (mis > 0.6)
+                        this.wallClock += dt;
+                    else
+                        this.wallClock = 0;
                     if (this.wallClock > 0.45 && this.wvx > 260) {
                         this.scene.damageLander('slammed a wall');
                         this.wvx *= 0.3;
@@ -342,20 +356,24 @@ export class Lander {
                         this.wallClock = 0;
                         this.scene.dustAt(this.wx, road.surfaceY(this.wx), 8);
                     }
-                } else {
+                }
+                else {
                     this.wallClock = 0;
                 }
             }
-        } else {
+        }
+        else {
             this.wallClock = 0;
         }
-
         // Never sink through the floor entirely (safety)
         let floor = road.surfaceY(this.wx) - 4;
-        if (this.wy > floor) { this.wy = floor; if (this.wvy > 0) this.wvy = 0; }
-
-        if (this.invuln > 0) this.invuln -= dt;
-
+        if (this.wy > floor) {
+            this.wy = floor;
+            if (this.wvy > 0)
+                this.wvy = 0;
+        }
+        if (this.invuln > 0)
+            this.invuln -= dt;
         // Engine + tire sounds
         this.hissLevel += ((this.hissAcc / Math.max(dt, 1e-4)) - this.hissLevel) * Math.min(1, 6 * dt);
         this.hissAcc = 0;
@@ -363,15 +381,12 @@ export class Lander {
         this.scene.soundManager.updateSuspension(this.flexLevel);
         this.scene.soundManager.updateHiss(this.hissLevel);
     }
-
     screenX() { return this.wx - this.scene.camX; }
-
     // Missile launch point: the top-back of the hull, a quarter from the rear
     missilePod() {
         const lift = this.lift || 0;
         return { x: this.wx - 26, y: this.wy - lift - 12.5 };
     }
-
     // Barrel tip in world coords (screen-space x), for cannon ballistics —
     // the muzzle is BARREL_LEN along the live aim from the trunnion
     gunMuzzle() {
@@ -382,33 +397,28 @@ export class Lander {
         const c = Math.cos(a), s = Math.sin(a);
         return { x: this.wx + (mx * c - my * s), y: this.wy - lift + (mx * s + my * c), a: a + ta };
     }
-
     // Shot solver (PDEF-style): point the gun at — or as close as barrel
     // travel allows to — a world-space target
     aimGunAt(wx, wy) {
         const local = Math.atan2(wy - this.wy, wx - this.wx) - this.angle;
         this.turretTarget = Phaser.Math.Clamp(local, GUN_MIN, GUN_MAX);
     }
-
     render(g, t) {
-        drawBuggy(g, this.screenX(), this.wy, this.angle, 1, this.wheels, false,
-            { comp: this.comp, lift: this.lift, roll: this.roll, ext: this.susp, turretAim: this.turretAim },
-            this.invuln, t);
+        drawBuggy(g, this.screenX(), this.wy, this.angle, 1, this.wheels, false, { comp: this.comp, lift: this.lift, roll: this.roll, ext: this.susp, turretAim: this.turretAim }, this.invuln, t);
     }
-
     // Flip shield: refresh (never stack) the invulnerability window. The same
     // flag damageLander checks, so it blocks blasts, rocks, and terrain alike.
     grantFlipShield() {
         this.invuln = Math.max(this.invuln, FLIP_INVULN);
     }
 }
-
 // Shared BTR-80A renderer: also used by the escort and the captive. `susp` is
 // optional — { comp: [4], lift } — omitted callers render at neutral ride.
 // Layering: wheels -> body (hull -> arches -> fittings -> turret). The body is
 // The body is drawn lifted off the physics origin by `lift` so it visibly bobs
 // on the suspension while the wheels stay grounded; the arms pivot between.
 function fillLoop(g, pts, ox = 0, oy = 0) {
+    // plain { x, y } vertices: fillPoints() is declared for Vector2[] but reads only x/y
     g.fillPoints(pts.map(p => ({ x: p.x + ox, y: p.y + oy })), true);
 }
 function strokeLoop(g, pts) {
@@ -430,10 +440,13 @@ function mixColor(a, b, k) {
     const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
     return ((ar + (br - ar) * k) << 16) | ((ag + (bg - ag) * k) << 8) | (ab + (bb - ab) * k);
 }
-
+/**
+ * Draws the buggy with its lower-left corner at (sx, sy) in the current canvas
+ * transform: wheels, lifted hull, turret with the barrel at `susp.turretAim`.
+ */
 export function drawBuggy(g, sx, sy, ang, scale, wheels, dim, susp, invulnT = 0, tNow = 0) {
-    const ink = 0x000000;                        // occluding silhouette fill
-    let line = dim ? 0x44aa62 : 0x5fff8a;        // PB-ship phosphor green outline
+    const ink = 0x000000; // occluding silhouette fill
+    let line = dim ? 0x44aa62 : 0x5fff8a; // PB-ship phosphor green outline
     if (invulnT > 0) {
         // shield pulse: soft ~6 Hz luminance swell on the outline, both sources
         // of invulnerability (post-hit + flip shield) — no alpha drops
@@ -446,25 +459,23 @@ export function drawBuggy(g, sx, sy, ang, scale, wheels, dim, susp, invulnT = 0,
     const tAim = (susp && susp.turretAim != null) ? susp.turretAim : 0;
     const roll = (susp && susp.roll) || 0;
     const cosR = Math.cos(roll), sinR = Math.sin(roll);
-
     g.save();
     g.translateCanvas(sx, sy);
     g.rotateCanvas(ang);
     g.scaleCanvas(scale, scale);
-
     // body: black occluding silhouette + orange vector outline (rides the lift)
     g.translateCanvas(0, -lift);
     g.fillStyle(ink, 1);
     fillLoop(g, HULL[0]);
     g.lineStyle(2, line, 1);
     strokeLoop(g, HULL[0]);
-
     // wheel wells punched into the silhouette so the wheels sit inside them
     g.fillStyle(ink, 1);
-    for (const a of ARCHES) fillLoop(g, a);
+    for (const a of ARCHES)
+        fillLoop(g, a);
     g.lineStyle(1.5, line, 0.9);
-    for (const a of ARCHES) strokeLoop(g, a);
-
+    for (const a of ARCHES)
+        strokeLoop(g, a);
     // hull fittings: black fills, outline-orange strokes
     g.lineStyle(1, line, 0.85);
     for (const d of DETAILS) {
@@ -472,8 +483,8 @@ export function drawBuggy(g, sx, sy, ang, scale, wheels, dim, susp, invulnT = 0,
         fillLoop(g, d.pts);
         strokeLoop(g, d.pts);
     }
-    for (const l of LINES) strokePath(g, l.pts, l.closed);
-
+    for (const l of LINES)
+        strokePath(g, l.pts, l.closed);
     // turret: barrel layered behind the drum; fittings and basket on top.
     g.save();
     g.translateCanvas(TURRET_MOUNT.x, TURRET_MOUNT.y);
@@ -504,13 +515,14 @@ export function drawBuggy(g, sx, sy, ang, scale, wheels, dim, susp, invulnT = 0,
         fillLoop(g, d.pts);
         strokeLoop(g, d.pts);
     }
-    for (const l of TURRET_LINES) strokePath(g, l.pts, l.closed);
+    for (const l of TURRET_LINES)
+        strokePath(g, l.pts, l.closed);
     g.restore();
-
     // wheels last: fully visible, each riding its own suspension offset and
     // rolling the tread lugs with the drivetrain
     for (let i = 0; i < 4; i++) {
-        if (wheels && !wheels[i]) continue;
+        if (wheels && !wheels[i])
+            continue;
         const wx = WHEEL_XS[i];
         const cy = WHEEL_Y + WHEEL_DROOP * (0.62 - ext[i]);
         const tread = WHEEL_TREAD.map(p => ({
@@ -518,6 +530,7 @@ export function drawBuggy(g, sx, sy, ang, scale, wheels, dim, susp, invulnT = 0,
             y: cy + p.x * sinR + p.y * cosR
         }));
         g.fillStyle(0x1a1a1a, 1);
+        // plain { x, y } vertices: fillPoints() is declared for Vector2[] but reads only x/y
         g.fillPoints(tread, true);
         g.lineStyle(1.5, line, 0.9);
         for (let k = 0; k < tread.length; k++) {
@@ -529,10 +542,8 @@ export function drawBuggy(g, sx, sy, ang, scale, wheels, dim, susp, invulnT = 0,
         g.fillStyle(ink, 1);
         g.fillCircle(wx, cy, HUB_R * 0.4);
     }
-
     g.restore();
 }
-
 // The rescued lander: mimics the lead with a small delay, rides terrain,
 // takes no damage, and provides the second missile launcher.
 export class Escort {
@@ -544,27 +555,29 @@ export class Escort {
         this.wy = lander.wy;
         this.ang = lander.angle;
     }
-
-    update(dt) {
-        if (!this.lander) return;   // the lead went away mid-tick: hold position
+    update(_dt) {
+        if (!this.lander)
+            return; // the lead went away mid-tick: hold position
         let now = this.scene.time.now;
         this.hist.push({ t: now, wx: this.lander.wx, wy: this.lander.wy, ang: this.lander.angle });
-        while (this.hist.length > 2 && this.hist[0].t < now - 600) this.hist.shift();
-
+        while (this.hist.length > 2 && this.hist[0].t < now - 600)
+            this.hist.shift();
         let target = null;
         for (let i = this.hist.length - 1; i >= 0; i--) {
-            if (this.hist[i].t <= now - 130) { target = this.hist[i]; break; }
+            if (this.hist[i].t <= now - 130) {
+                target = this.hist[i];
+                break;
+            }
         }
-        if (!target) target = this.hist[0];
-
+        if (!target)
+            target = this.hist[0];
         this.wx = target.wx + 17;
         this.wy = target.wy + 3.5;
         this.ang = target.ang;
-
         let surf = this.scene.road.surfaceY(this.wx);
-        if (this.wy > surf - 8) this.wy = surf - 8;
+        if (this.wy > surf - 8)
+            this.wy = surf - 8;
     }
-
     render(g) {
         // Drawn behind and occluded by the lead: the side-by-side convoy trick
         drawBuggy(g, this.wx - this.scene.camX, this.wy, this.ang, 0.86, [true, true, true, true], true);
