@@ -74,6 +74,18 @@
       "consoleErrors": [],
       "ok": true,
       "allErrors": []
+    },
+    {
+      "game": "hub",
+      "bundle": "phaser4.min.js",
+      "label": "ts-final",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
     }
   ]
 }

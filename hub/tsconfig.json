@@ -1,0 +1,13 @@
+{
+    // Compiles the .ts modules in this folder to deploy/hub/ — the staged,
+    // git-ignored folder that deploy.sh ships as the dunaway.io front door
+    // (tools/build.mjs also copies the runtime assets there; shared options
+    // live in tsconfig.base.json, exactly like the games).
+    "extends": "../tsconfig.base.json",
+    "compilerOptions": {
+        "rootDir": ".",
+        "outDir": "../deploy/hub"
+    },
+    "include": ["*.ts"],
+    "exclude": []
+}

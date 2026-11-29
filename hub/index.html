@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SOLAR SYSTEM</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #050a10; overflow: hidden;
+               font-family: 'Courier New', monospace; color: #c9d1d9; }
+  #game-container { position: fixed; inset: 0; }
+  canvas { display: block; }
+  #hub-title { position: fixed; top: 10px; left: 14px; font-size: 13px; letter-spacing: 2px;
+               color: #5a82aa; z-index: 10; pointer-events: none; }
+  #hub-title b { color: #00ffcc; }
+  #hub-hud { position: fixed; top: 30px; left: 14px; font-size: 12px; color: #3d5a78; z-index: 10; pointer-events: none; }
+  #hub-list { position: fixed; bottom: 12px; left: 14px; font-size: 12px; color: #3d5a78;
+              text-decoration: none; z-index: 10; }
+  #hub-list:hover { color: #00ffcc; }
+  #hub-help { position: fixed; bottom: 12px; right: 210px; font-size: 11px; color: #2c415a;
+              z-index: 10; pointer-events: none; text-align: right; }
+  #minimap { position: fixed; right: 14px; bottom: 14px; width: 170px; height: 170px; z-index: 10; }
+  #hub-prompt { position: fixed; left: 50%; top: 62%; transform: translateX(-50%);
+                font-size: 16px; letter-spacing: 2px; color: #7dffb0; background: rgba(5,10,16,.7);
+                border: 1px solid #2a5a45; padding: 8px 18px; border-radius: 6px;
+                display: none; z-index: 20; pointer-events: none; }
+  #hub-prompt.show { display: block; }
+  #hub-sunalert { position: fixed; left: 50%; top: 18%; transform: translateX(-50%);
+                  color: #ff4444; font-size: 15px; letter-spacing: 3px;
+                  display: none; z-index: 20; pointer-events: none; }
+  #hub-sunalert.show { display: block; animation: blink 0.8s infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+  #hub-toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
+               font-size: 14px; letter-spacing: 2px; color: #00ffcc; background: rgba(5,10,16,.7);
+               border: 1px solid #1c4a42; padding: 8px 18px; border-radius: 6px;
+               opacity: 0; transition: opacity .3s; z-index: 20; pointer-events: none; }
+  #hub-toast.show { opacity: 1; }
+  #hub-menu { position: fixed; top: 0; left: 0; height: 100%; width: 340px;
+              background: rgba(5, 10, 16, 0.94); border-right: 1px solid #1c2c3c;
+              transform: translateX(-100%); transition: transform .2s ease-out; z-index: 30;
+              padding: 18px; box-sizing: border-box; }
+  #hub-menu.open { transform: translateX(0); }
+  #hub-menu h2 { font-size: 14px; letter-spacing: 3px; color: #00ffcc; margin: 0 0 14px; }
+  .hub-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid #14202c;
+             border-radius: 6px; margin-bottom: 6px; cursor: pointer; font-size: 13px; }
+  .hub-row:hover { border-color: #2a4a66; }
+  .hub-row.sel { border-color: #00ffcc; background: rgba(0, 255, 204, 0.06); }
+  .hub-row.here .hub-name::after { content: " · DOCKED"; color: #7dffb0; }
+  .hub-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .hub-name { color: #c9d1d9; }
+  .hub-meta { margin-left: auto; color: #3d5a78; font-size: 12px; }
+  #menu-actions { display: flex; gap: 8px; margin-top: 14px; }
+  #menu-fast, #menu-close { flex: 1; background: #0a141e; color: #3d5a78; border: 1px solid #1c2c3c;
+             font-family: inherit; font-size: 13px; letter-spacing: 1px; padding: 10px; border-radius: 6px; cursor: pointer; }
+  #menu-fast.ready { color: #00ffcc; border-color: #00ffcc; }
+  #menu-fast.ready:hover { background: #00ffcc; color: #050a10; }
+  #hub-menu .hub-note { margin-top: 18px; font-size: 11px; color: #2c415a; line-height: 1.7; }
+  #hub-pad { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15;
+             justify-content: center; gap: 18px; padding: 10px 10px 16px; }
+  body.coarse #hub-pad { display: flex; }
+  .tbtn { background: #111; color: #00ffcc; border: 1px solid #00ffcc; border-radius: 8px;
+          font-family: inherit; font-size: 14px; letter-spacing: 1px; padding: 14px 20px;
+          user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  .tbtn:active, .tbtn.held { background: #00ffcc; color: #111; }
+  #btn-eng { border-color: #ff8800; color: #ff8800; }
+  #btn-eng:active, #btn-eng.held { background: #ff8800; color: #111; }
+  #fatal { display: none; position: fixed; inset: 0; background: #050a10; z-index: 99; padding: 48px; }
+  #fatal.show { display: block; }
+  #fatal h1 { font-size: 16px; color: #ff3333; letter-spacing: 2px; }
+  #fatal a { color: #00ffcc; display: block; margin: 8px 0; font-size: 14px; text-decoration: none; }
+</style>
+<script src="phaser4.min.js"></script>
+</head>
+<body>
+<div id="game-container"></div>
+
+<div id="hub-title">SOLAR <b>SYSTEM</b></div>
+<div id="hub-hud"><span id="hub-hud-speed">0 px/s</span></div>
+<a id="hub-list" href="#" onclick="return simpleList(event)">SIMPLE LIST</a>
+<div id="hub-help">WASD thrust · Q/E rotate · SHIFT engine · SPACE fire · P ping · T friction · ESC menu<br>drag = joystick on touch</div>
+<canvas id="minimap" width="170" height="170"></canvas>
+
+<div id="hub-prompt"></div>
+<div id="hub-sunalert">⚠ SOLAR PROXIMITY</div>
+<div id="hub-toast"></div>
+
+<div id="hub-menu">
+  <h2>THE SYSTEM</h2>
+  <div id="menu-items"></div>
+  <div id="menu-actions">
+    <button id="menu-fast">FAST TRAVEL</button>
+    <button id="menu-close">CLOSE</button>
+  </div>
+  <div class="hub-note">
+    Innermost planet = newest game. Everything orbits on UTC time — every
+    visitor sees the same sky. Fly over a planet and FIRE to play.
+  </div>
+</div>
+
+<div id="hub-pad">
+  <button class="tbtn" id="btn-eng">ENG</button>
+  <button class="tbtn" id="btn-fire">FIRE</button>
+  <button class="tbtn" id="btn-ping">PING</button>
+</div>
+
+<div id="fatal">
+  <h1>SOLAR SYSTEM UNAVAILABLE</h1>
+  <p style="color:#3d5a78;font-size:13px">The star map could not start. The games are all still here:</p>
+  <a href="https://lunp.dunaway.io">PERILUNE</a>
+  <a href="https://cola.dunaway.io">PLATINUM BELT</a>
+  <a href="https://pdef.dunaway.io">POINT DEFENSE</a>
+  <a href="https://phix.dunaway.io">PHIX</a>
+  <a href="https://bj21.dunaway.io">NUMERO</a>
+  <a href="https://hist.dunaway.io">HIVESTRIKE</a>
+  <a href="https://rego.dunaway.io">REGOLITH</a>
+</div>
+
+<script>
+  // simple list mode: locally the landing page lives at /site/, live at /list/
+  function simpleList(e) {
+    e.preventDefault();
+    location.href = location.pathname.indexOf('/hub') === 0 ? '/site/' : '/list/';
+  }
+  window.solarBooted = false;
+  window.showFatalError = function (msg) {
+    var el = document.getElementById('fatal');
+    if (el) el.classList.add('show');
+    if (window.console && msg) console.error('[hub]', msg);
+  };
+  // 15 s boot watchdog: fall back to the list rather than a black page
+  window.setTimeout(function () {
+    if (!window.solarBooted) window.showFatalError('boot timeout');
+  }, 15000);
+  if (window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('coarse');
+</script>
+<script type="module" src="hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+// orbitstest — the hub's world model as an executable spec
+// (docs/solar_system.md sections 4, 6, 20). Imports the compiled pure module
+// (deploy/hub/system.js) — the exact code the browser runs.
+//
+//   K1 outermost period : planet N's period is exactly 24 h (UTC lock)
+//   K2 Kepler III       : ω²·r³ == μ_sun for every body (prescribed orbits are
+//                         free orbits under real gravity — slingshots/captures
+//                         agree with what players see)
+//   K3 UTC determinism  : bodyPos is a pure function of t (same t, same sky)
+//   K4 the torus        : wrapPos maps beyond ±TORUS back inside; wrapDelta
+//                         takes the short way across the seam
+//   K5 spawn orbit      : 10 min of free flight from spawn drifts < 1% in
+//                         radius — walk away and you are still orbiting
+//   K6 station slot     : the station's orbit sits between planets 2 and 3
+//
+//   node tools/hub-devkit/harness/orbitstest.mjs
+//
+// Exit 0 only when every assert passes. Deterministic: no RNG anywhere.
+
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const TOOLDIR = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(TOOLDIR, '..', '..', '..');
+const OUTDIR = join(TOOLDIR, 'results');
+mkdirSync(OUTDIR, { recursive: true });
+
+const sys = await import('file://' + join(ROOT, 'deploy', 'hub', 'system.js'));
+const { BODIES, MU_SUN, R_MAX, TORUS, DAY, SPAWN_R, spawnPoint, bodyPos, wrapPos, wrapDelta, stepShip, TUNE } = sys;
+
+const asserts = [];
+const ok = (name, cond, detail = '') => {
+    asserts.push({ name, pass: !!cond, detail });
+    console.log(`  ${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`);
+};
+
+// K1 outermost period
+const outer = BODIES[BODIES.length - 2];   // station is last; planet N second-to-last
+const T_outer = (2 * Math.PI) / outer.omega;
+ok('K1 outermost planet period == 24 h', Math.abs(T_outer - DAY) < 1e-6,
+   `T=${T_outer.toFixed(3)} s`);
+
+// K2 Kepler III for every body
+let k3worst = 0;
+for (const b of BODIES) {
+    const rel = Math.abs(b.omega * b.omega * Math.pow(b.orbitR, 3) - MU_SUN) / MU_SUN;
+    k3worst = Math.max(k3worst, rel);
+}
+ok('K2 Kepler III: w^2 r^3 == mu_sun (all bodies)', k3worst < 1e-9,
+   `worst rel err ${k3worst.toExponential(2)}`);
+
+// K3 UTC determinism
+const t = 1796000000;
+const p1 = bodyPos(BODIES[0], t);
+const p2 = bodyPos(BODIES[0], t);
+ok('K3 bodyPos deterministic', p1.x === p2.x && p1.y === p2.y);
+
+// K4 torus wrap
+const w1 = wrapPos(TORUS + 1, 0);
+const w2 = wrapPos(-TORUS - 1, 0);
+ok('K4 wrapPos folds back inside', Math.abs(w1.x) <= TORUS && Math.abs(w2.x) <= TORUS,
+   `(${w1.x}, ${w2.x})`);
+const dAcross = wrapDelta(TORUS - 10, 0, -TORUS + 10, 0);
+ok('K4 wrapDelta takes the short way', Math.abs(dAcross.x - 20) < 1e-9,
+   `dx=${dAcross.x}`);
+
+// K5 spawn orbit: 10 min free flight, radius drift < 1%
+const s = spawnPoint();
+const r0 = Math.hypot(s.x, s.y);
+let rmin = r0, rmax = r0;
+let sim = { ...s, av: 0, spool: 0, idleT: 0 };
+const NOIN = { rcs: { x: 0, y: 0 }, rotIn: 0, main: false, friction: false };
+let tt = 1796000000;
+for (let i = 0; i < 600 * 60; i++) {
+    stepShip(sim, NOIN, 1 / 60, tt);
+    const r = Math.hypot(sim.x, sim.y);
+    rmin = Math.min(rmin, r);
+    rmax = Math.max(rmax, r);
+}
+ok('K5 spawn orbit stable over 10 min', (rmax - rmin) / r0 < 0.01,
+   `drift ${(((rmax - rmin) / r0) * 100).toFixed(3)}%`);
+ok('K5 spawn radius is 0.6 R_MAX', Math.abs(r0 - SPAWN_R) < 1e-6, `r0=${r0}`);
+
+// K6 station slot between planets 2 and 3
+const st = BODIES[BODIES.length - 1];
+ok('K6 station orbit between r2 and r3',
+   st.orbitR > BODIES[1].orbitR && st.orbitR < BODIES[2].orbitR,
+   `r=${st.orbitR.toFixed(0)} in (${BODIES[1].orbitR}, ${BODIES[2].orbitR})`);
+ok('K6 system auto-sized to 4 planets + station', BODIES.length === 5 && Math.abs(R_MAX - 14000) < 1e-9);
+
+const pass = asserts.every((a) => a.pass);
+writeFileSync(join(OUTDIR, 'orbitstest.json'), JSON.stringify({
+    harness: 'orbitstest', pass, asserts,
+    world: { bodies: BODIES.length, R_MAX, TORUS, MU_SUN: +MU_SUN.toFixed(2), SPAWN_R },
+    generatedBy: 'tools/hub-devkit/harness/orbitstest.mjs',
+}, null, 2));
+console.log(`\nverdict JSON: ${join('tools/hub-devkit/results', 'orbitstest.json')}`);
+if (!pass) { console.log('RESULT: FAIL (world model drifted from the spec)'); process.exit(1); }
+console.log('RESULT: PASS (world model matches the spec)');

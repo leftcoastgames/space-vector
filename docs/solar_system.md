@@ -46,9 +46,13 @@ planet order.
   ghost rendering near the boundary so the wrap reads.
 - **Sizing (automatic)**: N planets → `R_max` chosen so fast travel sun→planet N takes
   ~15 s at main-engine speed with the turn-and-burn profile; orbit radii
-  `r_i = R_max · k_i^{2/3}`, periods `T_i = 24h · k_i`, `k_i = (N/i)^{3/2}` — planet N
+  `r_i = R_max / k_i^{2/3}`, periods `T_i = 24h / k_i`, `k_i = (N/i)^{3/2}` — planet N
   completes exactly one revolution per 24 h UTC; inner planets run the true Kepler
-  ratio faster. Station orbit radius sits between planets ⌈N/2⌉ and ⌈N/2⌉+1.
+  ratio faster. Station orbit radius is `sqrt(r_{⌈N/2⌉}·r_{⌈N/2⌉+1})` (Kepler-consistent
+  geometric mean). The sun's `μ_sun = ω_N²·R_max³`, so every prescribed UTC orbit is
+  exactly a free orbit under real gravity — motion, slingshots and captures all agree.
+  Absolute speeds are low (planet N circles at ~1 px/s): the system is slow and
+  majestic; the ship is the fast thing on the map.
 - **UTC lock**: every body's angle is `θ_i(t) = θ0_i + ω_i·(t − t0)`, evaluated from
   wall clock every frame — all clients see the same sky, reloads never desync, and
   server + client agree by construction.
@@ -56,8 +60,9 @@ planet order.
   docking is a velocity lock (§7).
 - **Spawn**: on a circular solar orbit at `0.6·R_max` with exact tangential velocity
   `v = √(μ_sun/r)` — open the page, walk away, and the ship stays in a stable low
-  orbit (~8 min period). Friction carve-out: idle auto-brake never fires while in a
-  stable solar orbit with no input for 5 s (§5).
+  orbit (period ≈ 11 h: under the consistent `μ_sun` the whole system is slow; the
+  point is that the orbit never decays). Friction carve-out: idle auto-brake never
+  fires while in a stable solar orbit with no input for 5 s (§5).
 
 ## 5. Flight model (platinumbelt-identical constants)
 

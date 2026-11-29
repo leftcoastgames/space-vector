@@ -1,0 +1,61 @@
+{
+  "harness": "fasttraveltest",
+  "pass": true,
+  "trips": [
+    {
+      "target": "perilune",
+      "arrived": true,
+      "insideSoi": true,
+      "relv": 0.73,
+      "seconds": 24.9,
+      "inBudget": true,
+      "cancelOk": true
+    },
+    {
+      "target": "platinumbelt",
+      "arrived": true,
+      "insideSoi": true,
+      "relv": 0.74,
+      "seconds": 22.2,
+      "inBudget": true,
+      "cancelOk": true
+    },
+    {
+      "target": "pointdefense",
+      "arrived": true,
+      "insideSoi": true,
+      "relv": 1.48,
+      "seconds": 30.4,
+      "inBudget": true,
+      "cancelOk": true
+    },
+    {
+      "target": "phix",
+      "arrived": true,
+      "insideSoi": true,
+      "relv": 3.38,
+      "seconds": 20.8,
+      "inBudget": true,
+      "cancelOk": true
+    },
+    {
+      "target": "station",
+      "arrived": true,
+      "insideSoi": true,
+      "relv": 1.97,
+      "seconds": 30.7,
+      "inBudget": true,
+      "cancelOk": true
+    },
+    {
+      "target": "perilune->phix",
+      "arrived": true,
+      "insideSoi": true,
+      "relv": 2.54,
+      "seconds": 28.2,
+      "inBudget": true,
+      "cancelOk": true
+    }
+  ],
+  "generatedBy": "tools/hub-devkit/harness/fasttraveltest.mjs"
+}

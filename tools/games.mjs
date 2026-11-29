@@ -15,6 +15,7 @@ export const GAMES = [
     { dir: 'platinumbelt', remote: 'platinumbelt', container: 'cola-web',         url: 'https://cola.dunaway.io' },
     { dir: 'regolith',     remote: 'regolith',     container: 'rego-web',         url: 'https://rego.dunaway.io' },
     { dir: 'hivestrike',   remote: 'hivestrike',   container: 'hist-web',         url: 'https://hist.dunaway.io' },
+    { dir: 'hub',          remote: 'hub',          container: 'hub-web',          url: 'https://dunaway.io' },
 ];
 
 /** The server folder name (and deploy/ subfolder) for a game's source dir. */

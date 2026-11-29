@@ -27,7 +27,7 @@ import { remoteOf } from './games.mjs';
 
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..');
-const GAMES = ['platinumbelt', 'perilune', 'phix', 'pointdefense', 'regolith', 'hivestrike'];
+const GAMES = ['platinumbelt', 'perilune', 'phix', 'pointdefense', 'regolith', 'hivestrike', 'hub'];
 
 let bundle = 'phaser4.min.js';
 let games = GAMES.slice();
@@ -88,12 +88,12 @@ for (const game of games) {
     try {
         await page.goto(`${base}/${remoteOf(game)}/`, { waitUntil: 'load', timeout: 30000 });
         try {
-            await page.waitForFunction('window.gameLoaded === true', null, { timeout: 20000 });
+            await page.waitForFunction('window.gameLoaded === true || window.solarBooted === true', null, { timeout: 20000 });
             verdict.loaded = true;
-        } catch { /* gameLoaded never flipped */ }
+        } catch { /* loaded flag never flipped */ }
         verdict.fatal = await page.evaluate(() => {
             const f = document.getElementById('fatal');
-            return !!(f && f.style.display === 'block' && f.textContent);
+            return !!(f && (f.style.display === 'block' || f.classList.contains('show')));
         });
 
         if (verdict.loaded && !verdict.fatal) {

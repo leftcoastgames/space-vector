@@ -1,0 +1,59 @@
+{
+  "harness": "orbitstest",
+  "pass": true,
+  "asserts": [
+    {
+      "name": "K1 outermost planet period == 24 h",
+      "pass": true,
+      "detail": "T=86400.000 s"
+    },
+    {
+      "name": "K2 Kepler III: w^2 r^3 == mu_sun (all bodies)",
+      "pass": true,
+      "detail": "worst rel err 2.51e-16"
+    },
+    {
+      "name": "K3 bodyPos deterministic",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K4 wrapPos folds back inside",
+      "pass": true,
+      "detail": "(-20999, 20999)"
+    },
+    {
+      "name": "K4 wrapDelta takes the short way",
+      "pass": true,
+      "detail": "dx=20"
+    },
+    {
+      "name": "K5 spawn orbit stable over 10 min",
+      "pass": true,
+      "detail": "drift 0.000%"
+    },
+    {
+      "name": "K5 spawn radius is 0.6 R_MAX",
+      "pass": true,
+      "detail": "r0=8400"
+    },
+    {
+      "name": "K6 station orbit between r2 and r3",
+      "pass": true,
+      "detail": "r=8573 in (7000, 10500)"
+    },
+    {
+      "name": "K6 system auto-sized to 4 planets + station",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "world": {
+    "bodies": 5,
+    "R_MAX": 14000,
+    "TORUS": 21000,
+    "MU_SUN": 14511.64,
+    "SPAWN_R": 8400
+  },
+  "generatedBy": "tools/hub-devkit/harness/orbitstest.mjs"
+}
