@@ -86,7 +86,9 @@ deploy_game() {
     exit 1
   fi
   echo "==> ${dir} -> ${HOST}:${REMOTE_WEB}/${remote}/"
+  # src/*.ts and tsconfig.json are build inputs: only the compiled game ships
   rsync -av --delete ${DRY_RUN:+--dry-run} --exclude '.*' \
+    --exclude 'src/' --exclude 'tsconfig.json' \
     "${LOCAL_ROOT}/${dir}/" "${HOST}:${REMOTE_WEB}/${remote}/"
   if [ -n "$DRY_RUN" ]; then
     echo "    (dry run) container ${container} left untouched"

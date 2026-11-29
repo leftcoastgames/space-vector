@@ -1,0 +1,50 @@
+{
+    // Options shared by the six games. Each game folder has its own
+    // tsconfig.json that extends this file and only sets rootDir/outDir, so
+    // `tsc -p <game>/tsconfig.json` compiles <game>/src/*.ts to same-named
+    // *.js files in <game>/ (the layout index.html, serve.sh, deploy.sh and
+    // the dev-kit harnesses already expect).
+    "compilerOptions": {
+        // Output is plain ES modules loaded with <script type="module">, same
+        // as before the port: nothing to downlevel.
+        "target": "ES2022",
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "module": "ES2022",
+        "moduleResolution": "bundler",
+
+        // Phaser is NOT bundled: the games use the Phaser global that the
+        // UMD build in each game folder (phaser4.min.js) installs. The npm
+        // package is a devDependency purely for its official type
+        // declarations (phaser@4.2.1 == the bundled runtime).
+        "types": ["phaser"],
+        // phaser.d.ts itself has two errors (a misplaced `this` type and one
+        // incompatible override in the WebGL submitter nodes), so it cannot
+        // be checked; everything we write still is.
+        "skipLibCheck": true,
+
+        "strict": true,
+        // noUncheckedIndexedAccess is deliberately NOT set: the games index
+        // typed arrays and plain arrays inside bounded loops everywhere (81
+        // findings in phix alone, all of them loop counters), so it would only
+        // add non-null assertions. Real lookups are typed `| undefined` by hand.
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "noFallthroughCasesInSwitch": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "exactOptionalPropertyTypes": true,
+        "isolatedModules": true,
+        // Import/export statements are emitted exactly as written: modules
+        // that are imported only for their types keep loading at runtime,
+        // so the module graph (and its side effects) is unchanged.
+        "verbatimModuleSyntax": true,
+
+        // Never write half-updated .js files when the types do not hold.
+        "noEmitOnError": true,
+        // Fields are declared with `declare` (see docs/typescript_port.md);
+        // this keeps a stray initializer-less field from emitting a property
+        // definition, which would change key order and `in` checks.
+        "useDefineForClassFields": false,
+        "forceConsistentCasingInFileNames": true
+    }
+}

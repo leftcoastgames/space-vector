@@ -1,0 +1,15 @@
+{
+  "name": "space-vector",
+  "private": true,
+  "type": "module",
+  "description": "SPACE_VECTOR arcade: TypeScript sources and build scripts for the six Phaser 4 games",
+  "scripts": {
+    "build": "tsc -p phix/tsconfig.json && tsc -p pointdefense/tsconfig.json && tsc -p platinumbelt/tsconfig.json && tsc -p perilune/tsconfig.json && tsc -p regolith/tsconfig.json && tsc -p hivestrike/tsconfig.json",
+    "typecheck": "tsc -p phix/tsconfig.json --noEmit && tsc -p pointdefense/tsconfig.json --noEmit && tsc -p platinumbelt/tsconfig.json --noEmit && tsc -p perilune/tsconfig.json --noEmit && tsc -p regolith/tsconfig.json --noEmit && tsc -p hivestrike/tsconfig.json --noEmit",
+    "audit": "node tools/tsaudit.mjs"
+  },
+  "devDependencies": {
+    "phaser": "4.2.1",
+    "typescript": "7.0.2"
+  }
+}
