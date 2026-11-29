@@ -33,7 +33,7 @@ for (let i = 2; i < process.argv.length; i++) {
 const want = (name) => !only || only.includes(name);
 
 mkdirSync(RESULTS, { recursive: true });
-const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
+const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: join(ROOT, 'deploy'), stdio: 'ignore' });
 process.on('exit', () => server.kill());   // no orphaned servers, even on crashes
 
 // boot wait, then pre-flight: an orphaned server on this port (e.g. from a

@@ -62,9 +62,9 @@ const tex = {
     },
 };
 
-const { Regolith, LEVELS, WIN_COLS } = await import(pathToFileURL(join(ROOT, 'regolith', 'terrain.js')));
-const { sampleColumn, surfaceHeightAt, regolithDepthAt, WORLDS, PAGE_COLS } = await import(pathToFileURL(join(ROOT, 'regolith', 'strata.js')));
-const runMod = await import(pathToFileURL(join(ROOT, 'regolith', 'run.js')));
+const { Regolith, LEVELS, WIN_COLS } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'terrain.js')));
+const { sampleColumn, surfaceHeightAt, regolithDepthAt, WORLDS, PAGE_COLS } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'strata.js')));
+const runMod = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'run.js')));
 
 const world = WORLDS.TRAINING_GROUNDS;
 const sceneStub = {
@@ -386,7 +386,7 @@ check('16 perf guard: slide cost bounded', avgSlide <= 5, `avg slide ${avgSlide.
 // [17-19] volatile band reactions (M3a): exposure, ablation, plume rules.
 // The window slides to each composition so every rule is testable wherever
 // the seed put its bands.
-const { bandAtX, isVolatile, MAT: MATS, VOLATILE_PROPS } = await import(pathToFileURL(join(ROOT, 'regolith', 'strata.js')));
+const { bandAtX, isVolatile, MAT: MATS, VOLATILE_PROPS } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'strata.js')));
 
 // find the nearest band of each material to the origin (scan +-20k px),
 // skipping bands that sit under a pad span or its ramps -- pads are BEDROCK

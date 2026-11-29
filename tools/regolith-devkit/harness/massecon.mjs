@@ -52,7 +52,7 @@ export const WORLD_MOON = {
 
 // ----- launch ship (M2c: imported from the game's config -- this harness
 // always verifies the SHIPPED constants, never a stale local copy) -----
-const { SHIPS } = await import(pathToFileURL(join(ROOT, 'regolith', 'config.js')));
+const { SHIPS } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'config.js')));
 const SHIP_LAUNCH = SHIPS.RL1;
 
 // CONT-PHYSICS

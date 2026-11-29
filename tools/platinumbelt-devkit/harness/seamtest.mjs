@@ -5,8 +5,8 @@
 
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { makeAsteroid, makeShip, makePgmMote } from '../platinumbelt/bodies.js';
-import { collideBodies } from '../platinumbelt/physics.js';
+import { makeAsteroid, makeShip, makePgmMote } from '../deploy/platinumbelt/bodies.js';
+import { collideBodies } from '../deploy/platinumbelt/physics.js';
 
 // minimal Phaser global + scene stubs: outline.js lazily creates Graphics via
 // add.graphics on syncOutlines, but the physics itself never renders

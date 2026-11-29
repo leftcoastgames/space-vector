@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 globalThis.Phaser = { Textures: { FilterMode: { NEAREST: 0 } } };
 
-import { RigidBody } from '../platinumbelt/bodies.js';
-import { applyExplosion, stepBodies, collideBodies, freeStrandedPgms } from '../platinumbelt/physics.js';
+import { RigidBody } from '../deploy/platinumbelt/bodies.js';
+import { applyExplosion, stepBodies, collideBodies, freeStrandedPgms } from '../deploy/platinumbelt/physics.js';
 
 const stubImg = () => {
     const o = {

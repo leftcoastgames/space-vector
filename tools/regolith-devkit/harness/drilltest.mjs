@@ -51,13 +51,13 @@ const tex = {
 };
 
 const { siphonRateAt, claimUnderProbe, newDrillState, stepDrill, coolDrill } =
-    await import(pathToFileURL(join(ROOT, 'regolith', 'drill.js')));
-globalThis.__dep = await import(pathToFileURL(join(ROOT, 'regolith', 'deposits.js')));
-const { DEPOSITS, DRILL, SHIPS, WORLDS } = await import(pathToFileURL(join(ROOT, 'regolith', 'config.js')));
-const { getRun, resetRun } = await import(pathToFileURL(join(ROOT, 'regolith', 'run.js')));
-const { Regolith, LEVELS } = await import(pathToFileURL(join(ROOT, 'regolith', 'terrain.js')));
+    await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'drill.js')));
+globalThis.__dep = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'deposits.js')));
+const { DEPOSITS, DRILL, SHIPS, WORLDS } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'config.js')));
+const { getRun, resetRun } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'run.js')));
+const { Regolith, LEVELS } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'terrain.js')));
 const { surfaceHeightAt, regolithDepthAt } =
-    await import(pathToFileURL(join(ROOT, 'regolith', 'strata.js')));
+    await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'strata.js')));
 
 const world = WORLDS.TRAINING_GROUNDS, seed = world.seed;
 const sceneStub = {

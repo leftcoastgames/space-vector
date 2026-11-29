@@ -2,7 +2,9 @@
 # Deploy macros: push games from this folder to the home lab (ssh alias: server).
 #
 # How publishing works (full picture in docs/website_setup.md):
-#   1. rsync copies the game dir -> server:~/opt/web/<remote dir>/
+#   0. npm run build stages deploy/ — the exact mirror of the SPACE_VECTOR
+#      part of ~/opt/web/ (deploy.sh runs it unless --no-build)
+#   1. rsync copies deploy/<remote dir>/ -> server:~/opt/web/<remote dir>/
 #      nginx serves straight from the bind mount, so static files go live
 #      instantly — no rebuild, no reload.
 #   2. A new game also needs its <name>-web nginx:alpine container created once
@@ -78,18 +80,37 @@ if [ "${1:-}" = "--dry-run" ]; then
   shift
 fi
 
+NO_BUILD=""
+if [ "${1:-}" = "--no-build" ]; then
+  NO_BUILD=1
+  shift
+fi
+
+# deploy/ is 100% derived: stage it fresh so what ships is built from the
+# current sources. --no-build trusts the existing staging instead.
+BUILD_DONE=""
+ensure_built() {
+  if [ -n "$BUILD_DONE" ]; then return 0; fi
+  BUILD_DONE=1
+  if [ -n "$NO_BUILD" ]; then
+    echo "==> skipping the build (--no-build)"
+    return 0
+  fi
+  echo "==> build: staging deploy/ (npm run build)"
+  (cd "$LOCAL_ROOT" && npm run build --silent)
+}
+
 deploy_game() {
   local dir="$1" remote="$2" container="$3" url="$4"
   git_announce
-  if [ ! -d "${LOCAL_ROOT}/${dir}" ]; then
-    echo "ERROR: no such game folder: ${LOCAL_ROOT}/${dir}" >&2
+  ensure_built
+  if [ ! -d "${LOCAL_ROOT}/deploy/${remote}" ]; then
+    echo "ERROR: no staged build: ${LOCAL_ROOT}/deploy/${remote} — run npm run build." >&2
     exit 1
   fi
-  echo "==> ${dir} -> ${HOST}:${REMOTE_WEB}/${remote}/"
-  # src/*.ts and tsconfig.json are build inputs: only the compiled game ships
+  echo "==> deploy/${remote} -> ${HOST}:${REMOTE_WEB}/${remote}/"
   rsync -av --delete ${DRY_RUN:+--dry-run} --exclude '.*' \
-    --exclude 'src/' --exclude 'tsconfig.json' \
-    "${LOCAL_ROOT}/${dir}/" "${HOST}:${REMOTE_WEB}/${remote}/"
+    "${LOCAL_ROOT}/deploy/${remote}/" "${HOST}:${REMOTE_WEB}/${remote}/"
   if [ -n "$DRY_RUN" ]; then
     echo "    (dry run) container ${container} left untouched"
     return
@@ -116,9 +137,10 @@ deploy_game() {
 
 deploy_site() {
   git_announce
-  echo "==> site -> ${HOST}:${REMOTE_WEB}/site/"
-  rsync -av --delete ${DRY_RUN:+--dry-run} \
-    "${LOCAL_ROOT}/site/index.html" "${LOCAL_ROOT}/site/motd.txt" \
+  ensure_built
+  echo "==> deploy/site -> ${HOST}:${REMOTE_WEB}/site/"
+  rsync -av --delete ${DRY_RUN:+--dry-run} --exclude '.*' \
+    "${LOCAL_ROOT}/deploy/site/" \
     "${HOST}:${REMOTE_WEB}/site/"
   if [ -n "$DRY_RUN" ]; then
     echo "    (dry run) would run: docker compose up -d --force-recreate site (over ssh)"
@@ -135,7 +157,7 @@ deploy_site() {
 }
 
 print_map() {
-  printf '%-14s %-18s %-20s %s\n' 'LOCAL DIR' 'REMOTE DIR' 'CONTAINER' 'URL'
+  printf '%-14s %-18s %-20s %s\n' 'SOURCE DIR' 'DEPLOY/' 'CONTAINER' 'URL'
   for spec in "${GAMES[@]}"; do
     IFS='|' read -r d r c u <<< "$spec"
     printf '%-14s %-18s %-20s %s\n' "$d" "$r" "$c" "$u"
@@ -152,6 +174,7 @@ Deploy macros for the SPACE_VECTOR arcade -> home lab (ssh alias: server).
   ./deploy.sh site                   deploy the landing page + reload nginx
   ./deploy.sh all                    every game, then the site
   ./deploy.sh --dry-run <target>     rsync preview only; changes nothing
+  ./deploy.sh --no-build <target>    ship the existing deploy/ staging as-is
 
 Games: phix pointdefense perilune platinumbelt regolith hivestrike
 

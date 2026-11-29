@@ -10,7 +10,7 @@ SPACE_VECTOR, a single game built from these arcade cabinets
 |---|---|---|---|
 | `phix/` | Phix | http://localhost:8000/phix/ | https://phix.dunaway.io |
 | `pointdefense/` | Point Defense | http://localhost:8000/pointdefense/ | https://pdef.dunaway.io |
-| `perilune/` | PeriLune | http://localhost:8000/perilune/ | https://lunp.dunaway.io (live, unlisted) |
+| `perilune/` | PeriLune | http://localhost:8000/lunarpatrol/ (ships as `lunarpatrol`) | https://lunp.dunaway.io (live, unlisted) |
 | `platinumbelt/` | Platinum Belt | http://localhost:8000/platinumbelt/ | https://cola.dunaway.io (live, unlisted) |
 | `regolith/` | Regolith | http://localhost:8000/regolith/ | https://rego.dunaway.io (live, unlisted) |
 | `hivestrike/` | Hive Strike | http://localhost:8000/hivestrike/ | https://hist.dunaway.io (live, unlisted) |
@@ -23,10 +23,11 @@ Tiles are added one at a time as games get code-locked: uncomment its cell in
 ## Quick start
 
 ```sh
-./serve.sh              # local test server on :8000 (ES modules need HTTP)
+npm ci && npm run build # install toolchain, stage deploy/ (the build output)
+./serve.sh              # build + serve deploy/ on :8000 (URLs match production)
 ./deploy.sh list        # show the deployment map
-./deploy.sh <game>      # publish a game to the home lab
-./deploy.sh site        # publish the landing page + reload its nginx
+./deploy.sh <game>      # build, then publish deploy/<dir> to the home lab
+./deploy.sh site        # publish the landing page + recreate its container
 ./deploy.sh --dry-run <target>   # preview an rsync without changing anything
 ```
 
@@ -37,15 +38,18 @@ Tiles are added one at a time as games get code-locked: uncomment its cell in
 ## Conventions
 
 - Each game folder is fully self-contained: its own `index.html`, a local
-  `phaser.min.js` (no CDNs — everything works offline), and its logic as
-  TypeScript in `<game>/src/*.ts`.
-- The `<game>/*.js` files are build output: `npm ci && npm run build` compiles
-  every game from `src/` with `tsc` only (no bundler). `npm run typecheck` and
-  `npm run audit` check without writing. Conventions and the list of differences
-  from the JavaScript version: `docs/typescript_port.md`.
-- `./deploy.sh <game>` mirrors the folder to `server:~/opt/web/<dir>/` with
-  `rsync --delete`; static updates go live instantly. Local folder is the
-  source of truth — don't hand-edit files on the server.
+  `phaser4.min.js` (no CDNs — everything works offline), and its logic as
+  TypeScript in `<game>/*.ts`.
+- `npm ci && npm run build` compiles every game with `tsc` only (no bundler)
+  and stages `deploy/` — the git-ignored, exact mirror of `~/opt/web/` that
+  deploy.sh ships (`perilune` ships as `lunarpatrol`; the map lives in
+  `tools/games.mjs`). `npm run typecheck` and `npm run audit` check without
+  writing. Conventions and the list of differences from the JavaScript
+  version: `docs/typescript_port.md`.
+- `./deploy.sh <game>` builds, then rsyncs `deploy/<dir>/` to
+  `server:~/opt/web/<dir>/` with `rsync --delete`; static updates go live
+  instantly. The sources in `<game>/` are the source of truth — `deploy/` is
+  derived, and nothing on the server is ever hand-edited.
 - New games: add an entry to `GAMES=()` in `deploy.sh`, deploy, then add the
   public hostname in the Cloudflare dashboard. Full checklist in
   `docs/website_setup.md`.

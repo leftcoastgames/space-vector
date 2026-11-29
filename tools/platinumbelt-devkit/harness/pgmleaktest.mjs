@@ -23,10 +23,10 @@
 
 globalThis.Phaser = { Textures: { FilterMode: { NEAREST: 0 } } };
 
-import { RigidBody, PGM_VAL, PGM_GRAMS } from '../platinumbelt/bodies.js';
-import { fireBullet, updateBullets } from '../platinumbelt/bullets.js';
-import { stepBodies, collideBodies } from '../platinumbelt/physics.js';
-import { syncOutlines } from '../platinumbelt/outline.js';
+import { RigidBody, PGM_VAL, PGM_GRAMS } from '../deploy/platinumbelt/bodies.js';
+import { fireBullet, updateBullets } from '../deploy/platinumbelt/bullets.js';
+import { stepBodies, collideBodies } from '../deploy/platinumbelt/physics.js';
+import { syncOutlines } from '../deploy/platinumbelt/outline.js';
 
 const stubImg = () => {
     const o = {

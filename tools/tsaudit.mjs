@@ -387,11 +387,11 @@ function auditFile(src, rel) {
 
 const results = [];
 for (const game of games) {
-    const dir = join(ROOT, game, 'src');
-    if (!existsSync(dir)) { console.error(`tsaudit: no such source folder: ${dir}`); process.exit(2); }
+    const dir = join(ROOT, game);
+    if (!existsSync(dir)) { console.error(`tsaudit: no such game folder: ${dir}`); process.exit(2); }
     for (const f of readdirSync(dir).sort()) {
         if (!f.endsWith('.ts')) continue;
-        results.push(auditFile(readFileSync(join(dir, f), 'utf8'), `${game}/src/${f}`));
+        results.push(auditFile(readFileSync(join(dir, f), 'utf8'), `${game}/${f}`));
     }
 }
 

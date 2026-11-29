@@ -28,9 +28,9 @@ function check(name, cond, detail = '') {
 }
 const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
 
-const depositsMod = await import(pathToFileURL(join(ROOT, 'regolith', 'deposits.js')));
-const strata = await import(pathToFileURL(join(ROOT, 'regolith', 'strata.js')));
-const config = await import(pathToFileURL(join(ROOT, 'regolith', 'config.js')));
+const depositsMod = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'deposits.js')));
+const strata = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'strata.js')));
+const config = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'config.js')));
 const { depositAtCell, depositsInRange, resolveDeposits } = depositsMod;
 const { bandAtX } = strata;
 const { WORLDS, DEPOSITS, stripWorld } = config;
@@ -101,7 +101,7 @@ check('5  geodes: present, zero-mass, eruptive', geodes.length >= 1
     `${geodes.length} geodes over the sweep (expect ~8% of bandless cells)`);
 
 // [6] run merge: materialize -> mutate -> resolve reflects; reset purges
-const runMod = await import(pathToFileURL(join(ROOT, 'regolith', 'run.js')));
+const runMod = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'run.js')));
 const run1 = runMod.getRun();
 const world = WORLDS.TRAINING_GROUNDS;
 const near = depositsMod.resolveDeposits(run1, SEED, 50, 2150, world)[0];

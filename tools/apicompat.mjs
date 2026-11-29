@@ -11,6 +11,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { remoteOf } from './games.mjs';
 
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..');
@@ -60,8 +61,8 @@ const members = new Map();      // manager.method -> [game:line]
 const blocks = [];              // blocklist hits
 
 for (const game of games) {
-    const dir = join(ROOT, game);
-    if (!existsSync(dir)) { console.error(`apicompat: no such game folder: ${game}`); failures++; continue; }
+    const dir = join(ROOT, 'deploy', remoteOf(game));
+    if (!existsSync(dir)) { console.error(`apicompat: no staged build for ${game} — run npm run build`); failures++; continue; }
     for (const f of readdirSync(dir)) {
         if (!f.endsWith('.js') || /phaser\d*\.min\.js$/.test(f)) continue;
         const path = join(dir, f);

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// vecgen.mjs — BTR-80A line-art SVGs -> perilune/bodyshape.js
+// vecgen.mjs — BTR-80A line-art SVGs -> deploy/lunarpatrol/bodyshape.js
+// (the compiled output of perilune/bodyshape.ts, whose typed copy is the
+// source of truth; the build's next run produces the identical file)
 //
 // Converts the hand-separated line-art layers (clean set: every shape is its
 // own <path>/<circle> with a semantic id, all in the master 800x290 image
@@ -46,7 +48,7 @@ const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 // ---------- args ----------
 let stage = 0, width = 156, mirror = false, epsK = 1.0, drop = [], withDetails = false;
 let src = join(TOOLDIR, '..', '..', 'Downloads');
-let out = join(TOOLDIR, '..', 'perilune', 'bodyshape.js');
+let out = join(TOOLDIR, '..', 'deploy', 'lunarpatrol', 'bodyshape.js');
 for (let i = 2; i < process.argv.length; i++) {
     const a = process.argv[i];
     if (a === '--stage') stage = Number(process.argv[++i]);

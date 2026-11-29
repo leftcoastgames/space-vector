@@ -1,13 +1,15 @@
 {
-    // Compiles src/*.ts to same-named *.js files in this folder (1:1), so
-    // index.html, serve.sh, deploy.sh and the dev-kit harnesses keep working.
+    // Compiles the .ts modules in this folder to deploy/regolith/ — the staged,
+    // git-ignored mirror of server:~/opt/web/regolith/ that deploy.sh rsyncs.
+    // tools/build.mjs also copies the runtime assets (index.html,
+    // phaser4.min.js, *.mp3) there; shared options live in tsconfig.base.json.
     "extends": "../tsconfig.base.json",
     "compilerOptions": {
-        "rootDir": "src",
-        "outDir": "."
+        "rootDir": ".",
+        "outDir": "../deploy/regolith"
     },
-    // outDir is the folder itself, so TypeScript's default "exclude outDir"
-    // would exclude src/ too; only the include list matters here.
-    "include": ["src"],
+    // outDir is outside this folder, so TypeScript's default "exclude
+    // outDir" is harmless; only the include list matters here.
+    "include": ["*.ts"],
     "exclude": []
 }

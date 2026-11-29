@@ -51,12 +51,12 @@ const tex = {
 };
 
 const { liveMassKg, claimDead, drainMass, tickExposure, resolveDeposits, getDeposit } =
-    await import(pathToFileURL(join(ROOT, 'regolith', 'deposits.js')));
-const { getRun, resetRun } = await import(pathToFileURL(join(ROOT, 'regolith', 'run.js')));
-const { DEPOSITS, WORLDS } = await import(pathToFileURL(join(ROOT, 'regolith', 'config.js')));
+    await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'deposits.js')));
+const { getRun, resetRun } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'run.js')));
+const { DEPOSITS, WORLDS } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'config.js')));
 const { surfaceHeightAt, regolithDepthAt } =
-    await import(pathToFileURL(join(ROOT, 'regolith', 'strata.js')));
-const { Regolith, LEVELS } = await import(pathToFileURL(join(ROOT, 'regolith', 'terrain.js')));
+    await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'strata.js')));
+const { Regolith, LEVELS } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'terrain.js')));
 
 const world = WORLDS.TRAINING_GROUNDS, seed = world.seed;
 const sceneStub = {

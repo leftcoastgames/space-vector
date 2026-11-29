@@ -106,7 +106,8 @@ should do.
 
 ## Tooling that still writes JavaScript
 
-`tools/vecgen.mjs` writes `perilune/bodyshape.js`, which is now build
-output. It is harmless: the file it writes is the same as what
-`npm run build` emits from `src/bodyshape.ts`, and the next build overwrites
-it. `tools/apicompat.mjs` scans the compiled `.js` files and is unaffected.
+`tools/vecgen.mjs` writes `deploy/lunarpatrol/bodyshape.js` — the compiled
+output of `perilune/bodyshape.ts`, whose typed copy is the source of truth.
+It is harmless: the file it writes is the same as what `npm run build`
+emits, and the next build overwrites it. `tools/apicompat.mjs` scans the
+staged `.js` files in `deploy/` and is unaffected.

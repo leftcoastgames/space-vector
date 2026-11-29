@@ -13,15 +13,18 @@ compiled files.
 space_vector/
   package.json            TypeScript + Phaser typings, build/typecheck/audit scripts
   tsconfig.base.json      shared compiler options (commented)
-  <game>/tsconfig.json    extends the base, compiles src/ -> .
-  <game>/src/*.ts         the sources (one .ts per original .js, same base name)
-  <game>/src/page.d.ts    shape of the window.* bridge defined in index.html
-  <game>/*.js             BUILD OUTPUT of `npm run build` — do not hand-edit
+  <game>/tsconfig.json    extends the base, compiles <game>/*.ts -> deploy/<remote>/
+  <game>/*.ts             the sources (one .ts per original .js, same base name)
+  <game>/page.d.ts        shape of the window.* bridge defined in index.html
+  deploy/<remote>/        BUILD OUTPUT, git-ignored — the exact mirror of
+                          server:~/opt/web/<remote>/ that deploy.sh rsyncs
+                          (tools/build.mjs compiles and copies the assets;
+                          perilune ships as lunarpatrol, see tools/games.mjs)
 ```
 
 ```sh
 npm ci            # install devDependencies (typescript 7.0.2, phaser 4.2.1)
-npm run build     # tsc -p for each game: <game>/src/*.ts -> <game>/*.js
+npm run build     # tools/build.mjs: tsc -p per game + assets -> deploy/<remote>/
 npm run typecheck # the same compile without writing files
 npm run audit     # strict-annotation rules (tools/tsaudit.mjs), see below
 ```
@@ -114,7 +117,7 @@ guarantees that an import written as a value import is emitted as one).
 
 **`window` bridge.** The inline `<script>` in each `index.html` defines
 `gameLoaded`, `updateStats(...)`, `showFatalError(...)` and friends. Their
-shapes are declared in `<game>/src/page.d.ts`; `index.html` stays the
+shapes are declared in `<game>/page.d.ts`; `index.html` stays the
 runtime definition. Globals the game itself assigns for debugging
 (`window.__rg`, `window.lpScene`, …) are declared there too.
 

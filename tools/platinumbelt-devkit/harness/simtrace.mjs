@@ -8,7 +8,7 @@
 // stats live in tools/perf.mjs).
 //
 //   node tools/simtrace.mjs --save
-//   node tools/simtrace.mjs --expect tools/simtrace-baseline.txt
+//   node tools/simtrace.mjs --expect tools/platinumbelt-devkit/results/simtrace-baseline.txt
 //
 // Skipped by design: collectPgm/checkWaveClear (scene-glue, no sim effect).
 // Draw calls go to an absorb-anywhere stub; the trace hashes state, not pixels.
@@ -25,11 +25,11 @@ import { fileURLToPath } from 'node:url';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
-import { makeAsteroid, makeShip, seedPgm } from '../platinumbelt/bodies.js';
-import { initBullets, fireBullet, updateBullets } from '../platinumbelt/bullets.js';
-import { stepBodies, collideBodies, applyMagnetism, updateGravel } from '../platinumbelt/physics.js';
-import { ShotSolver } from '../platinumbelt/solver.js';
-import { PingSystem } from '../platinumbelt/ping.js';
+import { makeAsteroid, makeShip, seedPgm } from '../deploy/platinumbelt/bodies.js';
+import { initBullets, fireBullet, updateBullets } from '../deploy/platinumbelt/bullets.js';
+import { stepBodies, collideBodies, applyMagnetism, updateGravel } from '../deploy/platinumbelt/physics.js';
+import { ShotSolver } from '../deploy/platinumbelt/solver.js';
+import { PingSystem } from '../deploy/platinumbelt/ping.js';
 
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 

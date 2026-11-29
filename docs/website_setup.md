@@ -149,6 +149,7 @@ public hostname → service `http://<container>:80`.
 ./deploy.sh site                   # landing page + force-recreate the site container
 ./deploy.sh all                    # every game, then the site
 ./deploy.sh --dry-run <target>     # rsync preview; changes nothing anywhere
+./deploy.sh --no-build <target>    # ship the existing deploy/ staging as-is
 ```
 
 The deploy target is per-machine: the git-ignored `deploy.local.json`
@@ -159,8 +160,10 @@ prints the git HEAD short hash (plus a dirty-tree warning), and after a
 deploy it curl-verifies the public URL from this machine.
 
 What a game deploy does:
-1. `rsync -av --delete` of the local folder → `server:~/opt/web/<dir>/`
-   (local folder is the source of truth; `--delete` mirrors it exactly).
+0. `npm run build` stages `deploy/` — the git-ignored exact mirror of the
+   SPACE_VECTOR part of `~/opt/web/` (deploy.sh runs it unless `--no-build`).
+1. `rsync -av --delete` of `deploy/<dir>/` → `server:~/opt/web/<dir>/`
+   (`deploy/` is derived from the sources; `--delete` mirrors it exactly).
 2. Creates the game's nginx:alpine container on the `web` network if missing.
 3. Smoke check: the container must see `index.html`, or the script fails.
    This guards against a silent no-op rsync leaving a container over an empty
@@ -174,11 +177,12 @@ Before deploying something you're unsure about, run `--dry-run` first.
 
 ## 6. Adding a new game — checklist
 
-1. **Create the folder** `./<name>/` with `index.html`, JS modules, and a
-   local `phaser.min.js`. Bundle Phaser locally (all games here do) — no CDNs,
-   works offline, consistent with the rest.
+1. **Create the folder** `./<name>/` with `index.html`, TypeScript modules
+   (`*.ts`), and a local `phaser4.min.js`. Bundle Phaser locally (all games
+   here do) — no CDNs, works offline, consistent with the rest.
 2. **Register it** in `deploy.sh`: add
-   `"local|remote|<container>-web|https://<sub>.dunaway.io"` to `GAMES=()`.
+   `"local|remote|<container>-web|https://<sub>.dunaway.io"` to `GAMES=()`;
+   add the same row to `tools/games.mjs` and the `serve.sh` URL map.
 3. **Deploy:** `./deploy.sh --dry-run <name>`, then `./deploy.sh <name>`
    (creates the container).
 4. **Tunnel rule:** Cloudflare dashboard → public hostname
@@ -200,11 +204,14 @@ The games are built from ES modules (`<script type="module">`), and browsers
 block module loading over `file://`. So:
 
 ```sh
-./serve.sh        # node tools/devserver.mjs (no-store cache headers), portal at http://localhost:8000/
+./serve.sh        # npm run build, then node tools/devserver.mjs serving deploy/
+                  # (no-store cache headers); URLs match production, e.g.
+                  # http://localhost:8000/regolith/ (perilune ships as lunarpatrol)
 ```
 
-No build step, no package manager — each game folder is dropped in and it
-just runs.
+The served tree is the staged build, so what you play locally is
+byte-for-byte what production serves. `SKIP_BUILD=1 ./serve.sh` skips the
+build step.
 
 ---
 

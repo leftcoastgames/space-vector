@@ -5,10 +5,10 @@
 
 globalThis.Phaser = { Textures: { FilterMode: { NEAREST: 0 } } };
 
-import { RigidBody } from '../platinumbelt/bodies.js';
-import { computePrediction } from '../platinumbelt/solver.js';
-import { fireBullet, updateBullets } from '../platinumbelt/bullets.js';
-import { stepBodies } from '../platinumbelt/physics.js';
+import { RigidBody } from '../deploy/platinumbelt/bodies.js';
+import { computePrediction } from '../deploy/platinumbelt/solver.js';
+import { fireBullet, updateBullets } from '../deploy/platinumbelt/bullets.js';
+import { stepBodies } from '../deploy/platinumbelt/physics.js';
 
 const stubImg = () => {
     const o = {

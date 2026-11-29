@@ -25,8 +25,8 @@ function check(name, cond, detail = '') {
     if (!cond) failed++;
 }
 
-const { RadarState } = await import(pathToFileURL(join(ROOT, 'regolith', 'radar.js')));
-const { PING } = await import(pathToFileURL(join(ROOT, 'regolith', 'config.js')));
+const { RadarState } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'radar.js')));
+const { PING } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'config.js')));
 
 const DT = 0.05;   // 50 ms ticks
 

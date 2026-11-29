@@ -40,8 +40,8 @@ const anyStub = new Proxy(function () {}, {
     apply: () => anyStub,
 });
 
-const { Lander } = await import(pathToFileURL(join(ROOT, 'regolith', 'lander.js')));
-const { SHIPS } = await import(pathToFileURL(join(ROOT, 'regolith', 'config.js')));
+const { Lander } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'lander.js')));
+const { SHIPS } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'config.js')));
 
 // flat-floor terrain stub: solidAt true below y=5000 (far below the probe,
 // so free-flight tests never touch ground) with an adjustable floor for the
@@ -156,7 +156,7 @@ function check(name, ok, detail = '') {
         ship: SHIPS.RL1, world: { gravPx: 10 },
         add: anyStub,
     };
-    const { Predictor } = await import(pathToFileURL(join(ROOT, 'regolith', 'prediction.js')));
+    const { Predictor } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'prediction.js')));
     const pred = new Predictor(scene);
     // mirror ascentMargin's climb to compute the expected margin independently
     const marginMirror = (fuelKg, cargoKg) => {

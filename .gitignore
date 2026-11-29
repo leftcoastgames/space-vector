@@ -5,3 +5,7 @@ deploy.local.json
 tools/node_modules/
 # TypeScript build dependencies (root of the tree)
 node_modules/
+
+# staged build output — the exact mirror of server:~/opt/web/ that deploy.sh
+# rsyncs; 100% derived, rebuilt by npm run build (tools/build.mjs)
+deploy/

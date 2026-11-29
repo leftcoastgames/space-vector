@@ -40,9 +40,9 @@ const tex = {
     },
 };
 
-const { Regolith, LEVELS } = await import(pathToFileURL(join(ROOT, 'regolith', 'terrain.js')));
-const { WORLDS, SHIPS } = await import(pathToFileURL(join(ROOT, 'regolith', 'config.js')));
-const { Lander } = await import(pathToFileURL(join(ROOT, 'regolith', 'lander.js')));
+const { Regolith, LEVELS } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'terrain.js')));
+const { WORLDS, SHIPS } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'config.js')));
+const { Lander } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'lander.js')));
 
 const world = WORLDS.TRAINING_GROUNDS;
 const sceneStub = {

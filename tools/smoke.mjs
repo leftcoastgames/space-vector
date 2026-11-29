@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Headless browser smoke test for the SPACE_VECTOR arcade.
-// For each game: load it in headless Chromium (serving the requested Phaser
-// bundle via route interception — game files are never modified), wait for
+// Serves deploy/ — the staged build (run `npm run build` first; with --no-serve,
+// point your own server at deploy/). For each game: load it in headless
+// Chromium (serving the requested Phaser bundle via route interception — game
+// files are never modified), wait for
 // window.gameLoaded, play a scripted input session, and assert:
 //   - the game reports gameLoaded and no FATAL overlay
 //   - zero page errors / console errors during the session
@@ -21,6 +23,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { remoteOf } from './games.mjs';
 
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..');
@@ -57,7 +60,7 @@ mkdirSync(join(TOOLDIR, 'shots'), { recursive: true });
 
 let server = null;
 if (serve) {
-    server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
+    server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: join(ROOT, 'deploy'), stdio: 'ignore' });
     await new Promise(r => setTimeout(r, 900));
 }
 
@@ -83,7 +86,7 @@ for (const game of games) {
 
     const verdict = { game, bundle, label, loaded: false, fatal: false, painted: false, errors, consoleErrors: cerr };
     try {
-        await page.goto(`${base}/${game}/`, { waitUntil: 'load', timeout: 30000 });
+        await page.goto(`${base}/${remoteOf(game)}/`, { waitUntil: 'load', timeout: 30000 });
         try {
             await page.waitForFunction('window.gameLoaded === true', null, { timeout: 20000 });
             verdict.loaded = true;

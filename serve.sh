@@ -16,11 +16,20 @@ cd "$(dirname "$0")"
 
 PORT="${1:-8000}"
 
-echo "Serving $(pwd) at http://localhost:${PORT}/"
+echo "Serving $(pwd)/deploy at http://localhost:${PORT}/"
 echo ""
-echo "  Portal:                 http://localhost:${PORT}/"
-# Games with a public deployment twin get an extra line showing it.
-# Update this map (and deploy.sh GAMES) when a new game ships.
+
+# deploy/ is the staged build (an exact mirror of server:~/opt/web/), so what
+# you play locally is byte-for-byte what production serves.
+if [ "${SKIP_BUILD:-0}" != "1" ]; then
+  echo "Staging deploy/ from source (SKIP_BUILD=1 to skip)..."
+  npm run build --silent
+fi
+
+echo "  Portal:                 http://localhost:${PORT}/  (dev-only page, never ships)"
+# dir + the folder it ships as on the server (deploy/<remote>/, and the local
+# URL while serve.sh is running). Update this map (and deploy.sh GAMES, and
+# tools/games.mjs) when a new game ships.
 public_url() {
   case "$1" in
     perilune)     echo 'lunp.dunaway.io' ;;
@@ -30,9 +39,11 @@ public_url() {
     *)            echo '' ;;
   esac
 }
-for g in phix pointdefense perilune platinumbelt regolith hivestrike; do
-  if [ -d "$g" ]; then
-    printf '  %-23s http://localhost:%s/%s/\n' "${g}" "${PORT}" "${g}"
+for row in "phix phix" "pointdefense pointdefense" "perilune lunarpatrol" "platinumbelt platinumbelt" "regolith regolith" "hivestrike hivestrike"; do
+  set -- $row
+  g="$1"; remote="$2"
+  if [ -d "deploy/$remote" ]; then
+    printf '  %-23s http://localhost:%s/%s/\n' "$g" "$PORT" "$remote"
     pub="$(public_url "$g")"
     if [ -n "$pub" ]; then
       printf '  %-23s \033[32mdeployed -> https://%s\033[0m\n' '' "$pub"

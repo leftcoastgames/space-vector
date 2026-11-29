@@ -70,9 +70,9 @@ const tex = {
 
 globalThis.Phaser = { Textures: { FilterMode: { NEAREST: 0 } } };
 
-const { Regolith, LEVELS, W } = await import(pathToFileURL(join(ROOT, 'regolith', 'terrain.js')));
-const { Lander } = await import(pathToFileURL(join(ROOT, 'regolith', 'lander.js')));
-const { SHIPS, WORLDS: CONFIG_WORLDS } = await import(pathToFileURL(join(ROOT, 'regolith', 'config.js')));
+const { Regolith, LEVELS, W } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'terrain.js')));
+const { Lander } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'lander.js')));
+const { SHIPS, WORLDS: CONFIG_WORLDS } = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'config.js')));
 
 // ----- scripted input program: [frameFrom, frameTo, {rot, thrust, rcsX, rcsY}] -----
 const DT = 1 / 60;

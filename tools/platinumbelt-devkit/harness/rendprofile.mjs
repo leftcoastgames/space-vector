@@ -56,7 +56,7 @@ for (let i = 2; i < process.argv.length; i++) {
 }
 
 const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'],
-    { cwd: ROOT, stdio: 'ignore' });
+    { cwd: join(ROOT, 'deploy'), stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 900));
 const base = `http://127.0.0.1:${port}`;
 

@@ -28,7 +28,7 @@ const ROOT = join(TOOLDIR, '..', '..', '..');
 globalThis.Phaser = { Textures: { FilterMode: { NEAREST: 0 } } };
 
 // strata is pure: import directly, then arm the purity canary for good.
-const strata = await import(pathToFileURL(join(ROOT, 'regolith', 'strata.js')));
+const strata = await import(pathToFileURL(join(ROOT, 'deploy', 'regolith', 'strata.js')));
 const canary = () => { throw new Error('STRATA PURITY VIOLATION: Math.random called during generation'); };
 Math.random = canary;
 
