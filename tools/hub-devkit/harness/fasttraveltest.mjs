@@ -45,12 +45,26 @@ const trips = [];
 let allPass = true;
 
 function fly(target, ship, t0, done) {
-    const ap = { targetId: target.id, active: true, phase: 'transfer', replanT: 0, dist: 0, eta: 1, orbitSense: 1 };
+    const ap = { targetId: target.id, active: true, phase: 'burn', replanT: 0, dist: 0, eta: 1, orbitSense: 1 };
     let t = 0;
     let sus = 0;
+    let peak = 0, flips = 0, rcsFrames = 0, wrapped = false;
+    let prevX = ship.x, prevY = ship.y;
+    let lastPhase = 'burn';
     while (t < MAX_SIM) {
         const input = ap.active ? autopilotStep(ship, ap, t0 + t, DT) : NOIN;
+        // discipline probes: transfer burns the main engine only (no RCS),
+        // the burn->brake flip happens exactly once, and trips never wrap
+        if (ap.active && ap.phase !== 'insert' && Math.hypot(input.rcs.x, input.rcs.y) > 0) rcsFrames++;
+        if (lastPhase === 'burn' && ap.phase === 'brake') flips++;
+        if ((lastPhase === 'brake' && ap.phase === 'burn') || (lastPhase === 'insert' && ap.phase === 'brake')) flips = 99;
+        lastPhase = ap.phase;
         stepShip(ship, input, DT, t0 + t);
+        const jump = Math.hypot(ship.x - prevX, ship.y - prevY);
+        if (jump > 2000) wrapped = true;       // a seam wrap jumps ~2*TORUS
+        prevX = ship.x;
+        prevY = ship.y;
+        peak = Math.max(peak, Math.hypot(ship.vx, ship.vy));
         t += DT;
         if (done) {
             // station arrival: resting in the dock band for a full second
@@ -65,13 +79,13 @@ function fly(target, ship, t0, done) {
             break;
         }
     }
-    return { ap, t };
+    return { ap, t, peak, flips, rcsFrames, wrapped };
 }
 
 for (const target of BODIES) {
-    const sp = spawnPoint();
+    const sp = spawnPoint(1796000000);
     const ship = { ...sp, av: 0, spool: 0 };
-    const { ap, t } = fly(target, ship, T0, target.kind === 'station' ? true : null);
+    const { ap, t, peak, flips, rcsFrames, wrapped } = fly(target, ship, T0, target.kind === 'station' ? true : null);
 
     const p = bodyPos(target, T0 + t);
     const tv = bodyVel(target, T0 + t);
@@ -112,8 +126,15 @@ for (const target of BODIES) {
         ok(`F2 ${target.id} orbit holds 30 s`, bounded, `ellipse drift ${drift.toFixed(1)}%, bounds ok`);
     }
 
+    // F5: turn-and-burn discipline — one flip, no RCS in the transfer, and
+    // the trip never touches the torus seam (fast travel crosses the center)
+    const discipline = flips === 1 && rcsFrames === 0 && !wrapped;
+    ok(`F5 ${target.id} turn-and-burn discipline`, discipline,
+       `flips=${flips}, rcs-frames=${rcsFrames}, wrapped=${wrapped}`);
+    allPass = allPass && discipline;
+
     // F4: cancel mid-flight leaves a flyable ship
-    const cancel = { ...spawnPoint(), av: 0, spool: 1 };
+    const cancel = { ...spawnPoint(1796000000), av: 0, spool: 1 };
     const cap = { targetId: target.id, active: true, phase: 'transfer', replanT: 0, dist: 0, eta: 1, orbitSense: 1 };
     autopilotStep(cancel, cap, T0, DT);
     cap.active = false;
@@ -139,6 +160,17 @@ const pass2 = !trip2.ap.active && Math.abs(rad2 - rT2) < 25;
 allPass = allPass && pass2;
 trips.push({ target: 'perilune->phix', seconds: +trip2.t.toFixed(1), rad: +rad2.toFixed(0), relv: +relv2.toFixed(2), pass: pass2 });
 ok(`F1 perilune -> phix leg`, pass2, `${trip2.t.toFixed(0)}s, r ${rad2.toFixed(0)} (want ${rT2})`);
+ok(`F1 perilune -> phix is fast (peak > 1000 px/s, no cap)`, trip2.peak > 1000,
+   `peak ${trip2.peak.toFixed(0)} px/s in ${trip2.t.toFixed(0)} s`);
+
+// F6: a trip STARTING at the torus seam crosses the system center — the
+// plain delta never takes the short way across the seam
+const seamShip = { x: -19000, y: -3000, vx: 0, vy: 0, angle: 0, av: 0, spool: 0 };
+const seam = fly(BODIES[3], seamShip, T0, null);
+ok('F6 seam-start trip crosses the center (no wrap)',
+   !seam.wrapped && !seam.ap.active,
+   `arrived in ${seam.t.toFixed(0)} s, peak ${seam.peak.toFixed(0)} px/s, wrapped=${seam.wrapped}`);
+allPass = allPass && !seam.wrapped;
 
 const pass = allPass;
 writeFileSync(join(OUTDIR, 'fasttraveltest.json'), JSON.stringify({

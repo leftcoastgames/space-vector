@@ -1,0 +1,91 @@
+{
+  "bundle": "phaser4.min.js",
+  "label": "handfly3",
+  "seconds": 12,
+  "results": [
+    {
+      "game": "platinumbelt",
+      "bundle": "phaser4.min.js",
+      "label": "handfly3",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    },
+    {
+      "game": "perilune",
+      "bundle": "phaser4.min.js",
+      "label": "handfly3",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    },
+    {
+      "game": "phix",
+      "bundle": "phaser4.min.js",
+      "label": "handfly3",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    },
+    {
+      "game": "pointdefense",
+      "bundle": "phaser4.min.js",
+      "label": "handfly3",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    },
+    {
+      "game": "regolith",
+      "bundle": "phaser4.min.js",
+      "label": "handfly3",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    },
+    {
+      "game": "hivestrike",
+      "bundle": "phaser4.min.js",
+      "label": "handfly3",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    },
+    {
+      "game": "hub",
+      "bundle": "phaser4.min.js",
+      "label": "handfly3",
+      "loaded": true,
+      "fatal": false,
+      "painted": true,
+      "errors": [],
+      "consoleErrors": [],
+      "ok": true,
+      "allErrors": []
+    }
+  ]
+}

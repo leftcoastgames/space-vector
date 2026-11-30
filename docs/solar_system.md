@@ -96,9 +96,10 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
 
 - Prompt when within `1.2*r_p` of a planet/station at relative speed < 60 px/s:
   `SPACE / CLICK / TAP — <NAME>`.
-- Docked when held within 40 px at relative speed < 15 for 1 s: velocity locks to the
-  body's (`v := v_body`), and floating text **`DOCKED — <NAME>`** rises from the ship
-  and fades (~1.5 s).
+- Docked when the player presses **T** inside the dock band (within 40 px of
+  the surface at relative speed < 15): velocity locks to the body's
+  (`v := v_body`), and floating text **`DOCKED — <NAME>`** rises from the ship
+  and fades (~1.5 s). The dock is explicit — nothing auto-sticks.
 - While docked, FIRE opens the game (station: Numero in a new tab). Any thrust undocks,
   leaving at the body's velocity (you leave in orbit).
 
@@ -117,7 +118,7 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
 
 ## 9. Radar ping
 
-- Key `P` (pad: PING), same sound effect as platinumbelt (`sound.ts` ping), no gameplay
+- Key `R` (pad: PING), same sound effect as platinumbelt (`sound.ts` ping), no gameplay
   purpose — pure cool.
 - Visual: an expanding circular sweep from the ship; planets, the station, and ghost
   ships swept by the front get a phosphor highlight pulse + a brief label glow.
@@ -297,6 +298,13 @@ compose. Game index.html shims are part of each game's sources.
 | fallback | SIMPLE LIST always available + auto-fallback (owner) |
 | Numero multiplayer | out of scope (owner) |
 | landing page | stays as `/list/` fallback; retirement deferred (owner) |
+| match speed frame | planets measured from the sun's SOI; satellites from the SOI they live in — velocity composed via `parent` (owner) |
+| fast travel arrival | planets: low-orbit insertion (r + 80); satellites: matched rest in the dock band (owner) |
+| fast travel torus | NOT torus-aware: trips always cross the system center (owner) |
+| docking | explicit T keypress inside the dock band — the auto-stick was deleted (owner) |
+| ping key | R (P retired) |
+| tutorial | platinumbelt per-input glyphs, 2x text, 20 s cap (owner) |
+| station hint | `PRESS ESC — FAST TRAVEL MENU` near the station until the menu is opened once (design) |
 
 ## 22. Later / out of scope
 

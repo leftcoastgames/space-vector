@@ -3,7 +3,7 @@
 
 import type { ShipState } from './ship.js';
 
-/** What window.solarDebug.state() reports (?debug=1 smoke probe). */
+/** Debug state fields (smoke + harness probes). */
 export interface DebugState {
     x: number;
     y: number;
@@ -15,6 +15,8 @@ export interface DebugState {
     matching: boolean;
     orbiting: string | null;
     stationOpen: boolean;
+    stationHint: boolean;
+    glyphs: number;
 }
 
 /** The debug handle installed by the hub scene once the ship exists. */

@@ -30,7 +30,7 @@
     {
       "name": "K5 spawn orbit stable over 10 min",
       "pass": true,
-      "detail": "drift 0.000%"
+      "detail": "drift 6.575%, r 2651..2827 (SOI dips allowed)"
     },
     {
       "name": "K5 spawn rides the station orbit",
@@ -55,7 +55,12 @@
     {
       "name": "K7 prediction closes a capture orbit",
       "pass": true,
-      "detail": "67 dots, closed=true"
+      "detail": "70 dots, closed=true"
+    },
+    {
+      "name": "K7 capture dots are SOI-tagged (planet-frame preview)",
+      "pass": true,
+      "detail": "70/70 tagged"
     },
     {
       "name": "K7 capture stays inside the SOI",

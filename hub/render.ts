@@ -5,7 +5,9 @@
 // on every client (docs/solar_system.md section 10). The minimap is a DOM
 // 2D-canvas overlay so the camera's zoom can never warp it.
 
-import { BODIES, type BodyDef, bodyPos, TORUS } from './system.js';
+import {
+    BODIES, type BodyDef, type PredDot, bodyById, bodyPos, TORUS,
+} from './system.js';
 
 /** Hash-based value noise: deterministic [0,1) for any seed/index. */
 function hash(n: number): number {
@@ -528,20 +530,36 @@ export function drawTargetBrackets(gfx: Phaser.GameObjects.Graphics, x: number, 
 }
 
 /** The predicted path: platinumbelt solver dots — orange, arc-spaced,
- * twinkling, alpha fading along the path. A closed path draws its closure. */
-export function drawPrediction(gfx: Phaser.GameObjects.Graphics, pts: Array<{ x: number; y: number }>, closed: boolean): void {
+ * twinkling, alpha fading along the path. Dots that were generated inside a
+ * body's SOI are drawn in that SOI's frame (planet-relative), so a capture
+ * reads as a closed ellipse riding along with the planet. */
+export function drawPrediction(gfx: Phaser.GameObjects.Graphics, pts: PredDot[], closed: boolean, t: number): void {
     const n = pts.length;
     for (let i = 0; i < n; i++) {
         const d = pts[i];
+        let x = d.x, y = d.y;
+        if (d.soi) {
+            // this leg lives in the body's frame: draw it relative to where
+            // the body is NOW, so the capture rides along with the planet
+            const bp = bodyPos(bodyById(d.soi), t);
+            x = bp.x + d.rx;
+            y = bp.y + d.ry;
+        }
         const fade = 0.9 - (i / n) * 0.55;
         const tw = 0.55 + 0.45 * Math.abs(Math.sin(t0() * 3 + i * 1.7));
         gfx.fillStyle(0xff8800, fade * tw);
-        gfx.fillCircle(d.x, d.y, 1.5);
+        gfx.fillCircle(x, y, 1.5);
     }
     if (closed && n) {
         const last = pts[n - 1];
+        let x = last.x, y = last.y;
+        if (last.soi) {
+            const bp = bodyPos(bodyById(last.soi), t);
+            x = bp.x + last.rx;
+            y = bp.y + last.ry;
+        }
         gfx.lineStyle(1, 0x00ffcc, 0.5);
-        gfx.strokeCircle(last.x, last.y, 8);
+        gfx.strokeCircle(x, y, 8);
     }
 }
 

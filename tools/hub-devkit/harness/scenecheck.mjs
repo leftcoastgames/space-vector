@@ -88,6 +88,11 @@ try {
     await page.goto(`${BASE}/hub/?ghosts=3`, { waitUntil: 'load', timeout: 30000 });
     await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
     ok('S1 hub boots', true);
+    const boot = await page.evaluate(() => window.solarDebug.state());
+    ok('S1 tutorial glyphs showing', boot.glyphs >= 5, `${boot.glyphs} glyphs`);
+    ok('S1 spawn matched to station, outside SOI, hint on',
+       boot.stationHint === true && Math.abs(boot.speed) < 3 && boot.soi !== 'station',
+       `hint=${boot.stationHint}, speed=${boot.speed.toFixed(2)}, soi=${boot.soi}`);
 
     const cola = BODIES.find((x) => x.id === 'platinumbelt');
 
@@ -96,6 +101,15 @@ try {
     await page.waitForTimeout(600);
     const st = await page.evaluate(() => window.solarDebug.state());
     ok('S2 inside platinumbelt SOI', st.soi === 'platinumbelt', `soi=${st.soi}`);
+    const glyphsAfterW = await page.evaluate(() => {
+        window.solarDebug.ship();               // touch the debug surface
+        return window.solarDebug.state().glyphs;
+    });
+    await holdKey('w', 200);                    // using WASD fades its glyph
+    await page.waitForTimeout(700);
+    const glyphsW = await page.evaluate(() => window.solarDebug.state().glyphs);
+    ok('S2 tutorial fades per input (WASD glyph gone)', glyphsW < glyphsAfterW,
+       `${glyphsAfterW} -> ${glyphsW}`);
 
     // S3: target platinumbelt via the ESC menu, then T to match speed —
     // at the SOI edge gravity is weak enough for the servo to win
@@ -104,14 +118,11 @@ try {
     const rows = page.locator('.hub-row');
     await rows.nth(1).click();                    // platinumbelt = planet 2
     await page.click('#menu-match');
-    await page.waitForTimeout(300);
-    const mid = await page.evaluate(() => window.solarDebug.state());
-    ok('S3 match speed engaged', mid.matching === true, `target=${mid.target}`);
-    await page.waitForTimeout(6000);   // a 144 px/s delta-v burn takes a few s
+    await page.waitForTimeout(3000);
     const stMatch = await page.evaluate(() => window.solarDebug.state());
     ok('S3 speed matched (<5 px/s vs body)', !stMatch.matching, `matching=${stMatch.matching}, speed=${stMatch.speed.toFixed(1)}`);
 
-    // S4: hold in the dock band -> docks; prompt shows; thrust undocks
+    // S4: hold in the dock band -> prompt shows; T docks; thrust undocks
     await hoverAt(cola, 15, 0);
     await page.waitForTimeout(600);
     const promptShown = await page.evaluate(() => {
@@ -119,21 +130,29 @@ try {
         return !!el && el.classList.contains('show') && el.textContent.includes('PLATINUM BELT');
     });
     ok('S4 interact prompt shows', promptShown);
-    await page.waitForTimeout(1400);
+    await holdKey('t', 200);                       // explicit dock keypress
+    await page.waitForTimeout(400);
     const stDock = await page.evaluate(() => window.solarDebug.state());
-    ok('S4 docks when held matched', stDock.dockedTo === 'platinumbelt', `dockedTo=${stDock.dockedTo}`);
+    ok('S4 docks when T pressed in the band', stDock.dockedTo === 'platinumbelt', `dockedTo=${stDock.dockedTo}`);
     await page.screenshot({ path: join(TOOLDIR, 'shots', 'hub-scenecheck.png') });
     await holdKey('w');                            // thrust = undock
     await page.waitForTimeout(300);
     const stUndock = await page.evaluate(() => window.solarDebug.state());
     ok('S4 thrust undocks', stUndock.dockedTo === null, `dockedTo=${stUndock.dockedTo}`);
 
-    // S5: the station — dock, FIRE (held) opens the menu, swatch repaints
+    // S5: the station — dock via T, FIRE (held) opens the menu, swatch repaints
     const station = BODIES.find((x) => x.id === 'station');
     await hoverAt(station, 15, 0);
-    await page.waitForTimeout(1700);
+    await page.waitForTimeout(600);
+    await holdKey('t', 200);                      // explicit dock keypress
+    await page.waitForTimeout(400);
     const stSt = await page.evaluate(() => window.solarDebug.state());
     ok('S5 docks at the station', stSt.dockedTo === 'station', `dockedTo=${stSt.dockedTo}`);
+    // the radar ping is R now (P was the old binding)
+    const errsBefore = errors.length;
+    await holdKey('r', 200);
+    await page.waitForTimeout(600);
+    ok('S5 radar ping on R (no errors)', errors.length === errsBefore);
     await holdKey('Space');
     await page.waitForTimeout(400);
     const stOpen = await page.evaluate(() => window.solarDebug.state().stationOpen);

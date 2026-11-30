@@ -112,8 +112,8 @@ export class HubSound {
         o.stop(t + 0.5);
     }
 
-    /** Steady engine bed, pitch/brightness rising with the spool. */
-    setEngine(spool: number, dt: number): void {
+    /** Steady engine bed, brightness rising with the spool. */
+    setEngine(spool: number): void {
         if (!this.ok()) return;
         const ctx = this.ctx!;
         if (!this.engineSrc) {
@@ -135,7 +135,6 @@ export class HubSound {
         }
         const on = spool > 0.02;
         this.engineGain!.gain.setTargetAtTime(on ? 0.05 + 0.06 * spool : 0, ctx.currentTime, on ? 0.06 : 0.12);
-        void dt;
     }
 
     /** Steady RCS hiss while the thrusters fire. */

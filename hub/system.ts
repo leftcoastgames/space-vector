@@ -22,7 +22,6 @@ export const TUNE = {
     PROMPT_SPEED: 60,      // max relative speed for the prompt, px/s
     DOCK_DIST: 40,         // dock band, px off the surface
     DOCK_SPEED: 15,        // relative speed while docking
-    DOCK_TIME: 1.0,        // seconds held to dock
     SUN_ALERT_R: 400,      // proximity alert radius around the sun
     MATCH_TOL: 6,          // relative speed at which MATCH SPEED completes
                            // (== the servo's hold band: it stops thrusting
@@ -165,9 +164,9 @@ export function circularSpeed(r: number): number {
  * anomaly — a stable circular solar orbit (same radius, same omega), so the
  * separation holds forever and the station is on screen at boot.
  */
-export function spawnPoint(): { x: number; y: number; vx: number; vy: number; angle: number } {
+export function spawnPoint(t: number): { x: number; y: number; vx: number; vy: number; angle: number } {
     const st = BODIES.find((x) => x.id === 'station')!;
-    const a = st.theta0 - 1000 / st.orbitR;   // behind the station (both CCW)
+    const a = st.theta0 + st.omega * t - 1000 / st.orbitR;   // behind the station NOW
     const v = circularSpeed(st.orbitR);
     return {
         x: Math.cos(a) * st.orbitR,
@@ -318,14 +317,26 @@ export function stepShip(s: ShipState, input: InputFrame, dtRaw: number, t: numb
  * the thrusters; on it, hold. This is the whole control law: fast travel,
  * match speed and orbital insertion all feed it a different desired vector.
  */
-export function velocityServo(s: ShipState, wvx: number, wvy: number): InputFrame {
-    const dvx = wvx - s.vx, dvy = wvy - s.vy;
-    const dv = Math.hypot(dvx, dvy);
+export function velocityServo(
+    s: ShipState, wvx: number, wvy: number,
+    opts: { maxDv?: number; mainOnly?: boolean } = {},
+): InputFrame {
+    let dvx = wvx - s.vx, dvy = wvy - s.vy;
+    let dv = Math.hypot(dvx, dvy);
+    const maxDv = opts.maxDv ?? Infinity;
+    if (dv > maxDv && dv > 0) {
+        // clamp the correction so a big gap can never leave the RCS band
+        // (orbital insertion must be finished on maneuvering thrusters only)
+        const k = maxDv / dv;
+        dvx *= k;
+        dvy *= k;
+        dv = maxDv;
+    }
     if (dv < TUNE.MATCH_TOL) {
         // on the rail: hold (hands-off; nothing decays the velocity now)
         return { rcs: { x: 0, y: 0 }, rotIn: 0, main: false };
     }
-    if (dv < 80) {
+    if (dv < 80 && !opts.mainOnly) {
         // fine trim with the thrusters
         return { rcs: { x: dvx / dv, y: dvy / dv }, rotIn: 0, main: false };
     }
@@ -356,7 +367,7 @@ export function matchStep(s: ShipState, tv: { x: number; y: number }, dt: number
 export interface Autopilot {
     targetId: string;
     active: boolean;
-    phase: 'transfer' | 'insert';   // arrival: low orbit (planets) / rest (station)
+    phase: 'burn' | 'brake' | 'insert';
     replanT: number;                // countdown to the next 10 Hz replan
     dist: number;                   // last planned distance
     eta: number;                    // last planned arrival time (s)
@@ -383,8 +394,8 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
         const rx = s.x - p.x, ry = s.y - p.y;
         const rad = Math.hypot(rx, ry);
 
-        // the station is a satellite, not a planet: approach the dock band
-        // and let the magnetic clamps (hub-side) finish the job
+        // the station is a satellite: hold matched inside the dock band —
+        // the player presses T to dock (the dock is explicit now)
         if (b.kind === 'station') {
             const inward = Math.max(0, rad - b.r - 15);
             const sp = Math.min(40, inward);
@@ -407,66 +418,88 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
             ap.active = false;                 // low orbit established
             return NO_INPUT;
         }
-        return velocityServo(s, wvx, wvy);
+        // circularization is maneuvering-thrusters only: clamp the correction
+        // into the RCS band so the main engine can never fire here
+        return velocityServo(s, wvx, wvy, { maxDv: 70 });
     }
 
-    // ---- transfer: coast to the target's neighborhood, then insert
+    // ---- scheduled brachistochrone: burn toward the target for half the
+    // leg, flip once, brake for the other half. Main engine only — the RCS
+    // is reserved for the circularization. Plain delta: fast travel always
+    // crosses the system center, never the torus seam. No speed cap.
     ap.replanT -= dt;
     if (ap.replanT <= 0) {
         ap.replanT = 0.1;
         const pf = bodyPos(b, t + ap.eta);
-        const df = wrapDelta(s.x, s.y, pf.x, pf.y);
+        const df = { x: pf.x - s.x, y: pf.y - s.y };
         ap.dist = Math.hypot(df.x, df.y);
         ap.eta = 2 * Math.sqrt(Math.max(ap.dist, 1) / TUNE.A_EFF);
     }
 
     const p = bodyPos(b, t);
-    const d = wrapDelta(s.x, s.y, p.x, p.y);
-    const dist = Math.hypot(d.x, d.y);
-    const rel = Math.hypot(s.vx - tv.x, s.vy - tv.y);
+    const dx = p.x - s.x, dy = p.y - s.y;
+    const dist = Math.hypot(dx, dy);
+    const rvx = s.vx - tv.x, rvy = s.vy - tv.y;
+    const rel = Math.hypot(rvx, rvy);
 
+    // hand off to insertion once inside the SOI and nearly matched
     if (dist < b.soi && rel < 80) {
-        // close enough and slow enough to hand off to the arrival phase
-        ap.phase = 'insert';
         const rx = s.x - p.x, ry = s.y - p.y;
-        const tvx = s.vx - tv.x, tvy = s.vy - tv.y;
-        // keep the sense the ship already has (fewer 180 flips on insertion);
-        // cross product z = rx*tvy - ry*tvx > 0 means the ship is going CCW
-        const cross = rx * tvy - ry * tvx;
+        // cross product z of r x dv: > 0 means the ship is going CCW around
+        // the target — keep that sense for the insertion (fewer flips)
+        const cross = rx * rvy - ry * rvx;
         ap.orbitSense = cross >= 0 ? 1 : -1;
+        ap.phase = 'insert';
         return NO_INPUT;
     }
 
-    // suicide-burn rail: sqrt(2 a (d - arrival)) with a braking margin (the
-    // flip costs ~1 s of travel and the RCS trim phase brakes at only
-    // RCS_ACC). Uncapped: there is no speed limit on fast travel.
-    const ux = d.x / (dist || 1), uy = d.y / (dist || 1);
-    const arrival = b.kind === 'station' ? b.r + TUNE.DOCK_DIST : b.r * 2 + TUNE.ORBIT_ALT;
-    const vAlong = Math.max(40, Math.sqrt(2 * (TUNE.A_EFF * 0.35) * Math.max(dist - arrival, 0)));
-    const dvx = ux * vAlong + tv.x - s.vx;
-    const dvy = uy * vAlong + tv.y - s.vy;
-    return velocityServo(s, dvx, dvy);
-}
+    // the flip: switch from burn to brake once the remaining distance fits
+    // inside the braking distance — measured to the SOI EDGE, so the ship
+    // enters the target's gravity well slow (rel < 80) and the insert servo
+    // can circularize on maneuvering thrusters alone. The slack scales with
+    // speed: the 180 flip costs ~1.3 s of coasting at whatever speed you're
+    // at. Brake never flips back to burn (hysteresis — no boundary chatter).
+    const ux = dx / (dist || 1), uy = dy / (dist || 1);
+    const closing = rvx * ux + rvy * uy;
+    const soiEdge = b.soi + 60;
+    const brakeDist = (closing * closing) / (2 * TUNE.MAIN_ACC * 0.55) + closing * 1.3;
 
-/**
- * Magnetic docking clamps: inside the dock band the surface point pulls the
- * ship in (a spring) while the relative velocity damps toward the body's —
- * otherwise deep-well docking is impossible (local gravity at the band can
- * exceed the RCS accel; platinumbelt's platinum magnetism is the precedent).
- * The hub only calls this while the player is hands-off (docking intent).
- */
-export function dockAssist(s: ShipState, b: BodyDef, t: number, dt: number): void {
-    const p = bodyPos(b, t);
-    const dx = s.x - p.x, dy = s.y - p.y;
-    const d = Math.hypot(dx, dy) || 1;
-    const v = bodyVel(b, t);
-    const ax = p.x + (dx / d) * b.r - s.x;   // ship -> nearest surface point
-    const ay = p.y + (dy / d) * b.r - s.y;
-    s.vx += ax * 14 * dt;
-    s.vy += ay * 14 * dt;
-    const k = Math.min(1, 5 * dt);
-    s.vx += (v.x - s.vx) * k;
-    s.vy += (v.y - s.vy) * k;
+    if (ap.phase === 'burn' && dist - soiEdge <= brakeDist) ap.phase = 'brake';
+
+    if (ap.phase === 'brake') {
+        // arrival: inside 2.5 SOIs and nearly matched — the brake has done
+        // its job (it deliberately stops short of the SOI), hand off to the
+        // insert servo which walks the ship into the low orbit / dock band.
+        // Fully matched anywhere (rel < 15) also hands off: matched is
+        // matched, the servo walks it in from any distance.
+        if (rel < 80 && (dist < b.soi * 2.5 || rel < 15)) {
+            const rx = s.x - p.x, ry = s.y - p.y;
+            const cross = rx * rvy - ry * rvx;
+            ap.orbitSense = cross >= 0 ? 1 : -1;
+            ap.phase = 'insert';
+            return NO_INPUT;
+        }
+        // nose against the relative velocity, main engine — full retrograde
+        const rvl = Math.max(rel, 1);
+        const want = Math.atan2(-rvy / rvl, -rvx / rvl);
+        const err = angDiff(want, s.angle);
+        return {
+            rcs: { x: 0, y: 0 },
+            rotIn: Math.max(-1, Math.min(1, 4 * err - 2.2 * s.av)),
+            main: Math.abs(err) < 0.35,
+        };
+    }
+
+    // burn: nose at the target's near-future position, main on when aligned
+    const lead = Math.min(ap.eta * 0.5, 12);
+    const pf = bodyPos(b, t + lead);
+    const want = Math.atan2(pf.y - s.y, pf.x - s.x);
+    const err = angDiff(want, s.angle);
+    return {
+        rcs: { x: 0, y: 0 },
+        rotIn: Math.max(-1, Math.min(1, 4 * err - 2.2 * s.av)),
+        main: Math.abs(err) < 0.3,
+    };
 }
 
 /**
@@ -475,8 +508,16 @@ export function dockAssist(s: ShipState, b: BodyDef, t: number, dt: number): voi
  * path came back around (a capture orbit); `escape` = it left the system.
  * Hub draws it as platinumbelt solver dots — orange, spaced, twinkling.
  */
+export interface PredDot {
+    x: number;
+    y: number;                     // world position (solar space)
+    soi: string | null;            // SOI frame this dot was generated in
+    rx: number;                    // position in that SOI's frame,
+    ry: number;                    // relative to the body (0 outside SOIs)
+}
+
 export interface PredPath {
-    pts: Array<{ x: number; y: number }>;
+    pts: PredDot[];
     closed: boolean;
     escape: boolean;
 }
@@ -484,26 +525,54 @@ export interface PredPath {
 export function predictPath(s: ShipState, t: number, maxSec = 240): PredPath {
     const sim: ShipState = { ...s, av: 0, spool: 0 };
     const NOIN: InputFrame = { rcs: { x: 0, y: 0 }, rotIn: 0, main: false };
-    const pts: Array<{ x: number; y: number }> = [];
+    const pts: PredDot[] = [];
     let acc = 0;
     let acc2 = 0;
-    const start = { x: sim.x, y: sim.y };
     let prevX = sim.x, prevY = sim.y;
     let closed = false, escape = false;
     const steps = Math.round(maxSec / 0.2);
+    // the closure reference is the first dot's frame and position — a
+    // capture closes in whatever frame the path is drawn in
+    let refSoi: string | null = null;
+    let refRx = 0, refRy = 0;
+    let refX = sim.x, refY = sim.y;
+    let haveRef = false;
     for (let i = 0; i < steps; i++) {
-        stepShip(sim, NOIN, 0.2, t + i * 0.2);
+        const ti = t + i * 0.2;
+        stepShip(sim, NOIN, 0.2, ti);
         acc += Math.hypot(sim.x - prevX, sim.y - prevY);
         prevX = sim.x;
         prevY = sim.y;
+        const soi = soiAt(sim.x, sim.y, ti);
         if (acc >= 14) {
             acc = 0;
-            pts.push({ x: sim.x, y: sim.y });
-        }
-        if (pts.length > 8 && Math.hypot(sim.x - start.x, sim.y - start.y) < 14) {
-            closed = true;
-            pts.push({ x: start.x, y: start.y });
-            break;
+            const d: PredDot = { x: sim.x, y: sim.y, soi: soi ? soi.id : null, rx: 0, ry: 0 };
+            if (soi) {
+                const bp = bodyPos(soi, ti);
+                d.rx = sim.x - bp.x;
+                d.ry = sim.y - bp.y;
+            }
+            pts.push(d);
+            if (!haveRef) {
+                haveRef = true;
+                refSoi = d.soi;
+                refRx = d.rx;
+                refRy = d.ry;
+                refX = d.x;
+                refY = d.y;
+            } else if (d.soi !== null && d.soi === refSoi) {
+                // same SOI frame: compare relative positions
+                if (pts.length > 8 && Math.hypot(d.rx - refRx, d.ry - refRy) < 14) {
+                    closed = true;
+                    break;
+                }
+            } else if (d.soi === null && refSoi === null) {
+                // solar frame: compare world positions
+                if (pts.length > 8 && Math.hypot(d.x - refX, d.y - refY) < 14) {
+                    closed = true;
+                    break;
+                }
+            }
         }
         // escape: cumulative arc length walked past 2.5 torus-widths (the
         // position wraps, so displacement alone would hide a ship leaving;

@@ -42,8 +42,8 @@ export class HubInput {
         this.coarse = window.matchMedia('(pointer: coarse)').matches;
         const kb = scene.input.keyboard;
         if (kb) {
-            this.keys = kb.addKeys('W,A,S,D,Q,E,SHIFT,SPACE,P,T,ESC') as KeyRecord;
-            kb.addCapture('W,A,S,D,Q,E,SHIFT,SPACE,P,T,ESC');
+            this.keys = kb.addKeys('W,A,S,D,Q,E,SHIFT,SPACE,R,T,ESC') as KeyRecord;
+            kb.addCapture('W,A,S,D,Q,E,SHIFT,SPACE,R,T,ESC');
             kb.on('keydown-ESC', (): void => this.onMenu());
         }
 
@@ -71,6 +71,7 @@ export class HubInput {
         this.hold('btn-eng', (v) => { this.mainHeld = v; });
         this.tap('btn-fire', () => { this.fireQueued = true; });
         this.tap('btn-ping', () => { this.pingQueued = true; });
+        this.tap('btn-match', () => { this.matchQueued = true; });
     }
 
     private hold(id: string, cb: (v: boolean) => void): void {
@@ -129,9 +130,9 @@ export class HubInput {
         const fire = (spDown && !this.spLatched) || this.fireQueued;
         this.spLatched = spDown;
         this.fireQueued = false;
-        const pDown = !!k && k.P.isDown;
-        const ping = (pDown && !this.pLatched) || this.pingQueued;
-        this.pLatched = pDown;
+        const rDown = !!k && k.R.isDown;
+        const ping = (rDown && !this.pLatched) || this.pingQueued;
+        this.pLatched = rDown;
         this.pingQueued = false;
 
         const tap = this.tapQueued;
