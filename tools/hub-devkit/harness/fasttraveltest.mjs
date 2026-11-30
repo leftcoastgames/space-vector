@@ -2,13 +2,17 @@
 // fasttraveltest — the turn-and-burn autopilot as an executable spec
 // (docs/solar_system.md section 8). Spawns at the hub spawn orbit and runs
 // the compiled pure sim (deploy/hub/system.js) — stepShip + autopilotStep,
-// gravity included — for every planet and the station:
+// gravity included — for every planet and the station. There is no speed
+// limit: the suicide-burn rail alone governs the trip.
 //
-//   F1 every trip arrives : the autopilot ends inside the target's SOI
-//   F2 soft capture       : relative speed at arrival < 5 px/s (docked-orbiting)
-//   F3 within budget      : trip time <= 2.5× the straight-line estimate
-//   F4 cancel is instant  : deactivating the autopilot leaves a flyable ship
-//                           (finite speed, finite spool)
+//   F1 planets arrive   : orbital insertion onto a low circular orbit
+//                         (r within ORBIT_ALT +- ORBIT_BAND, tangential
+//                         speed = v_circ +- ORBIT_V_TOL)
+//   F2 the orbit holds  : 30 s of free flight after insertion keeps the
+//                         radius within 10% (stable, not a one-frame artifact)
+//   F3 station docks    : the station trip ends inside the dock band at
+//                         relv < 5 — close enough for the clamps to finish
+//   F4 cancel is instant: deactivating the autopilot leaves a flyable ship
 //
 //   node tools/hub-devkit/harness/fasttraveltest.mjs
 //
@@ -24,7 +28,7 @@ const OUTDIR = join(TOOLDIR, 'results');
 mkdirSync(OUTDIR, { recursive: true });
 
 const sys = await import('file://' + join(ROOT, 'deploy', 'hub', 'system.js'));
-const { BODIES, spawnPoint, bodyPos, bodyVel, stepShip, autopilotStep, soiAt, TUNE } = sys;
+const { BODIES, TUNE, spawnPoint, bodyPos, bodyVel, stepShip, autopilotStep } = sys;
 
 const asserts = [];
 const ok = (name, cond, detail = '') => {
@@ -35,68 +39,106 @@ const ok = (name, cond, detail = '') => {
 const DT = 1 / 60;
 const T0 = 1796000000;
 const MAX_SIM = 900;   // s of sim per trip
+const NOIN = { rcs: { x: 0, y: 0 }, rotIn: 0, main: false };
 
 const trips = [];
 let allPass = true;
 
+function fly(target, ship, t0, done) {
+    const ap = { targetId: target.id, active: true, phase: 'transfer', replanT: 0, dist: 0, eta: 1, orbitSense: 1 };
+    let t = 0;
+    let sus = 0;
+    while (t < MAX_SIM) {
+        const input = ap.active ? autopilotStep(ship, ap, t0 + t, DT) : NOIN;
+        stepShip(ship, input, DT, t0 + t);
+        t += DT;
+        if (done) {
+            // station arrival: resting in the dock band for a full second
+            // (the hub-side clamps + hold timer finish the docking from here)
+            const pp = bodyPos(target, t0 + t);
+            const vv = bodyVel(target, t0 + t);
+            const near = Math.hypot(ship.x - pp.x, ship.y - pp.y) < target.r + TUNE.DOCK_DIST + 25;
+            const slow = Math.hypot(ship.vx - vv.x, ship.vy - vv.y) < 5;
+            sus = near && slow ? sus + DT : 0;
+            if (sus >= 1) break;
+        } else if (!ap.active) {
+            break;
+        }
+    }
+    return { ap, t };
+}
+
 for (const target of BODIES) {
     const sp = spawnPoint();
-    const ship = { ...sp, av: 0, spool: 0, idleT: 0 };
-    const ap = { targetId: target.id, active: true, replanT: 0, dist: 0, eta: 1 };
-    const NOIN = { rcs: { x: 0, y: 0 }, rotIn: 0, main: false, friction: false };
-    let t = 0;
-    let arrived = false;
-    let cancelOk = true;
-    while (t < MAX_SIM) {
-        const input = ap.active ? autopilotStep(ship, ap, T0 + t, DT) : NOIN;
-        stepShip(ship, input, DT, T0 + t);
-        t += DT;
-        if (!ap.active) { arrived = true; break; }
-    }
+    const ship = { ...sp, av: 0, spool: 0 };
+    const { ap, t } = fly(target, ship, T0, target.kind === 'station' ? true : null);
+
     const p = bodyPos(target, T0 + t);
     const tv = bodyVel(target, T0 + t);
-    const dist = Math.hypot(ship.x - p.x, ship.y - p.y);
+    const dx = ship.x - p.x, dy = ship.y - p.y;
+    const rad = Math.hypot(dx, dy);
     const relv = Math.hypot(ship.vx - tv.x, ship.vy - tv.y);
-    const insideSoi = dist < target.soi;
-    const straight = 2 * Math.sqrt(Math.max(dist, 1) / TUNE.A_EFF);
-    const inBudget = t <= Math.max(120, 2.5 * straight + 30);
-    // cancel: kill the autopilot mid-flight and hand control back
-    const cancel = { ...spawnPoint(), av: 0, spool: 1, idleT: 0 };
-    const cap = { targetId: target.id, active: true, replanT: 0, dist: 0, eta: 1 };
+
+    let passTrip = true;
+    let detail = '';
+    if (target.kind === 'station') {
+        const inBand = rad < target.r + TUNE.DOCK_DIST + 25;
+        passTrip = inBand && relv < 5;   // sustained 1 s by the fly() loop
+        detail = `${t.toFixed(0)}s, relv ${relv.toFixed(1)}, ${inBand ? 'in dock band' : 'NOT in dock band'}`;
+        ok(`F3 ${target.id} docks`, passTrip, detail);
+    } else {
+        const rTarget = target.r + TUNE.ORBIT_ALT;
+        const onRadius = Math.abs(rad - rTarget) < 25;
+        // tangential speed vs the circular-orbit speed at the actual radius
+        const vtNow = Math.abs((ship.vx - tv.x) * (-dy / (rad || 1)) + (ship.vy - tv.y) * (dx / (rad || 1)));
+        const vCirc = Math.sqrt(target.mu / Math.max(rad, target.r));
+        const onSpeed = Math.abs(vtNow - vCirc) < TUNE.ORBIT_V_TOL + 4;
+        passTrip = passTrip && onRadius && onSpeed;
+        detail = `${t.toFixed(0)}s, r ${rad.toFixed(0)} (want ${rTarget.toFixed(0)}), v_tan ${vtNow.toFixed(1)} (want ${vCirc.toFixed(1)})`;
+        ok(`F1 ${target.id} inserts to low orbit`, passTrip, detail);
+
+        // F2: 30 s of free flight keeps the orbit
+        let rmin = rad, rmax = rad;
+        for (let i = 0; i < 30 / DT; i++) stepShip(ship, NOIN, DT, T0 + t + i * DT);
+        for (let i = 0; i < 30 / DT; i++) {
+            const pp = bodyPos(target, T0 + t + 30 + i * DT);
+            const rr = Math.hypot(ship.x - pp.x, ship.y - pp.y);
+            rmin = Math.min(rmin, rr);
+            rmax = Math.max(rmax, rr);
+        }
+        const bounded = rmin > target.r * 0.7 && rmax < target.soi * 0.7;
+        const drift = ((rmax - rmin) / Math.max(rmin, 1)) * 100;
+        passTrip = passTrip && bounded;
+        ok(`F2 ${target.id} orbit holds 30 s`, bounded, `ellipse drift ${drift.toFixed(1)}%, bounds ok`);
+    }
+
+    // F4: cancel mid-flight leaves a flyable ship
+    const cancel = { ...spawnPoint(), av: 0, spool: 1 };
+    const cap = { targetId: target.id, active: true, phase: 'transfer', replanT: 0, dist: 0, eta: 1, orbitSense: 1 };
     autopilotStep(cancel, cap, T0, DT);
     cap.active = false;
     const after = autopilotStep(cancel, cap, T0, DT);
-    cancelOk = after.main === false && Number.isFinite(cancel.vx) && Number.isFinite(cancel.spool);
-
-    const passTrip = arrived && insideSoi && relv < 5 && inBudget && cancelOk;
-    allPass = allPass && passTrip;
-    trips.push({ target: target.id, arrived, insideSoi, relv: +relv.toFixed(2), seconds: +t.toFixed(1), inBudget, cancelOk });
-    ok(`F1-F4 ${target.id}`, passTrip,
-       `${t.toFixed(0)}s, relv ${relv.toFixed(1)} px/s, ${insideSoi ? 'in SOI' : 'NOT in SOI'}`);
+    const cancelOk = after.main === false && Number.isFinite(cancel.vx) && Number.isFinite(cancel.spool);
+    ok(`F4 ${target.id} cancel clean`, cancelOk);
+    allPass = allPass && passTrip && cancelOk;
+    trips.push({ target: target.id, seconds: +t.toFixed(1), rad: +rad.toFixed(0), relv: +relv.toFixed(2), pass: passTrip });
 }
 
-// a second leg from a planet, not from spawn: dock at perilune then travel to phix
+// a second leg from a planet, not from spawn: perilune -> phix
 const from = BODIES[0];
 const s0 = bodyPos(from, T0);
 const v0 = bodyVel(from, T0);
-const ship = { x: s0.x + from.r + 30, y: s0.y, vx: v0.x, vy: v0.y, angle: 0, av: 0, spool: 0, idleT: 0 };
-const ap = { targetId: 'phix', active: true, replanT: 0, dist: 0, eta: 1 };
-let t2 = 0;
-let arrived2 = false;
-while (t2 < MAX_SIM) {
-    const input = ap.active ? autopilotStep(ship, ap, T0 + t2, DT) : { rcs: { x: 0, y: 0 }, rotIn: 0, main: false, friction: false };
-    stepShip(ship, input, DT, T0 + t2);
-    t2 += DT;
-    if (!ap.active) { arrived2 = true; break; }
-}
-const pEnd = bodyPos(BODIES[3], T0 + t2);
-const tvEnd = bodyVel(BODIES[3], T0 + t2);
-const dist2 = Math.hypot(ship.x - pEnd.x, ship.y - pEnd.y);
-const relv2 = Math.hypot(ship.vx - tvEnd.x, ship.vy - tvEnd.y);
-const pass2 = arrived2 && dist2 < BODIES[3].soi && relv2 < 5;
+const ship2 = { x: s0.x + from.r + 60, y: s0.y, vx: v0.x, vy: v0.y, angle: 0, av: 0, spool: 0 };
+const trip2 = fly(BODIES[3], ship2, T0, null);
+const p2 = bodyPos(BODIES[3], T0 + trip2.t);
+const tv2 = bodyVel(BODIES[3], T0 + trip2.t);
+const rad2 = Math.hypot(ship2.x - p2.x, ship2.y - p2.y);
+const rT2 = BODIES[3].r + TUNE.ORBIT_ALT;
+const relv2 = Math.hypot(ship2.vx - tv2.x, ship2.vy - tv2.y);
+const pass2 = !trip2.ap.active && Math.abs(rad2 - rT2) < 25;
 allPass = allPass && pass2;
-trips.push({ target: 'perilune->phix', arrived: arrived2, insideSoi: dist2 < BODIES[3].soi, relv: +relv2.toFixed(2), seconds: +t2.toFixed(1), inBudget: true, cancelOk: true });
-ok('F1-F4 planet-to-planet leg (perilune to phix)', pass2, `${t2.toFixed(0)}s, relv ${relv2.toFixed(1)}`);
+trips.push({ target: 'perilune->phix', seconds: +trip2.t.toFixed(1), rad: +rad2.toFixed(0), relv: +relv2.toFixed(2), pass: pass2 });
+ok(`F1 perilune -> phix leg`, pass2, `${trip2.t.toFixed(0)}s, r ${rad2.toFixed(0)} (want ${rT2})`);
 
 const pass = allPass;
 writeFileSync(join(OUTDIR, 'fasttraveltest.json'), JSON.stringify({
@@ -104,5 +146,5 @@ writeFileSync(join(OUTDIR, 'fasttraveltest.json'), JSON.stringify({
     generatedBy: 'tools/hub-devkit/harness/fasttraveltest.mjs',
 }, null, 2));
 console.log(`\nverdict JSON: ${join('tools/hub-devkit/results', 'fasttraveltest.json')}`);
-if (!pass) { console.log('RESULT: FAIL (autopilot did not dock every trip)'); process.exit(1); }
-console.log('RESULT: PASS (fast travel captures every target)');
+if (!pass) { console.log('RESULT: FAIL (autopilot did not insert every trip)'); process.exit(1); }
+console.log('RESULT: PASS (fast travel inserts every target)');

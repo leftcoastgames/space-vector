@@ -11,6 +11,10 @@ export interface DebugState {
     soi: string | null;
     dockedTo: string | null;
     fps: number;
+    target: string | null;
+    matching: boolean;
+    orbiting: string | null;
+    stationOpen: boolean;
 }
 
 /** The debug handle installed by the hub scene once the ship exists. */

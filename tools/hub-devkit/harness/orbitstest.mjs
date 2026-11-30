@@ -28,7 +28,7 @@ const OUTDIR = join(TOOLDIR, 'results');
 mkdirSync(OUTDIR, { recursive: true });
 
 const sys = await import('file://' + join(ROOT, 'deploy', 'hub', 'system.js'));
-const { BODIES, MU_SUN, R_MAX, TORUS, DAY, SPAWN_R, spawnPoint, bodyPos, wrapPos, wrapDelta, stepShip, TUNE } = sys;
+const { BODIES, MU_SUN, R_MAX, TORUS, DAY, SPAWN_R, spawnPoint, bodyPos, bodyVel, wrapPos, wrapDelta, stepShip, predictPath, TUNE } = sys;
 
 const asserts = [];
 const ok = (name, cond, detail = '') => {
@@ -70,8 +70,8 @@ ok('K4 wrapDelta takes the short way', Math.abs(dAcross.x - 20) < 1e-9,
 const s = spawnPoint();
 const r0 = Math.hypot(s.x, s.y);
 let rmin = r0, rmax = r0;
-let sim = { ...s, av: 0, spool: 0, idleT: 0 };
-const NOIN = { rcs: { x: 0, y: 0 }, rotIn: 0, main: false, friction: false };
+const sim = { ...s, av: 0, spool: 0 };
+const NOIN = { rcs: { x: 0, y: 0 }, rotIn: 0, main: false };
 let tt = 1796000000;
 for (let i = 0; i < 600 * 60; i++) {
     stepShip(sim, NOIN, 1 / 60, tt);
@@ -81,14 +81,37 @@ for (let i = 0; i < 600 * 60; i++) {
 }
 ok('K5 spawn orbit stable over 10 min', (rmax - rmin) / r0 < 0.01,
    `drift ${(((rmax - rmin) / r0) * 100).toFixed(3)}%`);
-ok('K5 spawn radius is 0.6 R_MAX', Math.abs(r0 - SPAWN_R) < 1e-6, `r0=${r0}`);
+ok('K5 spawn rides the station orbit', Math.abs(r0 - SPAWN_R) < 1e-6, `r0=${r0}`);
+const st = sys.BODIES.find((x) => x.id === 'station');
+const spAng = Math.atan2(s.y, s.x);
+const stAng = st.theta0;   // both start at epoch-relative anomaly offsets
+const sep = Math.abs(Math.atan2(Math.sin(spAng - stAng), Math.cos(spAng - stAng)) * st.orbitR);
+ok('K5 station visible at spawn (~1000 px behind)', sep < 1400, `separation ${sep.toFixed(0)} px`);
 
-// K6 station slot between planets 2 and 3
-const st = BODIES[BODIES.length - 1];
-ok('K6 station orbit between r2 and r3',
-   st.orbitR > BODIES[1].orbitR && st.orbitR < BODIES[2].orbitR,
-   `r=${st.orbitR.toFixed(0)} in (${BODIES[1].orbitR}, ${BODIES[2].orbitR})`);
+// K6 station slot: innermost object, inside the newest planet's orbit
+const stn = BODIES[BODIES.length - 1];
+ok('K6 station is the innermost body',
+   stn.orbitR < BODIES[0].orbitR,
+   `r=${stn.orbitR.toFixed(0)} < perilune ${BODIES[0].orbitR.toFixed(0)}`);
 ok('K6 system auto-sized to 4 planets + station', BODIES.length === 5 && Math.abs(R_MAX - 14000) < 1e-9);
+
+// K7 trajectory prediction: a tangential insert closes into a capture; a
+// fast radial boot escapes
+const cap = BODIES[1];
+const cp = bodyPos(cap, t);
+const cv = bodyVel(cap, t);
+const alt = cap.r + TUNE.ORBIT_ALT;
+const vc = Math.sqrt(cap.mu / alt);
+const capShip = { x: cp.x + alt, y: cp.y, vx: cv.x, vy: cv.y + vc, angle: 0, av: 0, spool: 0 };
+const capPred = predictPath(capShip, t);
+ok('K7 prediction closes a capture orbit', capPred.closed,
+   `${capPred.pts.length} dots, closed=${capPred.closed}`);
+ok('K7 capture stays inside the SOI',
+   capPred.pts.every((d) => Math.hypot(d.x - cp.x, d.y - cp.y) < cap.soi + 50));
+const escShip = { x: cp.x + alt, y: cp.y, vx: cv.x, vy: cv.y + 400, angle: 0, av: 0, spool: 0 };
+const escPred = predictPath(escShip, t);
+ok('K7 prediction opens for an escape trajectory', escPred.escape && !escPred.closed,
+   `escape=${escPred.escape}`);
 
 const pass = asserts.every((a) => a.pass);
 writeFileSync(join(OUTDIR, 'orbitstest.json'), JSON.stringify({

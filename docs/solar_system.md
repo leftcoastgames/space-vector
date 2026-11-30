@@ -60,9 +60,8 @@ planet order.
   docking is a velocity lock (§7).
 - **Spawn**: on a circular solar orbit at `0.6·R_max` with exact tangential velocity
   `v = √(μ_sun/r)` — open the page, walk away, and the ship stays in a stable low
-  orbit (period ≈ 11 h: under the consistent `μ_sun` the whole system is slow; the
-  point is that the orbit never decays). Friction carve-out: idle auto-brake never
-  fires while in a stable solar orbit with no input for 5 s (§5).
+  orbit on the station's own orbit radius — nothing decays it: there is no
+  friction in the hub at all (Newtonian, section 5).
 
 ## 5. Flight model (platinumbelt-identical constants)
 
@@ -73,8 +72,8 @@ State `{x, y, vx, vy, angle, av, spool}`; per frame, `dt` clamped <= 0.05:
 | W/A/S/D | screen-relative RCS | `115 px/s^2` |
 | Q / E | rotate | `+-5 rad/s^2`, clamped `+-3.4 rad/s` |
 | Shift (or ENG pad) | main engine, spool-jerk | `253 px/s^2` at spool 1, spool rate up 2.2 / down 5.0 |
-| idle + friction ON | auto-brake at RCS accel | same rule as platinumbelt (`controls.ts`) |
-| T | friction toggle | persists per user |
+| T (with a target selected) | MATCH SPEED — burn onto the target's composed velocity; completes at relv < 6 px/s; any input cancels | servo = fast travel's |
+| idle | no auto-brake — the hub is pure Newtonian; stopping means flipping and burning, or MATCH SPEED against a target |
 | Space / click / tap | FIRE (interact / ping) | sections 6, 9 |
 
 Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
@@ -282,12 +281,12 @@ compose. Game index.html shims are part of each game's sources.
 | map edges | torus wrap beyond the outermost orbit (owner) |
 | collisions | none anywhere; gravity + docking only (owner) |
 | spawn | stable low solar orbit, walk-away-safe (owner) |
-| friction carve-out | idle brake never kills an unattended orbit (design) |
+| friction | DELETED — replaced by MATCH SPEED (click a target, press T); hub is pure Newtonian (owner, 2026-11-29 handfly) |
 | orbits | circular, Kepler ratios, UTC-locked; outermost = 24 h (owner + design) |
-| planets | inner half rocky / outer half gas giants, 2 colors from each game's palette (owner) |
-| station | Numero (new tab) + customization; dockable; orbits between planets 2-3 (owner) |
+| planets | inner half rocky / outer half gas giants, 2 colors from each game's palette; planets at 2x scale so the cola-size ship reads small (owner) |
+| station | Numero (new tab) + customization menu (SHIP / PLAY NUMERO / CLOSE); dockable; INNERMOST object, spawn rides its orbit (owner) |
 | docking | matched-speed lock + rising `DOCKED — <NAME>` float (owner) |
-| fast travel | turn-and-burn with gravity, target-motion + rotation compensation (owner) |
+| fast travel | turn-and-burn with gravity, target-motion + rotation compensation, NO speed limit; planets end in a low orbit, satellites end docked (owner) |
 | ping | radar ping in the hub, platinumbelt sound, highlight sweep (owner) |
 | touch | standard hub-owned pad; portrait top/under, landscape sides, desktop none (owner) |
 | presence | ghosts only, non-physical, nearest-20 sample (owner + design) |

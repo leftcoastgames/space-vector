@@ -33,19 +33,39 @@
       "detail": "drift 0.000%"
     },
     {
-      "name": "K5 spawn radius is 0.6 R_MAX",
+      "name": "K5 spawn rides the station orbit",
       "pass": true,
-      "detail": "r0=8400"
+      "detail": "r0=2671"
     },
     {
-      "name": "K6 station orbit between r2 and r3",
+      "name": "K5 station visible at spawn (~1000 px behind)",
       "pass": true,
-      "detail": "r=8573 in (7000, 10500)"
+      "detail": "separation 1000 px"
+    },
+    {
+      "name": "K6 station is the innermost body",
+      "pass": true,
+      "detail": "r=2671 < perilune 3500"
     },
     {
       "name": "K6 system auto-sized to 4 planets + station",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "K7 prediction closes a capture orbit",
+      "pass": true,
+      "detail": "67 dots, closed=true"
+    },
+    {
+      "name": "K7 capture stays inside the SOI",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K7 prediction opens for an escape trajectory",
+      "pass": true,
+      "detail": "escape=true"
     }
   ],
   "world": {
@@ -53,7 +73,7 @@
     "R_MAX": 14000,
     "TORUS": 21000,
     "MU_SUN": 14511.64,
-    "SPAWN_R": 8400
+    "SPAWN_R": 2671
   },
   "generatedBy": "tools/hub-devkit/harness/orbitstest.mjs"
 }

@@ -1,7 +1,7 @@
 // Solar System hub — input. Desktop: platinumbelt's keyboard model (WASD
-// RCS, Q/E rotate, SHIFT main engine, SPACE fire, P ping, T friction, ESC
-// menu). Touch: drag anywhere = virtual joystick, ENG/FIRE/PING pad buttons
-// (the shared pad's hub half; games get the same pad in phase 2).
+// RCS, Q/E rotate, SHIFT main engine, SPACE fire, P ping, T match speed,
+// ESC menu). Touch: drag anywhere = virtual joystick, ENG/FIRE/PING pad
+// buttons; a tap (short, still) targets whatever it lands on.
 
 import type { InputFrame } from './system.js';
 
@@ -14,14 +14,16 @@ interface JoyState {
     oy: number;
     x: number;
     y: number;
+    downT: number;
 }
 
 const JOY_RANGE = 70;   // px from origin to full deflection (platinumbelt)
 const DEADZONE = 14;
+const TAP_MS = 250;
+const TAP_PX = 9;
 
 export class HubInput {
     keys: KeyRecord | null = null;
-    friction = true;
     coarse: boolean;
     joy: JoyState | null = null;
     menuMode = false;
@@ -30,6 +32,8 @@ export class HubInput {
     private mainHeld = false;
     private fireQueued = false;
     private pingQueued = false;
+    private matchQueued = false;
+    private tapQueued: { x: number; y: number } | null = null;
     private spLatched = false;
     private pLatched = false;
     private tLatched = false;
@@ -43,10 +47,10 @@ export class HubInput {
             kb.on('keydown-ESC', (): void => this.onMenu());
         }
 
-        // virtual joystick: drag anywhere on the canvas (touch devices only)
+        // drag anywhere = joystick; a short still press = targeting tap
         scene.input.on('pointerdown', (p: Phaser.Input.Pointer): void => {
-            if (!this.coarse || this.menuMode) return;
-            this.joy = { id: p.id, ox: p.x, oy: p.y, x: p.x, y: p.y };
+            if (this.menuMode) return;
+            this.joy = { id: p.id, ox: p.x, oy: p.y, x: p.x, y: p.y, downT: performance.now() };
         });
         scene.input.on('pointermove', (p: Phaser.Input.Pointer): void => {
             if (!this.joy || p.id !== this.joy.id) return;
@@ -54,7 +58,11 @@ export class HubInput {
             this.joy.y = p.y;
         });
         const endJoy = (p: Phaser.Input.Pointer): void => {
-            if (this.joy && p.id === this.joy.id) this.joy = null;
+            if (!this.joy || p.id !== this.joy.id) return;
+            const held = performance.now() - this.joy.downT;
+            const moved = Math.hypot(p.x - this.joy.ox, p.y - this.joy.oy);
+            if (held < TAP_MS && moved < TAP_PX) this.tapQueued = { x: p.x, y: p.y };
+            this.joy = null;
         };
         scene.input.on('pointerup', endJoy);
         scene.input.on('pointerupoutside', endJoy);
@@ -82,8 +90,8 @@ export class HubInput {
         el.addEventListener('pointerdown', (e: Event): void => { e.preventDefault(); cb(); });
     }
 
-    /** Consume one frame of input plus the fire/ping edges. */
-    poll(): { frame: InputFrame; fire: boolean; ping: boolean } {
+    /** Consume one frame of input plus the fire / ping / match / tap edges. */
+    poll(): { frame: InputFrame; fire: boolean; ping: boolean; match: boolean; tap: { x: number; y: number } | null } {
         const k = this.keys;
         let rx = 0, ry = 0, rot = 0;
         let main = this.mainHeld;
@@ -110,12 +118,11 @@ export class HubInput {
             }
         }
 
-        // friction toggle (T), edge-latched like platinumbelt's
-        if (k && k.T.isDown && !this.tLatched) {
-            this.friction = !this.friction;
-            this.tLatched = true;
-        }
-        if (k && !k.T.isDown) this.tLatched = false;
+        // match speed (T), edge-latched like platinumbelt's key edges
+        const tDown = !!k && k.T.isDown;
+        const match = (tDown && !this.tLatched) || this.matchQueued;
+        this.tLatched = tDown;
+        this.matchQueued = false;
 
         // fire / ping edges: key latches OR pad taps
         const spDown = !!k && k.SPACE.isDown;
@@ -127,10 +134,15 @@ export class HubInput {
         this.pLatched = pDown;
         this.pingQueued = false;
 
+        const tap = this.tapQueued;
+        this.tapQueued = null;
+
         return {
-            frame: { rcs: { x: rx, y: ry }, rotIn: rot, main, friction: this.friction },
+            frame: { rcs: { x: rx, y: ry }, rotIn: rot, main },
             fire,
             ping,
+            match,
+            tap,
         };
     }
 }

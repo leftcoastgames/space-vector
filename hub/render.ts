@@ -425,3 +425,140 @@ export function drawStarfield(gfx: Phaser.GameObjects.Graphics, view: Phaser.Geo
         }
     }
 }
+
+// -------------------------------------------- platinumbelt ship kit ---
+// The hull, the barrel pips, the four RCS ports and the engine plume are
+// platinumbelt's, verbatim — same geometry, same discrete 80 ms flicker,
+// same colors. The hub ship is a cola ship with nowhere to go but places.
+
+const SHIP_PTS = [[12, 0], [-9, -7.5], [-6.75, -3.75], [-6.75, 3.75], [-9, 7.5]];
+const SHIP_PIPS = [[9, 1], [9, -1]];
+const RCS_PORTS = [
+    [7, -2.25, 0.707, -0.707],    // nose-starboard, exhaust up-right
+    [-7.5, -6.5, -0.707, -0.707], // upper wingtip, exhaust up-left
+    [-7.5, 6.5, -0.707, 0.707],   // lower wingtip, exhaust down-left
+    [7, 2.25, 0.707, 0.707],      // nose-port, exhaust down-right
+];
+
+export interface RcsRecord {
+    nx: number;   // nozzle position (world)
+    ny: number;
+    ex: number;   // exhaust axis (world unit)
+    ey: number;
+}
+
+/** platinumbelt's thrusterPuff: fire the 1-2 ports whose thrust axis best
+ * matches the wanted acceleration direction, given the current facing. */
+export function rcsPortsFor(x: number, y: number, angle: number, dirX: number, dirY: number): RcsRecord[] {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    return RCS_PORTS
+        .map(([px, py, exx, exy]): RcsRecord & { dot: number } => {
+            const tx = -(exx * c - exy * s), ty = -(exx * s + exy * c); // thrust axis
+            return { nx: x + (px * c - py * s), ny: y + (px * s + py * c), ex: exx * c - exy * s, ey: exx * s + exy * c, dot: tx * dirX + ty * dirY };
+        })
+        .filter((p) => p.dot >= 0.45)
+        .sort((a, b2) => b2.dot - a.dot)
+        .slice(0, 2);
+}
+
+/** Draw the hull exactly like cola: wireframe chevron + two barrel pips. */
+export function drawHull(gfx: Phaser.GameObjects.Graphics, x: number, y: number, angle: number, color: string, ghost: boolean): void {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const toWorld = (p: number[]): { x: number; y: number } => ({
+        x: x + (p[0] * c - p[1] * s),
+        y: y + (p[0] * s + p[1] * c),
+    });
+    gfx.lineStyle(ghost ? 1.5 : 2, colorNum(color), ghost ? 0.55 : 1);
+    const pts = SHIP_PTS.map(toWorld);
+    for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        gfx.lineBetween(a.x, a.y, b.x, b.y);
+    }
+    if (!ghost) {
+        gfx.fillStyle(0xaaffcc, 1);
+        for (const p of SHIP_PIPS) {
+            const w = toWorld(p);
+            gfx.fillRect(w.x - 1, w.y - 1, 2, 2);
+        }
+    }
+}
+
+/** The main engine plume: a stroked triangle snapped to discrete flicker
+ * sizes, growing straight out of the hull's tail-notch corners. */
+export function drawEngineFlame(gfx: Phaser.GameObjects.Graphics, x: number, y: number, angle: number, spool: number, t: number): void {
+    if (spool <= 0.02) return;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const toWorld = (p: number[]): { x: number; y: number } => ({
+        x: x + (p[0] * c - p[1] * s),
+        y: y + (p[0] * s + p[1] * c),
+    });
+    const flick = [0.55, 0.8, 1.0][Math.floor(t / 0.08) % 3];
+    const apex = toWorld([-6.75 - 14 * flick, 0]);
+    const a = toWorld([-6.75, -3.75]);
+    const b = toWorld([-6.75, 3.75]);
+    gfx.lineStyle(1.5, 0xff8800, 0.95);
+    gfx.lineBetween(a.x, a.y, apex.x, apex.y);
+    gfx.lineBetween(apex.x, apex.y, b.x, b.y);
+}
+
+/** The RCS plumes: one stroked triangle per firing port, apex out at about
+ * a third of the hull, discrete flicker with per-port phase offsets. */
+export function drawRcsPlumes(gfx: Phaser.GameObjects.Graphics, fired: RcsRecord[], t: number): void {
+    gfx.lineStyle(1.5, 0xbfffd0, 0.9);
+    fired.forEach((p, idx) => {
+        const flick = [0.55, 0.8, 1.0][Math.floor(t / 0.08 + 1 + idx * 0.33) % 3];
+        const len = 4 + 3 * flick;
+        const bx = -p.ey * 2, by = p.ex * 2;   // base half-width, perpendicular to exhaust
+        gfx.lineBetween(p.nx + bx, p.ny + by, p.nx + p.ex * len, p.ny + p.ey * len);
+        gfx.lineBetween(p.nx + p.ex * len, p.ny + p.ey * len, p.nx - bx, p.ny - by);
+    });
+}
+
+/** Target brackets: four corner marks around the selected object. */
+export function drawTargetBrackets(gfx: Phaser.GameObjects.Graphics, x: number, y: number, r: number, color: string, t: number): void {
+    const cn = colorNum(color);
+    const rr = r + 12 + 2 * Math.sin(t * 4);
+    const arm = Math.max(6, rr * 0.28);
+    gfx.lineStyle(2, cn, 0.9);
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const cx = x + sx * rr, cy = y + sy * rr;
+        gfx.lineBetween(cx, cy, cx - sx * arm, cy);
+        gfx.lineBetween(cx, cy, cx, cy - sy * arm);
+    }
+}
+
+/** The predicted path: platinumbelt solver dots — orange, arc-spaced,
+ * twinkling, alpha fading along the path. A closed path draws its closure. */
+export function drawPrediction(gfx: Phaser.GameObjects.Graphics, pts: Array<{ x: number; y: number }>, closed: boolean): void {
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+        const d = pts[i];
+        const fade = 0.9 - (i / n) * 0.55;
+        const tw = 0.55 + 0.45 * Math.abs(Math.sin(t0() * 3 + i * 1.7));
+        gfx.fillStyle(0xff8800, fade * tw);
+        gfx.fillCircle(d.x, d.y, 1.5);
+    }
+    if (closed && n) {
+        const last = pts[n - 1];
+        gfx.lineStyle(1, 0x00ffcc, 0.5);
+        gfx.strokeCircle(last.x, last.y, 8);
+    }
+}
+
+function t0(): number {
+    return performance.now() / 1000;
+}
+
+/** A dashed SOI boundary: segmented arcs in the body's accent color. */
+export function drawSoiDash(gfx: Phaser.GameObjects.Graphics, b: BodyDef, t: number): void {
+    const p = bodyPos(b, t);
+    const SEG = 40;
+    gfx.lineStyle(1.5, colorNum(b.colors[1]), 0.22);
+    for (let i = 0; i < SEG; i++) {
+        const a0 = (i / SEG) * Math.PI * 2;
+        const a1 = a0 + (Math.PI * 2 / SEG) * 0.35;   // 35% duty = dash
+        gfx.beginPath();
+        gfx.arc(p.x, p.y, b.soi, a0, a1);
+        gfx.strokePath();
+    }
+}

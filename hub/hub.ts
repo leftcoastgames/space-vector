@@ -1,19 +1,23 @@
-// Solar System hub — the Phaser scene that runs the world: flight, docking,
-// the fast-travel autopilot, the radar ping, the ESC menu, ghosts, the
+// Solar System hub — the Phaser scene that runs the world: flight, targeting
+// and match speed, docking, the fast-travel autopilot, the radar ping, the
+// ESC menu, the station panel (ship customization + Numero), ghosts, the
 // minimap and the simple-list fallback. All physics lives in system.ts
 // (pure); this file is orchestration + DOM glue.
 
 import {
-    BODIES, TUNE, type Autopilot, type BodyDef, bodyById, bodyPos, bodyVel,
-    dockAssist, spawnPoint, soiAt, stepShip, autopilotStep, type InputFrame, type ShipState,
+    BODIES, TUNE, wrapDelta, type Autopilot, type BodyDef, bodyById, bodyPos, bodyVel,
+    dockAssist, predictPath, spawnPoint, soiAt, stepShip, autopilotStep,
+    velocityServo, type InputFrame, type PredPath, type ShipState,
 } from './system.js';
 import {
-    drawBody, drawGravityWell, drawMinimapDOM, drawOrbits, drawPing, drawShip,
-    drawStarfield, drawSun, drawTrail, makeLabels,
+    drawBody, drawEngineFlame, drawGravityWell, drawHull, drawMinimapDOM,
+    drawOrbits, drawPing, drawPrediction, drawRcsPlumes, drawSoiDash,
+    drawStarfield, drawSun, drawTargetBrackets, drawTrail, makeLabels,
+    rcsPortsFor, type RcsRecord,
 } from './render.js';
 import { HubInput } from './input.js';
 import { HubSound } from './sound.js';
-import { SHIP_COLORS, nameAt } from './names.js';
+import { SHIP_COLORS, nameAt, randomName } from './names.js';
 import type { DebugState } from './page.js';
 
 /** A synthetic ship (?ghosts=N): flies the same autopilot code path. */
@@ -35,6 +39,13 @@ interface Ping {
     r: number;
 }
 
+/** The selected target: a body or a ghost ship. */
+type Target = { kind: 'body'; id: string } | { kind: 'ghost'; index: number };
+
+function makeAp(targetId: string): Autopilot {
+    return { targetId, active: true, phase: 'transfer', replanT: 0, dist: 0, eta: 1, orbitSense: 1 };
+}
+
 function makeGhost(i: number, t: number): Ghost {
     const b = BODIES[i % BODIES.length];
     const p = bodyPos(b, t);
@@ -42,12 +53,12 @@ function makeGhost(i: number, t: number): Ghost {
     const off = 260 + (i % 5) * 120;
     const ship: ShipState = {
         x: p.x + off, y: p.y + (i % 3 - 1) * 180,
-        vx: v.x, vy: v.y, angle: 0, av: 0, spool: 0, idleT: 0,
+        vx: v.x, vy: v.y, angle: 0, av: 0, spool: 0,
     };
     const target = BODIES[(i + 3) % BODIES.length];
     return {
         ship,
-        ap: { targetId: target.id, active: true, replanT: 0, dist: 0, eta: 1 },
+        ap: makeAp(target.id),
         name: nameAt(i),
         color: SHIP_COLORS[i % SHIP_COLORS.length],
         idleT: 0,
@@ -60,47 +71,55 @@ class HubScene extends Phaser.Scene {
     declare input2: HubInput;
     declare snd: HubSound;
     declare ship: ShipState;
+    declare shipName: string;
+    declare shipColor: string;
     declare ap: Autopilot | null;
-    declare friction: boolean;
+    declare matching: { kind: 'body' | 'ghost'; id: string; index: number } | null;
+    declare target: Target | null;
     declare dockedTo: string | null;
     declare dockOffset: { x: number; y: number };
     declare dockT: number;
-    declare dockedFlashT: number;
     declare ping: Ping;
     declare bodyHighlight: Map<string, number>;
     declare ghosts: Ghost[];
     declare menuOpen: boolean;
     declare menuSel: number;
     declare selectedId: string | null;
+    declare stationOpen: boolean;
     declare worldGfx: Phaser.GameObjects.Graphics;
     declare orbitGfx: Phaser.GameObjects.Graphics;
     declare labels: Array<{ name: Phaser.GameObjects.Text; sub: Phaser.GameObjects.Text }>;
     declare promptBody: BodyDef | null;
     declare menuItems: HTMLElement[];
     declare fpsSmooth: number;
+    declare rcsFired: RcsRecord[];
+    declare pred: { pts: Array<{ x: number; y: number }>; closed: boolean; replanT: number };
 
     constructor() {
         super('hub');
     }
 
     create(): void {
-        this.ship = (() => {
-            const s = spawnPoint();
-            return { x: s.x, y: s.y, vx: s.vx, vy: s.vy, angle: s.angle, av: 0, spool: 0, idleT: 0 };
-        })();
+        const sp = spawnPoint();
+        this.ship = { x: sp.x, y: sp.y, vx: sp.vx, vy: sp.vy, angle: sp.angle, av: 0, spool: 0 };
+        this.shipName = localStorage.getItem('solar.name') || randomName(new Set());
+        this.shipColor = localStorage.getItem('solar.color') || SHIP_COLORS[0];
         this.ap = null;
-        this.friction = true;
+        this.matching = null;
+        this.target = null;
         this.dockedTo = null;
         this.dockOffset = { x: 0, y: 0 };
         this.dockT = 0;
-        this.dockedFlashT = 0;
         this.ping = { active: false, x: 0, y: 0, r: 0 };
         this.bodyHighlight = new Map();
         this.menuOpen = false;
         this.menuSel = 0;
         this.selectedId = null;
+        this.stationOpen = false;
         this.promptBody = null;
         this.fpsSmooth = 60;
+        this.rcsFired = [];
+        this.pred = { pts: [], closed: false, replanT: 0 };
 
         // layers, back to front
         this.orbitGfx = this.add.graphics().setDepth(1);
@@ -110,7 +129,7 @@ class HubScene extends Phaser.Scene {
 
         this.snd = new HubSound();
         this.input2 = new HubInput(this);
-        this.input2.onMenu = (): void => this.toggleMenu();
+        this.input2.onMenu = (): void => { if (!this.stationOpen) this.toggleMenu(); };
 
         // ghosts: ?ghosts=N synthetic ships through the real flight code
         const q = new URLSearchParams(location.search).get('ghosts');
@@ -120,6 +139,7 @@ class HubScene extends Phaser.Scene {
         for (let i = 0; i < n; i++) this.ghosts.push(makeGhost(i, t0));
 
         this.buildMenu();
+        this.buildStationPanel();
         this.cameras.main.setZoom(0.5);
         this.cameras.main.centerOn(this.ship.x, this.ship.y);
 
@@ -133,13 +153,27 @@ class HubScene extends Phaser.Scene {
                 return scene.ship;
             },
             state(): DebugState {
+                const t = Date.now() / 1000;
+                const soi = soiAt(scene.ship.x, scene.ship.y, t);
+                let orbiting: string | null = null;
+                if (soi) {
+                    const p = bodyPos(soi, t);
+                    const rad = Math.hypot(scene.ship.x - p.x, scene.ship.y - p.y);
+                    const vc = Math.sqrt(soi.mu / rad);
+                    const speed = Math.hypot(scene.ship.vx, scene.ship.vy);
+                    if (Math.abs(speed - vc) < vc * 0.25) orbiting = soi.id;
+                }
                 return {
                     x: scene.ship.x,
                     y: scene.ship.y,
                     speed: Math.hypot(scene.ship.vx, scene.ship.vy),
-                    soi: (soiAt(scene.ship.x, scene.ship.y, Date.now() / 1000) || { id: null }).id,
+                    soi: (soi || { id: null }).id,
                     dockedTo: scene.dockedTo,
                     fps: Math.round(scene.fpsSmooth),
+                    target: scene.target ? `${scene.target.kind}:${scene.target.kind === 'ghost' ? scene.target.index : scene.target.id}` : null,
+                    matching: !!scene.matching,
+                    orbiting,
+                    stationOpen: scene.stationOpen,
                 };
             },
         };
@@ -167,6 +201,7 @@ class HubScene extends Phaser.Scene {
             this.menuItems.push(row);
         });
         document.getElementById('menu-fast')?.addEventListener('click', (): void => this.startFastTravel());
+        document.getElementById('menu-match')?.addEventListener('click', (): void => this.startMatch());
         document.getElementById('menu-close')?.addEventListener('click', (): void => this.toggleMenu());
     }
 
@@ -184,10 +219,8 @@ class HubScene extends Phaser.Scene {
             const b = BODIES[i];
             const meta = document.getElementById(`hub-meta-${b.id}`);
             const p = bodyPos(b, t);
-            let dx = p.x - this.ship.x, dy = p.y - this.ship.y;
-            if (dx > 21000) dx -= 42000; else if (dx < -21000) dx += 42000;
-            if (dy > 21000) dy -= 42000; else if (dy < -21000) dy += 42000;
-            const distKm = Math.hypot(dx, dy);
+            const d = wrapDelta(this.ship.x, this.ship.y, p.x, p.y);
+            const distKm = Math.hypot(d.x, d.y);
             const eta = 2 * Math.sqrt(Math.max(distKm, 1) / TUNE.A_EFF);
             if (meta) meta.textContent = `${(distKm / 1000).toFixed(1)}k · ~${Math.round(eta)}s`;
             row.classList.toggle('sel', i === this.menuSel);
@@ -198,18 +231,54 @@ class HubScene extends Phaser.Scene {
     private selectBody(): void {
         const b = BODIES[this.menuSel];
         this.selectedId = b.id;
+        this.target = { kind: 'body', id: b.id };
         const btn = document.getElementById('menu-fast');
         if (btn) btn.classList.add('ready');
+        const mb = document.getElementById('menu-match');
+        if (mb) mb.classList.add('ready');
         this.refreshMenu();
     }
 
     private startFastTravel(): void {
         const b = BODIES[this.menuSel];
-        this.ap = { targetId: b.id, active: true, replanT: 0, dist: 0, eta: 1 };
+        this.ap = makeAp(b.id);
+        this.matching = null;
         this.dockedTo = null;
         this.dockT = 0;
+        this.selectedId = b.id;
         this.toast(`FAST TRAVEL — ${b.name}`);
         if (this.menuOpen) this.toggleMenu();
+    }
+
+    private startMatch(): void {
+        if (this.target) {
+            this.matching = this.target.kind === 'body'
+                ? { kind: 'body', id: this.target.id, index: -1 }
+                : { kind: 'ghost', id: '', index: this.target.index };
+            this.ap = null;
+            this.dockedTo = null;
+            this.dockT = 0;
+            this.toast(`MATCH SPEED — ${this.targetName()}`);
+        } else {
+            this.toast('NO TARGET — CLICK A PLANET OR SHIP');
+        }
+        if (this.menuOpen) this.toggleMenu();
+    }
+
+    private targetName(): string {
+        const tgt = this.target;
+        if (!tgt) return '';
+        if (tgt.kind === 'body') return bodyById(tgt.id).name;
+        return this.ghosts[tgt.index]?.name || 'SHIP';
+    }
+
+    private targetVel(): { x: number; y: number } {
+        const tgt = this.target;
+        if (!tgt) return { x: 0, y: 0 };
+        const t = Date.now() / 1000;
+        if (tgt.kind === 'body') return bodyVel(bodyById(tgt.id), t);
+        const g = this.ghosts[tgt.index];
+        return { x: g.ship.vx, y: g.ship.vy };
     }
 
     private toast(msg: string): void {
@@ -221,9 +290,9 @@ class HubScene extends Phaser.Scene {
         (this as { toastTimer?: number }).toastTimer = window.setTimeout((): void => el.classList.remove('show'), 2600);
     }
 
-    private dockedFloat(name: string): void {
-        const txt = this.add.text(this.ship.x, this.ship.y - 30, `DOCKED — ${name}`, {
-            fontFamily: 'Courier New', fontSize: '16px', color: '#7dffb0', fontStyle: 'bold',
+    private dockedFloat(msg: string, color: string): void {
+        const txt = this.add.text(this.ship.x, this.ship.y - 30, msg, {
+            fontFamily: 'Courier New', fontSize: '16px', color, fontStyle: 'bold',
         }).setOrigin(0.5, 1).setDepth(30);
         this.tweens.add({
             targets: txt,
@@ -235,10 +304,60 @@ class HubScene extends Phaser.Scene {
         });
     }
 
+    // ------------------------------------------------ station panel ---
+
+    private buildStationPanel(): void {
+        const sw = document.getElementById('st-swatches');
+        if (sw) {
+            SHIP_COLORS.forEach((c) => {
+                const d = document.createElement('button');
+                d.className = 'swatch';
+                d.style.background = c;
+                d.addEventListener('click', (): void => {
+                    this.shipColor = c;
+                    localStorage.setItem('solar.color', c);
+                    sw.querySelectorAll('.swatch').forEach((x) => x.classList.remove('sel'));
+                    d.classList.add('sel');
+                    this.toast('SHIP REPAINTED');
+                });
+                if (c === this.shipColor) d.classList.add('sel');
+                sw.appendChild(d);
+            });
+        }
+        const nameEl = document.getElementById('st-name') as HTMLInputElement | null;
+        if (nameEl) {
+            nameEl.value = this.shipName;
+            nameEl.addEventListener('input', (): void => {
+                this.shipName = nameEl.value.trim() || this.shipName;
+                localStorage.setItem('solar.name', this.shipName);
+            });
+        }
+        document.getElementById('st-numero')?.addEventListener('click', (): void => {
+            window.open('https://bj21.dunaway.io', '_blank');
+        });
+        document.getElementById('st-close')?.addEventListener('click', (): void => this.closeStation());
+    }
+
+    private openStation(): void {
+        this.stationOpen = true;
+        const el = document.getElementById('hub-station');
+        if (el) el.classList.add('open');
+    }
+
+    private closeStation(): void {
+        this.stationOpen = false;
+        const el = document.getElementById('hub-station');
+        if (el) el.classList.remove('open');
+    }
+
     private interact(): void {
-        if (this.menuOpen) return;   // SPACE in the menu is fast travel
+        if (this.stationOpen) { this.closeStation(); return; }
         const b = this.dockedTo ? bodyById(this.dockedTo) : this.promptBody;
         if (!b) return;
+        if (b.id === 'station') {
+            this.openStation();
+            return;
+        }
         if (b.url) {
             window.open(b.url, '_blank');
             this.toast(`${b.name} — opening Numero`);
@@ -257,6 +376,7 @@ class HubScene extends Phaser.Scene {
 
         const poll = this.input2.poll();
         let frame: InputFrame = poll.frame;
+        const handsOff = Math.hypot(frame.rcs.x, frame.rcs.y) < 0.2 && !frame.main && frame.rotIn === 0;
 
         // menu keyboard navigation
         if (this.menuOpen) {
@@ -267,6 +387,43 @@ class HubScene extends Phaser.Scene {
                 if (k.SPACE.isDown) this.startFastTravel();
             }
             this.refreshMenu();
+        }
+
+        // targeting taps (screen coords -> world, nearest pick)
+        if (poll.tap && !this.menuOpen && !this.stationOpen) {
+            const w = this.cameras.main.getWorldPoint(poll.tap.x, poll.tap.y);
+            const tol = 30 / (this.cameras.main as Phaser.Cameras.Scene2D.Camera).zoom;
+            let best: Target | null = null;
+            let bestD = Infinity;
+            for (const b of BODIES) {
+                const p = bodyPos(b, t);
+                const d = Math.hypot(w.x - p.x, w.y - p.y);
+                if (d < b.r + tol && d < bestD) { best = { kind: 'body', id: b.id }; bestD = d; }
+            }
+            this.ghosts.forEach((gh, i) => {
+                const d = Math.hypot(w.x - gh.ship.x, w.y - gh.ship.y);
+                if (d < 30 / (this.cameras.main as Phaser.Cameras.Scene2D.Camera).zoom && d < bestD) { best = { kind: 'ghost', index: i }; bestD = d; }
+            });
+            this.target = best;
+            if (this.target) this.toast(`TARGET — ${this.targetName()}`);
+        }
+
+        // MATCH SPEED (T): burns the ship onto the target's velocity
+        if (poll.match) this.startMatch();
+        if (this.matching) {
+            if (!handsOff) {
+                this.matching = null;                    // pilot took over
+            } else {
+                const tv = this.targetVel();
+                frame = velocityServo(this.ship, tv.x, tv.y);
+                const rel = Math.hypot(this.ship.vx - tv.x, this.ship.vy - tv.y);
+                if (rel < TUNE.MATCH_TOL) {
+                    this.matching = null;
+                    this.snd.resume();
+                    this.snd.dock();
+                    this.dockedFloat(`MATCHED — ${this.targetName()}`, '#7dffb0');
+                }
+            }
         }
 
         // docked: ride the body at the dock offset; thrust undocks
@@ -284,11 +441,16 @@ class HubScene extends Phaser.Scene {
                 this.dockT = 0;
                 this.toast('UNDOCKED');
             }
+        } else if (this.matching) {
+            stepShip(this.ship, frame, dt, t);   // fly the match servo
         } else if (this.ap && this.ap.active) {
             // fast travel: the autopilot flies the ship
             frame = autopilotStep(this.ship, this.ap, t, dt);
             stepShip(this.ship, frame, dt, t);
-            if (!this.ap.active) this.toast('ARRIVED');
+            if (!this.ap.active) {
+                const b = bodyById(this.ap ? this.ap.targetId : this.selectedId || 'station');
+                this.toast(b.kind === 'station' ? 'ARRIVED — STATION' : `ORBIT — ${b.name}`);
+            }
         } else {
             stepShip(this.ship, frame, dt, t);
         }
@@ -301,11 +463,11 @@ class HubScene extends Phaser.Scene {
         }
         if (poll.fire) this.interact();
 
-        // docking state machine (skip while docked or fast-traveling): find
-        // the one dock candidate, then accumulate its hold timer once — not
-        // per body (five non-candidates would drain one candidate's timer)
+        // docking state machine: runs hands-off, even under the autopilot
+        // (docking intent = coasting slow, not thrusting); the clamps pull
+        // only inside the band, so flying past never sticks
         this.promptBody = null;
-        if (!this.dockedTo && !(this.ap && this.ap.active)) {
+        if (!this.dockedTo && handsOff) {
             let candidate: BodyDef | null = null;
             for (const b of BODIES) {
                 const p = bodyPos(b, t);
@@ -325,9 +487,10 @@ class HubScene extends Phaser.Scene {
                     this.dockOffset = { x: this.ship.x - p.x, y: this.ship.y - p.y };
                     this.dockT = 0;
                     this.ap = null;
+                    this.matching = null;
                     this.snd.resume();
                     this.snd.dock();
-                    this.dockedFloat(candidate.name);
+                    this.dockedFloat(`DOCKED — ${candidate.name}`, '#7dffb0');
                 }
             } else {
                 this.dockT = Math.max(0, this.dockT - 2 * dt);
@@ -361,7 +524,7 @@ class HubScene extends Phaser.Scene {
                 if (g.idleT > 3 + (g.name.length % 5)) {
                     g.idleT = 0;
                     const next = BODIES[Math.floor(Math.random() * BODIES.length)];
-                    g.ap = { targetId: next.id, active: true, replanT: 0, dist: 0, eta: 1 };
+                    g.ap = makeAp(next.id);
                 }
             }
             const gi = autopilotStep(g.ship, g.ap, t, dt);
@@ -376,6 +539,15 @@ class HubScene extends Phaser.Scene {
             if (hl > 0) (g as { hl?: number }).hl = hl - 1.1 * dt;
         }
 
+        // trajectory prediction cache (recomputed ~7 Hz)
+        this.pred.replanT -= dt;
+        if (this.pred.replanT <= 0) {
+            this.pred.replanT = 0.15;
+            const pred: PredPath = predictPath(this.ship, t);
+            this.pred.pts = pred.pts;
+            this.pred.closed = pred.closed;
+        }
+
         this.render(t, frame);
     }
 
@@ -384,7 +556,7 @@ class HubScene extends Phaser.Scene {
         g.clear();
 
         // camera: follow + speed zoom
-        const cam = this.cameras.main;
+        const cam = this.cameras.main as Phaser.Cameras.Scene2D.Camera;
         cam.centerOn(this.ship.x, this.ship.y);
         const speed = Math.hypot(this.ship.vx, this.ship.vy);
         const wantZoom = Math.max(0.3, Math.min(0.9, 0.9 - speed / 2600));
@@ -392,23 +564,37 @@ class HubScene extends Phaser.Scene {
 
         drawStarfield(g, cam.worldView, t);
         drawSun(g, t);
+
+        // SOI boundaries near the ship or its predicted path
+        const soiNear = new Set<string>();
+        const soiCheck = (x: number, y: number): void => {
+            for (const b of BODIES) {
+                const p = bodyPos(b, t);
+                if (Math.hypot(x - p.x, y - p.y) < b.soi * 1.25) soiNear.add(b.id);
+            }
+        };
+        soiCheck(this.ship.x, this.ship.y);
+        for (const d of this.pred.pts) soiCheck(d.x, d.y);
+        for (const id of soiNear) drawSoiDash(g, bodyById(id), t);
+
         const soi = soiAt(this.ship.x, this.ship.y, t);
         if (soi) drawGravityWell(g, soi, t);
+
+        // trajectory prediction (aim assist): orange twinkling dots
+        drawPrediction(g, this.pred.pts, this.pred.closed);
 
         let promptName = '';
         BODIES.forEach((b, i) => {
             const hl = this.bodyHighlight.get(b.id) || 0;
             const p = drawBody(g, b, t, hl);
-            // labels: constant screen size, details fade with zoom
             const z = cam.zoom;
             const far = Math.hypot(p.x - this.ship.x, p.y - this.ship.y);
-            const vis = far < 9000;
+            const vis = far < 12000;
             const lab = this.labels[i];
             lab.name.setPosition(p.x, p.y + b.r + 12).setScale(1 / z).setVisible(vis);
             const detail = far < 4 * b.soi;
-            const daily = detail ? (this.dockedTo === b.id ? 'DOCKED' : '') : '';
             lab.sub.setPosition(p.x, p.y + b.r + 12 + 15 / z).setScale(1 / z).setVisible(vis && detail);
-            lab.sub.setText(daily);
+            lab.sub.setText(this.dockedTo === b.id ? 'DOCKED' : '');
             if (this.promptBody === b || this.dockedTo === b.id) {
                 promptName = b.name;
                 g.lineStyle(1.5, 0xffffff, 0.5 + 0.3 * Math.sin(t * 5));
@@ -416,28 +602,51 @@ class HubScene extends Phaser.Scene {
             }
         });
 
+        // the selected target: brackets around bodies and ghosts
+        if (this.target) {
+            if (this.target.kind === 'body') {
+                const b = bodyById(this.target.id);
+                const p = bodyPos(b, t);
+                drawTargetBrackets(g, p.x, p.y, b.r, b.colors[1], t);
+            } else {
+                const gh = this.ghosts[this.target.index];
+                if (gh) drawTargetBrackets(g, gh.ship.x, gh.ship.y, 14, gh.color, t);
+            }
+        }
+
         for (const gh of this.ghosts) {
             drawTrail(g, gh.trail, gh.color);
-            drawShip(g, gh.ship.x, gh.ship.y, gh.ship.angle, 0, gh.color, true, t);
+            drawHull(g, gh.ship.x, gh.ship.y, gh.ship.angle, gh.color, true);
             const hl = (gh as { hl?: number }).hl || 0;
             if (hl > 0) {
                 g.lineStyle(2, 0x00ffcc, hl * 0.8);
-                g.strokeCircle(gh.ship.x, gh.ship.y, 22);
+                g.strokeCircle(gh.ship.x, gh.ship.y, 26);
             }
         }
 
         if (this.ping.active) drawPing(g, this.ping.x, this.ping.y, this.ping.r, Math.max(0, 0.8 - this.ping.r / 2600));
-        drawShip(g, this.ship.x, this.ship.y, this.ship.angle, this.ship.spool, '#7dff5a', false, t);
+
+        // the player: cola hull + flickering plume triangles + RCS puffs
+        const rl = Math.hypot(frame.rcs.x, frame.rcs.y);
+        this.rcsFired = rl > 0.01
+            ? rcsPortsFor(this.ship.x, this.ship.y, this.ship.angle, frame.rcs.x / rl, frame.rcs.y / rl)
+            : [];
+        drawRcsPlumes(g, this.rcsFired, t);
+        drawEngineFlame(g, this.ship.x, this.ship.y, this.ship.angle, this.ship.spool, t);
+        drawHull(g, this.ship.x, this.ship.y, this.ship.angle, this.shipColor, false);
 
         // DOM overlays
         const prompt = document.getElementById('hub-prompt');
         if (prompt) {
-            const show = (this.promptBody || this.dockedTo) && !(this.ap && this.ap.active);
+            const show = (this.promptBody || this.dockedTo) && !this.stationOpen;
             prompt.classList.toggle('show', !!show);
             if (show) prompt.textContent = `SPACE / TAP — ${promptName || ''}`;
         }
         const hud = document.getElementById('hub-hud-speed');
-        if (hud) hud.textContent = `${Math.round(speed)} px/s`;
+        if (hud) {
+            const nm = this.dockedTo ? bodyById(this.dockedTo).name : (soiAt(this.ship.x, this.ship.y, t) || { name: 'DEEP SPACE' }).name;
+            hud.textContent = `${nm} · ${Math.round(speed)} px/s`;
+        }
         const sunAlert = document.getElementById('hub-sunalert');
         if (sunAlert) sunAlert.classList.toggle('show', Math.hypot(this.ship.x, this.ship.y) < TUNE.SUN_ALERT_R);
 
@@ -447,8 +656,8 @@ class HubScene extends Phaser.Scene {
             drawMinimapDOM(mm, this.ship, gd, t, this.selectedId);
         }
 
-        this.snd.setEngine(this.ship.spool, frame.friction ? 0 : 1);
-        this.snd.setRcs(Math.hypot(frame.rcs.x, frame.rcs.y) > 0.2);
+        this.snd.setEngine(this.ship.spool, 0);
+        this.snd.setRcs(this.rcsFired.length > 0);
     }
 }
 

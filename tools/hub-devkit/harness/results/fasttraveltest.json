@@ -4,57 +4,45 @@
   "trips": [
     {
       "target": "perilune",
-      "arrived": true,
-      "insideSoi": true,
-      "relv": 0.73,
-      "seconds": 24.9,
-      "inBudget": true,
-      "cancelOk": true
+      "seconds": 22.9,
+      "rad": 219,
+      "relv": 187.08,
+      "pass": true
     },
     {
       "target": "platinumbelt",
-      "arrived": true,
-      "insideSoi": true,
-      "relv": 0.74,
-      "seconds": 22.2,
-      "inBudget": true,
-      "cancelOk": true
+      "seconds": 29.7,
+      "rad": 240,
+      "relv": 203.92,
+      "pass": true
     },
     {
       "target": "pointdefense",
-      "arrived": true,
-      "insideSoi": true,
-      "relv": 1.48,
-      "seconds": 30.4,
-      "inBudget": true,
-      "cancelOk": true
+      "seconds": 37.5,
+      "rad": 259,
+      "relv": 221.58,
+      "pass": true
     },
     {
       "target": "phix",
-      "arrived": true,
-      "insideSoi": true,
-      "relv": 3.38,
-      "seconds": 20.8,
-      "inBudget": true,
-      "cancelOk": true
+      "seconds": 43.8,
+      "rad": 280,
+      "relv": 236.44,
+      "pass": true
     },
     {
       "target": "station",
-      "arrived": true,
-      "insideSoi": true,
-      "relv": 1.97,
-      "seconds": 30.7,
-      "inBudget": true,
-      "cancelOk": true
+      "seconds": 29.4,
+      "rad": 3,
+      "relv": 1.54,
+      "pass": true
     },
     {
       "target": "perilune->phix",
-      "arrived": true,
-      "insideSoi": true,
-      "relv": 2.54,
-      "seconds": 28.2,
-      "inBudget": true,
-      "cancelOk": true
+      "seconds": 49.5,
+      "rad": 279,
+      "relv": 237.5,
+      "pass": true
     }
   ],
   "generatedBy": "tools/hub-devkit/harness/fasttraveltest.mjs"

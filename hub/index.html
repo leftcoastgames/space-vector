@@ -63,6 +63,28 @@
   .tbtn:active, .tbtn.held { background: #00ffcc; color: #111; }
   #btn-eng { border-color: #ff8800; color: #ff8800; }
   #btn-eng:active, #btn-eng.held { background: #ff8800; color: #111; }
+  #hub-station { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.94);
+                 width: 320px; background: rgba(5, 10, 16, 0.96); border: 1px solid #34d399;
+                 border-radius: 10px; padding: 20px; z-index: 40; opacity: 0; pointer-events: none;
+                 transition: opacity .18s ease-out, transform .18s ease-out; }
+  #hub-station.open { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+  #hub-station h2 { font-size: 14px; letter-spacing: 3px; color: #34d399; margin: 0 0 14px; }
+  #hub-station label { display: block; font-size: 11px; color: #3d5a78; margin: 12px 0 4px; letter-spacing: 1px; }
+  #st-name { width: 100%; box-sizing: border-box; background: #0a141e; color: #c9d1d9;
+             border: 1px solid #1c2c3c; border-radius: 6px; padding: 9px 10px; font-family: inherit; font-size: 13px; }
+  #st-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .swatch { width: 26px; height: 26px; border-radius: 6px; border: 2px solid #0a141e; cursor: pointer; }
+  .swatch.sel { border-color: #ffffff; }
+  #hub-station button.act { display: block; width: 100%; margin-top: 10px; background: #0a141e;
+             color: #34d399; border: 1px solid #34d399; font-family: inherit; font-size: 13px;
+             letter-spacing: 1px; padding: 10px; border-radius: 6px; cursor: pointer; }
+  #hub-station button.act:hover { background: #34d399; color: #050a10; }
+  #hub-station button.act.numero { color: #ffd76e; border-color: #ffd76e; }
+  #hub-station button.act.numero:hover { background: #ffd76e; color: #050a10; }
+  #menu-match { background: #0a141e; color: #3d5a78; border: 1px solid #1c2c3c;
+             font-family: inherit; font-size: 13px; letter-spacing: 1px; padding: 10px; border-radius: 6px; cursor: pointer; }
+  #menu-match.ready { color: #00ffcc; border-color: #00ffcc; }
+  #menu-match.ready:hover { background: #00ffcc; color: #050a10; }
   #fatal { display: none; position: fixed; inset: 0; background: #050a10; z-index: 99; padding: 48px; }
   #fatal.show { display: block; }
   #fatal h1 { font-size: 16px; color: #ff3333; letter-spacing: 2px; }
@@ -76,7 +98,7 @@
 <div id="hub-title">SOLAR <b>SYSTEM</b></div>
 <div id="hub-hud"><span id="hub-hud-speed">0 px/s</span></div>
 <a id="hub-list" href="#" onclick="return simpleList(event)">SIMPLE LIST</a>
-<div id="hub-help">WASD thrust · Q/E rotate · SHIFT engine · SPACE fire · P ping · T friction · ESC menu<br>drag = joystick on touch</div>
+<div id="hub-help">WASD thrust · Q/E rotate · SHIFT engine · SPACE fire · P ping · T match speed · ESC menu<br>drag = joystick on touch</div>
 <canvas id="minimap" width="170" height="170"></canvas>
 
 <div id="hub-prompt"></div>
@@ -88,6 +110,7 @@
   <div id="menu-items"></div>
   <div id="menu-actions">
     <button id="menu-fast">FAST TRAVEL</button>
+    <button id="menu-match">MATCH SPEED</button>
     <button id="menu-close">CLOSE</button>
   </div>
   <div class="hub-note">
@@ -100,6 +123,16 @@
   <button class="tbtn" id="btn-eng">ENG</button>
   <button class="tbtn" id="btn-fire">FIRE</button>
   <button class="tbtn" id="btn-ping">PING</button>
+</div>
+
+<div id="hub-station">
+  <h2>THE STATION</h2>
+  <label>CALLSIGN</label>
+  <input id="st-name" maxlength="24" autocomplete="off">
+  <label>SHIP COLOR</label>
+  <div id="st-swatches"></div>
+  <button class="act numero" id="st-numero">PLAY NUMERO — NEW TAB</button>
+  <button class="act" id="st-close">BACK TO FLIGHT</button>
 </div>
 
 <div id="fatal">

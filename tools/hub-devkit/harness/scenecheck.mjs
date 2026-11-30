@@ -1,9 +1,14 @@
 #!/usr/bin/env node
-// scenecheck — headless visual probe for the hub scene (phase 1 gate aid).
-// Boots the real page under a static server, teleports the ship beside
-// platinumbelt at matched speed, presses P (ping) and SPACE (interact
-// prompt), and asserts the DOM responses. Saves a screenshot for the
-// operator's eyeball.
+// scenecheck — headless visual + interaction probe for the hub scene.
+// Boots the real page under a static server, then:
+//   S1 boots and reports the debug state
+//   S2 drift into platinumbelt's SOI: soi + interact prompt at hover
+//   S3 MATCH SPEED: offset velocity at the SOI edge + T converges to the
+//      body's velocity (relv < 5 within 3 s, servo releases)
+//   S4 docking: hold in the dock band -> dockedTo; undock on thrust
+//   S5 station: dock, FIRE (held) opens the customization menu; a swatch
+//      click repaints (localStorage solar.color); close returns
+// Screenshots land in tools/hub-devkit/harness/shots/.
 //
 //   node tools/hub-devkit/harness/scenecheck.mjs
 //
@@ -17,11 +22,12 @@ import { chromium } from 'playwright';
 
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..', '..', '..');
-const PORT = 8123;
+const PORT = 8124;
+const SHIP5 = '#ff8800';   // 5th phosphor swatch (S5 repaint target)
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sys = await import('file://' + join(ROOT, 'deploy', 'hub', 'system.js'));
-const { bodyPos, bodyVel } = sys;
+const { BODIES, bodyPos, bodyVel } = sys;
 
 mkdirSync(join(TOOLDIR, 'shots'), { recursive: true });
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], {
@@ -41,50 +47,104 @@ const ok = (name, cond, detail = '') => {
     console.log(`  ${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`);
 };
 
+// hover lock: hold position/velocity against the local gravity well (the
+// probe's version of a pilot station-keeping on the thrusters)
+async function hoverAt(body, offR, dvTangent) {
+    const t = Date.now() / 1000;
+    const p = bodyPos(body, t);
+    const v = bodyVel(body, t);
+    const x = p.x, y = p.y + body.r + offR;
+    const vx = v.x, vy = v.y + dvTangent;
+    await page.evaluate(([px, py, pvx, pvy]) => {
+        const s = window.solarDebug.ship();
+        s.x = px; s.y = py; s.vx = pvx; s.vy = pvy; s.angle = Math.PI / 2; s.av = 0;
+        clearInterval(window.__hover);
+        window.__hover = setInterval(() => {
+            s.x = px; s.y = py; s.vx = pvx; s.vy = pvy;
+        }, 30);
+    }, [x, y, vx, vy]);
+}
+
+// place + forget: no lock, let the flight code run free from here
+async function placeNear(body, offR, dvTangent) {
+    const t = Date.now() / 1000;
+    const p = bodyPos(body, t);
+    const v = bodyVel(body, t);
+    await page.evaluate(([px, py, pvx, pvy]) => {
+        const s = window.solarDebug.ship();
+        s.x = px; s.y = py; s.vx = pvx; s.vy = pvy; s.angle = Math.PI / 2; s.av = 0;
+        clearInterval(window.__hover);
+    }, [p.x + offR, p.y, v.x, v.y + dvTangent]);
+}
+
+// a real keypress: held long enough to span at least one hub frame
+async function holdKey(key, ms = 150) {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(ms);
+    await page.keyboard.up(key);
+}
+
 try {
     await page.goto(`${BASE}/hub/?ghosts=3`, { waitUntil: 'load', timeout: 30000 });
     await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
-    ok('hub boots', true);
+    ok('S1 hub boots', true);
 
-    // teleport beside platinumbelt and station-keep: this deep in the well
-    // gravity is ~330 px/s^2, so a real pilot throttles to hold position —
-    // the probe does the same with a 40 ms hover lock
-    const t = Date.now() / 1000;
-    const b = sys.BODIES.find((x) => x.id === 'platinumbelt');
-    const p = bodyPos(b, t);
-    const v = bodyVel(b, t);
-    await page.evaluate(([x, y, vx, vy]) => {
-        const s = window.solarDebug.ship();
-        s.x = x; s.y = y; s.vx = vx; s.vy = vy; s.angle = Math.PI / 2; s.av = 0;
-        window.__hover = setInterval(() => {
-            s.x = x; s.y = y; s.vx = vx; s.vy = vy;
-        }, 40);
-    }, [p.x, p.y + b.r + 8, v.x, v.y]);
-    await page.waitForTimeout(700);
+    const cola = BODIES.find((x) => x.id === 'platinumbelt');
+
+    // S2: drift to platinumbelt's SOI edge, hands-off
+    await placeNear(cola, 900, 40);
+    await page.waitForTimeout(600);
     const st = await page.evaluate(() => window.solarDebug.state());
-    ok('ship inside platinumbelt SOI', st.soi === 'platinumbelt', `soi=${st.soi}`);
-    ok('speed matched for the prompt', st.speed < 60, `${Math.round(st.speed)} px/s`);
+    ok('S2 inside platinumbelt SOI', st.soi === 'platinumbelt', `soi=${st.soi}`);
 
-    // the interact prompt must be showing
-    await page.waitForTimeout(400);
+    // S3: target platinumbelt via the ESC menu, then T to match speed —
+    // at the SOI edge gravity is weak enough for the servo to win
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    const rows = page.locator('.hub-row');
+    await rows.nth(1).click();                    // platinumbelt = planet 2
+    await page.click('#menu-match');
+    await page.waitForTimeout(300);
+    const mid = await page.evaluate(() => window.solarDebug.state());
+    ok('S3 match speed engaged', mid.matching === true, `target=${mid.target}`);
+    await page.waitForTimeout(6000);   // a 144 px/s delta-v burn takes a few s
+    const stMatch = await page.evaluate(() => window.solarDebug.state());
+    ok('S3 speed matched (<5 px/s vs body)', !stMatch.matching, `matching=${stMatch.matching}, speed=${stMatch.speed.toFixed(1)}`);
+
+    // S4: hold in the dock band -> docks; prompt shows; thrust undocks
+    await hoverAt(cola, 15, 0);
+    await page.waitForTimeout(600);
     const promptShown = await page.evaluate(() => {
         const el = document.getElementById('hub-prompt');
         return !!el && el.classList.contains('show') && el.textContent.includes('PLATINUM BELT');
     });
-    ok('interact prompt shows the planet', promptShown);
-
-    // radar ping: sweep + highlight, no errors
-    await page.keyboard.press('p');
-    await page.waitForTimeout(1600);
+    ok('S4 interact prompt shows', promptShown);
+    await page.waitForTimeout(1400);
+    const stDock = await page.evaluate(() => window.solarDebug.state());
+    ok('S4 docks when held matched', stDock.dockedTo === 'platinumbelt', `dockedTo=${stDock.dockedTo}`);
     await page.screenshot({ path: join(TOOLDIR, 'shots', 'hub-scenecheck.png') });
-    const st2 = await page.evaluate(() => window.solarDebug.state());
-    ok('still flying, zero page errors after ping', errors.length === 0 && st2.fps > 20, `fps=${st2.fps}`);
+    await holdKey('w');                            // thrust = undock
+    await page.waitForTimeout(300);
+    const stUndock = await page.evaluate(() => window.solarDebug.state());
+    ok('S4 thrust undocks', stUndock.dockedTo === null, `dockedTo=${stUndock.dockedTo}`);
 
-    // dock: still hovering, matched, inside the dock band — the 1 s hold docks
-    await page.waitForTimeout(1600);
-    const st3 = await page.evaluate(() => window.solarDebug.state());
-    ok('docks when held matched', st3.dockedTo === 'platinumbelt', `dockedTo=${st3.dockedTo}`);
-    await page.evaluate(() => clearInterval(window.__hover));
+    // S5: the station — dock, FIRE (held) opens the menu, swatch repaints
+    const station = BODIES.find((x) => x.id === 'station');
+    await hoverAt(station, 15, 0);
+    await page.waitForTimeout(1700);
+    const stSt = await page.evaluate(() => window.solarDebug.state());
+    ok('S5 docks at the station', stSt.dockedTo === 'station', `dockedTo=${stSt.dockedTo}`);
+    await holdKey('Space');
+    await page.waitForTimeout(400);
+    const stOpen = await page.evaluate(() => window.solarDebug.state().stationOpen);
+    ok('S5 station menu opens on FIRE', !!stOpen);
+    await page.click('#st-swatches .swatch:nth-child(5)');
+    const saved = await page.evaluate(() => localStorage.getItem('solar.color'));
+    ok('S5 swatch repaint saved', saved === SHIP5, `saved=${saved}`);
+    await page.click('#st-close');
+    await page.waitForTimeout(250);
+    const stClosed = await page.evaluate(() => window.solarDebug.state().stationOpen);
+    ok('S5 station menu closes', !stClosed);
     await page.screenshot({ path: join(TOOLDIR, 'shots', 'hub-scenecheck-docked.png') });
 } catch (e) {
     pass = false;
@@ -99,4 +159,4 @@ if (!pass || errors.length) {
     if (errors.length) console.log(errors.slice(0, 6).join('\n'));
     process.exit(1);
 }
-console.log('RESULT: PASS (scene probe: SOI, prompt, ping, dock)');
+console.log('RESULT: PASS (scene probe: boot, prompt, match, dock, station menu)');
