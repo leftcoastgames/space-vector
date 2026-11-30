@@ -8,6 +8,7 @@
 //   S4 docking: hold in the dock band -> dockedTo; undock on thrust
 //   S5 station: dock, FIRE (held) opens the customization menu; a swatch
 //      click repaints (localStorage solar.color); close returns
+//   S6 fast travel engages via the menu; player input cancels the autopilot
 // Screenshots land in tools/hub-devkit/harness/shots/.
 //
 //   node tools/hub-devkit/harness/scenecheck.mjs
@@ -90,9 +91,9 @@ try {
     ok('S1 hub boots', true);
     const boot = await page.evaluate(() => window.solarDebug.state());
     ok('S1 tutorial glyphs showing', boot.glyphs >= 5, `${boot.glyphs} glyphs`);
-    ok('S1 spawn matched to station, outside SOI, hint on',
-       boot.stationHint === true && Math.abs(boot.speed) < 3 && boot.soi !== 'station',
-       `hint=${boot.stationHint}, speed=${boot.speed.toFixed(2)}, soi=${boot.soi}`);
+    ok('S1 spawn matched to station, station on screen, hint on',
+       boot.stationHint === true && Math.abs(boot.speed) < 3 && boot.stationDist < 700,
+       `hint=${boot.stationHint}, speed=${boot.speed.toFixed(2)}, stationDist=${boot.stationDist}`);
 
     const cola = BODIES.find((x) => x.id === 'platinumbelt');
 
@@ -165,6 +166,23 @@ try {
     const stClosed = await page.evaluate(() => window.solarDebug.state().stationOpen);
     ok('S5 station menu closes', !stClosed);
     await page.screenshot({ path: join(TOOLDIR, 'shots', 'hub-scenecheck-docked.png') });
+
+    // S6: fast travel via the menu, then player input cancels the autopilot
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
+    const rows6 = page.locator('.hub-row');
+    await rows6.nth(3).click();                 // phix = planet 4 (the far leg)
+    await page.click('#menu-fast');
+    await page.waitForTimeout(800);
+    const stFT = await page.evaluate(() => window.solarDebug.state());
+    ok('S6 fast travel engages the autopilot', stFT.autopilot === true, `autopilot=${stFT.autopilot}`);
+    await holdKey('w', 200);
+    await page.waitForTimeout(400);
+    const stCancel = await page.evaluate(() => window.solarDebug.state());
+    const shipNow = await page.evaluate(() => window.solarDebug.ship());
+    ok('S6 player input cancels fast travel',
+       stCancel.autopilot === false && Number.isFinite(shipNow.vx) && Number.isFinite(shipNow.vy),
+       `autopilot=${stCancel.autopilot}`);
 } catch (e) {
     pass = false;
     console.log('  FAIL  harness — ' + String(e?.message || e));

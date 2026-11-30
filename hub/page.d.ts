@@ -17,6 +17,8 @@ export interface DebugState {
     stationOpen: boolean;
     stationHint: boolean;
     glyphs: number;
+    stationDist: number;
+    autopilot: boolean;
 }
 
 /** The debug handle installed by the hub scene once the ship exists. */

@@ -58,8 +58,11 @@ planet order.
   server + client agree by construction.
 - **No collisions anywhere.** Nothing is solid. Gravity is the only interaction;
   docking is a velocity lock (§7).
-- **Spawn**: on a circular solar orbit at `0.6·R_max` with exact tangential velocity
-  `v = √(μ_sun/r)` — open the page, walk away, and the ship stays in a stable low
+- **Spawn**: riding the station's orbit, ~600 px behind the station, at exact circular
+  speed `v = √(μ_sun/r)` — matched to the station, outside its (nonexistent) SOI, and
+  the station is guaranteed on screen: **boot framing** centers the camera between ship
+  and station and fits the zoom until the first movement input, then normal follow +
+  speed-zoom (ceiling 0.7) takes over. Walk away and the ship stays in a stable low
   orbit on the station's own orbit radius — nothing decays it: there is no
   friction in the hub at all (Newtonian, section 5).
 
@@ -83,12 +86,12 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
 - Sun: `mu_sun` tuned for the spawn orbit (section 4). Weak enough that a lazy pilot
   drifts sunward slowly; a proximity alert + gentle auto-eject assist near the sun
   (no death — this is a menu).
-- Planets + station: two-body `mu_p` inside a Laplace SOI,
-  `r_soi = a*(m_p/m_sun)^(2/5)`; radii land ~600-900 px (station ~500). Inside an SOI
-  the ship integrates the planet's gravity **in the planet's frame** (inherits orbital
-  velocity on entry, so real captures and slingshots happen); crossing the boundary
-  hands state back to the solar frame, energy-preserving. Semi-implicit Euler at the
-  fixed step.
+- Planets: two-body `mu_p` inside a Laplace SOI, `r_soi = 900 + 200*i` (1100-1700).
+  **The station is massless** — `mu = 0`, `soi = 0`: it orbits the sun, it is not
+  planet-sized; it teaches and docks, it does not pull. Inside an SOI
+  the ship integrates the planet's gravity inertially (inherits orbital
+  velocity on entry, so real captures and slingshots happen). Leapfrog split
+  (half kick, drift, half kick) — symmetric, so bound orbits do not spiral.
 - Camera: follows the ship, zooms out mildly with speed; inside an SOI it targets the
   planet and draws fading gravity-well rings.
 
@@ -110,11 +113,19 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
   **FAST TRAVEL**.
 - Turn-and-burn: the planner solves a straight-line intercept of the target's *future*
   position (arrival time from distance / effective cruise), compensates the ship's own
-  rotation time (real `rotAccel`/`maxRot` limits), then burns: accelerate half the
-  leg, flip, decelerate half — main-engine spool profile, RCS fine-trim at the end.
+  rotation time (real `rotAccel`/`maxRot` limits), then burns: accelerate toward the
+  target, **flip once** when the remaining distance fits the braking budget (measured
+  to the ARRIVAL radius — low orbit + 120 / dock band + 20 — not the SOI edge, so the
+  main-engine brake carries the ship into the well and the RCS-only insert has just
+  the last ~120 px to circularize; no slow last mile), then decelerate on the main
+  engine. Transfer burns use zero RCS; **maneuvering thrusters are only for the
+  circularization**. Uncapped — trips peak > 1,700 px/s (phix ~30 s from spawn).
 - Runs against full gravity (SOI handoffs included); a 10 Hz replan corrects drift.
-  Arrival: relative velocity nulled inside the target SOI, captured, orbiting/docked.
-  Any input cancels.
+  Arrival: planets — low circular orbit (`r + 80`, tangential = `v_circ`); station —
+  at rest in the dock band, one T press from docking. **Movement input cancels
+  instantly** (`AUTOPILOT OFF`); ESC / FIRE / R do not.
+- Fast travel is NOT torus-aware: the plain delta always crosses the system center,
+  never the seam.
 
 ## 9. Radar ping
 
@@ -305,6 +316,10 @@ compose. Game index.html shims are part of each game's sources.
 | ping key | R (P retired) |
 | tutorial | platinumbelt per-input glyphs, 2x text, 20 s cap (owner) |
 | station hint | `PRESS ESC — FAST TRAVEL MENU` near the station until the menu is opened once (design) |
+| spawn framing | boot framing (camera between ship + station, zoom fits) until first movement; station guaranteed on screen (owner, 2026-11-29 handfly 3) |
+| station mass | massless — mu = 0, soi = 0; it orbits the sun, it is not planet-sized (owner, handfly 3) |
+| fast travel braking | all braking on the main engine (turn-and-burn); RCS only circularizes; flip measured to the arrival radius (owner, handfly 3) |
+| autopilot cancel | movement input cancels instantly; ESC/FIRE/R are intentional and do not (owner, handfly 3) |
 
 ## 22. Later / out of scope
 

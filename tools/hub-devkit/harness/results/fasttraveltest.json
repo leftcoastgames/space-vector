@@ -4,44 +4,44 @@
   "trips": [
     {
       "target": "perilune",
-      "seconds": 22.6,
+      "seconds": 16.7,
       "rad": 220,
-      "relv": 190.84,
+      "relv": 185.8,
       "pass": true
     },
     {
       "target": "platinumbelt",
-      "seconds": 40.4,
-      "rad": 241,
-      "relv": 208.21,
+      "seconds": 18.4,
+      "rad": 240,
+      "relv": 208.9,
       "pass": true
     },
     {
       "target": "pointdefense",
-      "seconds": 43.9,
-      "rad": 260,
-      "relv": 225.38,
+      "seconds": 20.4,
+      "rad": 261,
+      "relv": 225.19,
       "pass": true
     },
     {
       "target": "phix",
-      "seconds": 64.8,
-      "rad": 281,
-      "relv": 240.86,
+      "seconds": 30.1,
+      "rad": 280,
+      "relv": 242.18,
       "pass": true
     },
     {
       "target": "station",
-      "seconds": 19.4,
-      "rad": 3,
-      "relv": 3.32,
+      "seconds": 5.1,
+      "rad": 44,
+      "relv": 2.1,
       "pass": true
     },
     {
       "target": "perilune->phix",
-      "seconds": 73,
+      "seconds": 39,
       "rad": 280,
-      "relv": 241.72,
+      "relv": 241.11,
       "pass": true
     }
   ],

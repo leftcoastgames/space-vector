@@ -11,7 +11,7 @@
 //   F2 the orbit holds  : 30 s of free flight after insertion keeps the
 //                         radius within 10% (stable, not a one-frame artifact)
 //   F3 station docks    : the station trip ends inside the dock band at
-//                         relv < 5 — close enough for the clamps to finish
+//                         relv < 5 — close enough for one T press to dock
 //   F4 cancel is instant: deactivating the autopilot leaves a flyable ship
 //
 //   node tools/hub-devkit/harness/fasttraveltest.mjs
@@ -110,6 +110,7 @@ for (const target of BODIES) {
         passTrip = passTrip && onRadius && onSpeed;
         detail = `${t.toFixed(0)}s, r ${rad.toFixed(0)} (want ${rTarget.toFixed(0)}), v_tan ${vtNow.toFixed(1)} (want ${vCirc.toFixed(1)})`;
         ok(`F1 ${target.id} inserts to low orbit`, passTrip, detail);
+        if (target.id === 'phix') ok(`F1 ${target.id} trip budget (< 40 s)`, t < 40, `${t.toFixed(0)} s`);
 
         // F2: 30 s of free flight keeps the orbit
         let rmin = rad, rmax = rad;

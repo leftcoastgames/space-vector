@@ -38,8 +38,9 @@ export const R_MAX = 14000;            // outermost orbit radius, px
 export const TORUS = 1.5 * R_MAX;      // the map wraps at +/−TORUS
 // mu_sun chosen so planet N's prescribed UTC orbit is exactly a free orbit:
 export const MU_SUN = Math.pow(2 * Math.PI / DAY, 2) * Math.pow(R_MAX, 3);
-// the spawn rides the station's orbit (innermost), ~1000 px behind the
-// station — a stable circular solar orbit, visible at boot, one short hop away
+// the spawn rides the station's orbit (innermost), ~600 px behind the
+// station — a stable circular solar orbit, on screen at boot (the hub's
+// boot framing guarantees it), one short hop away
 export const SPAWN_R = 2671;
 
 export type BodyKind = 'rocky' | 'gas' | 'station';
@@ -110,8 +111,8 @@ export const BODIES: BodyDef[] = (() => {
         orbitR: stR,
         omega: Math.sqrt(MU_SUN / (stR * stR * stR)),
         theta0: 1.2,
-        soi: 700,
-        mu: 200 * 80 * 80,
+        soi: 0,   // massless: it orbits the sun, it is not planet-sized —
+        mu: 0,    // no gravity, no SOI; a kinetic dock target only
     });
     return out;
 })();
@@ -160,13 +161,13 @@ export function circularSpeed(r: number): number {
 }
 
 /**
- * The spawn point: the station's orbit, ~1000 px behind the station in true
+ * The spawn point: the station's orbit, ~600 px behind the station in true
  * anomaly — a stable circular solar orbit (same radius, same omega), so the
  * separation holds forever and the station is on screen at boot.
  */
 export function spawnPoint(t: number): { x: number; y: number; vx: number; vy: number; angle: number } {
     const st = BODIES.find((x) => x.id === 'station')!;
-    const a = st.theta0 + st.omega * t - 1000 / st.orbitR;   // behind the station NOW
+    const a = st.theta0 + st.omega * t - 600 / st.orbitR;   // behind the station NOW
     const v = circularSpeed(st.orbitR);
     return {
         x: Math.cos(a) * st.orbitR,
@@ -442,40 +443,47 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
     const rvx = s.vx - tv.x, rvy = s.vy - tv.y;
     const rel = Math.hypot(rvx, rvy);
 
-    // hand off to insertion once inside the SOI and nearly matched
-    if (dist < b.soi && rel < 80) {
+    // hand off to insertion: planets — inside the SOI and nearly matched;
+    // the station is massless (no SOI) — distance-based, closing on the
+    // dock band. Sense probe (shared): cross product z of r x dv > 0 means
+    // the ship is going CCW around the target — keep that sense for the
+    // insertion (fewer flips).
+    const senseOf = (): 1 | -1 => {
         const rx = s.x - p.x, ry = s.y - p.y;
-        // cross product z of r x dv: > 0 means the ship is going CCW around
-        // the target — keep that sense for the insertion (fewer flips)
-        const cross = rx * rvy - ry * rvx;
-        ap.orbitSense = cross >= 0 ? 1 : -1;
+        return rx * rvy - ry * rvx >= 0 ? 1 : -1;
+    };
+    if (dist < (b.kind === 'station' ? b.r * 4 : b.soi) && rel < 80) {
+        ap.orbitSense = b.kind === 'station' ? 1 : senseOf();
         ap.phase = 'insert';
         return NO_INPUT;
     }
 
     // the flip: switch from burn to brake once the remaining distance fits
-    // inside the braking distance — measured to the SOI EDGE, so the ship
-    // enters the target's gravity well slow (rel < 80) and the insert servo
-    // can circularize on maneuvering thrusters alone. The slack scales with
-    // speed: the 180 flip costs ~1.3 s of coasting at whatever speed you're
-    // at. Brake never flips back to burn (hysteresis — no boundary chatter).
+    // inside the braking distance — measured to the ARRIVAL RADIUS (low
+    // orbit + 120 / dock band + 20), not the SOI edge: the main-engine
+    // brake carries the ship INTO the well and lands it nearly matched, so
+    // the RCS-only insert has just the last ~120 px to circularize instead
+    // of a slow half-SOI crawl. The margin (0.7 => ~1.8x the physical
+    // braking distance) plus the ~1.3 s flip-coast term absorb the speed
+    // the well adds during the braking burn. Brake never flips back to
+    // burn (hysteresis — no boundary chatter).
     const ux = dx / (dist || 1), uy = dy / (dist || 1);
     const closing = rvx * ux + rvy * uy;
-    const soiEdge = b.soi + 60;
-    const brakeDist = (closing * closing) / (2 * TUNE.MAIN_ACC * 0.55) + closing * 1.3;
+    const arrive = b.kind === 'station'
+        ? b.r + TUNE.DOCK_DIST + 20
+        : b.r + TUNE.ORBIT_ALT + 120;
+    const brakeDist = (closing * closing) / (2 * TUNE.MAIN_ACC * 0.7) + closing * 1.3;
 
-    if (ap.phase === 'burn' && dist - soiEdge <= brakeDist) ap.phase = 'brake';
+    if (ap.phase === 'burn' && dist - arrive <= brakeDist) ap.phase = 'brake';
 
     if (ap.phase === 'brake') {
-        // arrival: inside 2.5 SOIs and nearly matched — the brake has done
-        // its job (it deliberately stops short of the SOI), hand off to the
-        // insert servo which walks the ship into the low orbit / dock band.
-        // Fully matched anywhere (rel < 15) also hands off: matched is
-        // matched, the servo walks it in from any distance.
-        if (rel < 80 && (dist < b.soi * 2.5 || rel < 15)) {
-            const rx = s.x - p.x, ry = s.y - p.y;
-            const cross = rx * rvy - ry * rvx;
-            ap.orbitSense = cross >= 0 ? 1 : -1;
+        // arrival: close and nearly matched — the brake has done its job;
+        // hand off to the insert servo which walks the ship into the low
+        // orbit / dock band. Fully matched anywhere (rel < 15) also hands
+        // off: matched is matched, the servo walks it in from any distance.
+        const nearDist = b.kind === 'station' ? b.r * 4 : b.soi * 2.5;
+        if (rel < 80 && (dist < nearDist || rel < 15)) {
+            ap.orbitSense = b.kind === 'station' ? 1 : senseOf();
             ap.phase = 'insert';
             return NO_INPUT;
         }

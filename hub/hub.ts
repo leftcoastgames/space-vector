@@ -94,6 +94,7 @@ class HubScene extends Phaser.Scene {
     declare rcsFired: RcsRecord[];
     declare pred: PredPath & { replanT: number };
     declare menuUsed: boolean;
+    declare bootFrame: boolean;      // boot framing active until first input
     declare ctlGlyphs: Array<{ id: string; ox: number; oy: number; done: boolean; txt: Phaser.GameObjects.Text }>;
     declare _glyphFire: boolean;
     declare _glyphPing: boolean;
@@ -126,6 +127,7 @@ class HubScene extends Phaser.Scene {
         this.rcsFired = [];
         this.pred = { pts: [], closed: false, escape: false, replanT: 0 };
         this.menuUsed = false;
+        this.bootFrame = true;
         this.ctlGlyphs = [];
         this._glyphFire = false;
         this._glyphPing = false;
@@ -153,8 +155,12 @@ class HubScene extends Phaser.Scene {
 
         this.buildMenu();
         this.buildStationPanel();
-        this.cameras.main.setZoom(0.5);
-        this.cameras.main.centerOn(this.ship.x, this.ship.y);
+        // boot framing: frame ship + station from the very first frame
+        const stp0 = bodyPos(bodyById('station'), Date.now() / 1000);
+        const d0 = Math.hypot(this.ship.x - stp0.x, this.ship.y - stp0.y);
+        const half0 = Math.min(this.scale.width, this.scale.height) / 2;
+        this.cameras.main.setZoom(Math.max(0.18, Math.min(0.6, (half0 - 90) / Math.max(d0, 1))));
+        this.cameras.main.centerOn((this.ship.x + stp0.x) / 2, (this.ship.y + stp0.y) / 2);
 
         // debug handle for the smoke test + harnesses
         const scene = this;
@@ -190,6 +196,8 @@ class HubScene extends Phaser.Scene {
                     stationOpen: scene.stationOpen,
                     stationHint: station.hint,
                     glyphs: station.glyphs,
+                    stationDist: Math.round(station.dist),
+                    autopilot: !!(scene.ap && scene.ap.active),
                 };
             },
         };
@@ -490,13 +498,14 @@ class HubScene extends Phaser.Scene {
 
     /** Station tutorial hint state: shows near the station until the player
      * has opened the fast-travel menu once (session flag). */
-    stationHintData(t: number): { hint: boolean; glyphs: number } {
+    stationHintData(t: number): { hint: boolean; glyphs: number; dist: number } {
         const st = bodyById('station');
         const p = bodyPos(st, t);
         const dist = Math.hypot(this.ship.x - p.x, this.ship.y - p.y);
         return {
             hint: !this.menuUsed && dist < 1200,
             glyphs: this.ctlGlyphs.filter((g) => !g.done).length,
+            dist,
         };
     }
 
@@ -510,6 +519,9 @@ class HubScene extends Phaser.Scene {
         const poll = this.input2.poll();
         let frame: InputFrame = poll.frame;
         const handsOff = Math.hypot(frame.rcs.x, frame.rcs.y) < 0.2 && !frame.main && frame.rotIn === 0;
+
+        // boot framing ends on the first movement input or menu open
+        if (this.bootFrame && (!handsOff || this.menuOpen)) this.bootFrame = false;
 
         // menu keyboard navigation
         if (this.menuOpen) {
@@ -606,12 +618,19 @@ class HubScene extends Phaser.Scene {
         } else if (this.matching) {
             stepShip(this.ship, frame, dt, t);   // fly the match servo
         } else if (this.ap && this.ap.active) {
-            // fast travel: the autopilot flies the ship
-            frame = autopilotStep(this.ship, this.ap, t, dt);
-            stepShip(this.ship, frame, dt, t);
-            if (!this.ap.active) {
-                const b = bodyById(this.ap ? this.ap.targetId : this.selectedId || 'station');
-                this.toast(b.kind === 'station' ? 'ARRIVED — STATION' : `ORBIT — ${b.name}`);
+            // any movement input hands control back to the pilot, instantly
+            if (!handsOff) {
+                this.ap = null;
+                this.toast('AUTOPILOT OFF');
+                stepShip(this.ship, frame, dt, t);
+            } else {
+                // fast travel: the autopilot flies the ship
+                frame = autopilotStep(this.ship, this.ap, t, dt);
+                stepShip(this.ship, frame, dt, t);
+                if (!this.ap.active) {
+                    const b = bodyById(this.ap.targetId);
+                    this.toast(b.kind === 'station' ? 'ARRIVED — STATION' : `ORBIT — ${b.name}`);
+                }
             }
         } else {
             stepShip(this.ship, frame, dt, t);
@@ -697,12 +716,23 @@ class HubScene extends Phaser.Scene {
         const g = this.worldGfx;
         g.clear();
 
-        // camera: follow + speed zoom
+        // camera: boot framing keeps the station on screen until the player
+        // first moves; then follow + speed zoom (ceiling 0.7 so a parked
+        // ship 600 px from the station still frames it)
         const cam = this.cameras.main as Phaser.Cameras.Scene2D.Camera;
-        cam.centerOn(this.ship.x, this.ship.y);
         const speed = Math.hypot(this.ship.vx, this.ship.vy);
-        const wantZoom = Math.max(0.3, Math.min(0.9, 0.9 - speed / 2600));
-        cam.setZoom(cam.zoom + (wantZoom - cam.zoom) * 0.04);
+        if (this.bootFrame) {
+            const stp = bodyPos(bodyById('station'), t);
+            const d = Math.hypot(this.ship.x - stp.x, this.ship.y - stp.y);
+            const half = Math.min(this.scale.width, this.scale.height) / 2;
+            const fit = Math.max(0.18, Math.min(0.6, (half - 90) / Math.max(d, 1)));
+            cam.setZoom(cam.zoom + (fit - cam.zoom) * 0.06);
+            cam.centerOn((this.ship.x + stp.x) / 2, (this.ship.y + stp.y) / 2);
+        } else {
+            cam.centerOn(this.ship.x, this.ship.y);
+            const wantZoom = Math.max(0.3, Math.min(0.7, 0.7 - speed / 2600));
+            cam.setZoom(cam.zoom + (wantZoom - cam.zoom) * 0.04);
+        }
 
         drawStarfield(g, cam.worldView, t);
         drawSun(g, t);

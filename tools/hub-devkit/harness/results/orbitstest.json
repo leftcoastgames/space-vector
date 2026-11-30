@@ -30,7 +30,7 @@
     {
       "name": "K5 spawn orbit stable over 10 min",
       "pass": true,
-      "detail": "drift 6.575%, r 2651..2827 (SOI dips allowed)"
+      "detail": "drift 0.000%, r 2671..2671 (SOI dips allowed)"
     },
     {
       "name": "K5 spawn rides the station orbit",
@@ -38,9 +38,9 @@
       "detail": "r0=2671"
     },
     {
-      "name": "K5 station visible at spawn (~1000 px behind)",
+      "name": "K5 station visible at spawn (~600 px behind)",
       "pass": true,
-      "detail": "separation 1000 px"
+      "detail": "separation 600 px"
     },
     {
       "name": "K6 station is the innermost body",
@@ -51,6 +51,11 @@
       "name": "K6 system auto-sized to 4 planets + station",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "K8 station is massless (mu = 0, soi = 0)",
+      "pass": true,
+      "detail": "mu=0, soi=0"
     },
     {
       "name": "K7 prediction closes a capture orbit",

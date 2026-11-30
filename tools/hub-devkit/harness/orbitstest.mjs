@@ -12,7 +12,8 @@
 //                         takes the short way across the seam
 //   K5 spawn orbit      : 10 min of free flight from spawn drifts < 1% in
 //                         radius — walk away and you are still orbiting
-//   K6 station slot     : the station's orbit sits between planets 2 and 3
+//   K6 station slot     : the station is the innermost body (spawn's neighbor)
+//   K8 station massless : mu = 0 and soi = 0 — it does not pull
 //
 //   node tools/hub-devkit/harness/orbitstest.mjs
 //
@@ -86,7 +87,7 @@ const st = sys.BODIES.find((x) => x.id === 'station');
 const spAng = Math.atan2(s.y, s.x);
 const stAng = st.theta0 + st.omega * 1796000000;   // where the station is at spawn time
 const sep = Math.abs(Math.atan2(Math.sin(spAng - stAng), Math.cos(spAng - stAng)) * st.orbitR);
-ok('K5 station visible at spawn (~1000 px behind)', sep < 1400, `separation ${sep.toFixed(0)} px`);
+ok('K5 station visible at spawn (~600 px behind)', sep < 800, `separation ${sep.toFixed(0)} px`);
 
 // K6 station slot: innermost object, inside the newest planet's orbit
 const stn = BODIES[BODIES.length - 1];
@@ -94,6 +95,11 @@ ok('K6 station is the innermost body',
    stn.orbitR < BODIES[0].orbitR,
    `r=${stn.orbitR.toFixed(0)} < perilune ${BODIES[0].orbitR.toFixed(0)}`);
 ok('K6 system auto-sized to 4 planets + station', BODIES.length === 5 && Math.abs(R_MAX - 14000) < 1e-9);
+
+// K8 the station is massless: it orbits the sun, it is not planet-sized —
+// no gravity field, no SOI; it teaches and docks, it does not pull
+ok('K8 station is massless (mu = 0, soi = 0)', stn.mu === 0 && stn.soi === 0,
+   `mu=${stn.mu}, soi=${stn.soi}`);
 
 // K7 trajectory prediction: a tangential insert closes into a capture; a
 // fast radial boot escapes
