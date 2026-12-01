@@ -143,11 +143,12 @@ function drawRocky(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy:
     // bright accent stays reserved for rims and highlights
     const base = darken(colorNum(b.colors[0]), 0.42);
     const accent = colorNum(b.colors[1]);
-    // limb: noise-displaced silhouette (reads rough, like the moon)
+    // limb: noise-displaced silhouette — ±1.5% now, so the body reads as a
+    // true circle with texture instead of a lumpy blob (docs §10)
     const pts: Phaser.Types.Math.Vector2Like[] = [];
     for (let i = 0; i < 36; i++) {
         const a = (i / 36) * Math.PI * 2;
-        const r = b.r * (1 + (g.bumps[i] - 0.5) * 0.09);
+        const r = b.r * (1 + (g.bumps[i] - 0.5) * 0.03);
         pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
     }
     gfx.fillStyle(base, 1);
@@ -159,11 +160,13 @@ function drawRocky(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy:
         const py = cy + Math.sin(m.a) * m.d * b.r;
         gfx.fillEllipse(px, py, m.rx * 2 * b.r, m.ry * 2 * b.r);
     }
-    // craters: dark floor + bright accent rim on the sun-facing side
+    // craters: dark floor + bright accent rim on the sun-facing side; drawn
+    // fully on the disc (draw-time clamp — the seeded data is untouched)
     const sunAng = Math.atan2(-cy, -cx);   // toward the sun at the origin
     for (const c of g.craters) {
-        const px = cx + Math.cos(c.a) * c.d * b.r;
-        const py = cy + Math.sin(c.a) * c.d * b.r;
+        const cd = Math.min(c.d, 0.94 - c.r);
+        const px = cx + Math.cos(c.a) * cd * b.r;
+        const py = cy + Math.sin(c.a) * cd * b.r;
         const cr = c.r * b.r;
         gfx.fillStyle(0x000000, 0.34);
         gfx.fillCircle(px, py, cr);
@@ -176,48 +179,70 @@ function drawRocky(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy:
         gfx.arc(px, py, cr, sunAng + Math.PI - 0.9, sunAng + Math.PI + 0.9);
         gfx.strokePath();
     }
-    // limb: dark edge + a hair of accent light on the sun side
+    // limb: dark edge along the ACTUAL silhouette polygon (a circle would cut
+    // across the bumps) + a hair of accent light on the sun side
     gfx.lineStyle(2, 0x000000, 0.5);
-    gfx.strokeCircle(cx, cy, b.r);
+    gfx.strokePoints(pts as unknown as Phaser.Math.Vector2[], true, false);
     gfx.lineStyle(1, accent, 0.3);
     gfx.beginPath();
-    gfx.arc(cx, cy, b.r - 1, sunAng - 1.4, sunAng + 1.4);
+    gfx.arc(cx, cy, b.r * 0.985 - 0.5, sunAng - 1.4, sunAng + 1.4);
     gfx.strokePath();
     void t;
 }
 
 function drawGas(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number, g: GasGeom): void {
     const r = b.r;
-    const SAMPLES = 26;
-    for (const band of g.bands) {
+    // base disc: a full circle even where no band reaches (poles of a short
+    // band run) — the old generator drew translucent slivers over bare space
+    gfx.fillStyle(lerpColor(b.colors[0], b.colors[1], 0.3), 1);
+    gfx.fillCircle(cx, cy, r);
+    const SAMPLES = 48;
+    // shared boundaries: edge j (between band j-1 and band j) is computed ONCE
+    // from band j's own wave — neighbours agree by construction, so bands tile
+    // with no gaps and no double-painted slivers (the old code drew the same
+    // boundary twice with different wave phases, which tore holes at the rim)
+    const edgeY = (j: number, fx: number): number => {
+        if (j <= 0) return -1;
+        if (j >= g.bands.length) return 1;
+        const bd = g.bands[j];
+        return Math.min(bd.y0, 1)
+            + Math.sin(fx * bd.waveF + t * 0.15 * bd.dir + bd.phase) * bd.waveAmp;
+    };
+    // one sample per column: the boundary point pulled onto the disc — inside
+    // it stays on the wave, past the half-width it lands exactly on the rim,
+    // so the silhouette is the true circle (the disc is convex, so every
+    // polygon chord between on-disc points stays inside the disc)
+    const onDisc = (fx: number, y: number): Phaser.Types.Math.Vector2Like => {
+        const yy = Math.max(-1, Math.min(1, y));
+        const hw = Math.sqrt(Math.max(0, 1 - yy * yy));
+        return { x: cx + Math.max(-hw, Math.min(hw, fx)) * r, y: cy + yy * r };
+    };
+    const OVERLAP = 0.012;   // each band overdraws ~1% into its neighbour: no AA hairline seams
+    for (let i = 0; i < g.bands.length; i++) {
+        const band = g.bands[i];
         const col = lerpColor(b.colors[0], b.colors[1], band.mix);
-        // sampled polygon: wavy top boundary then wavy bottom boundary,
-        // clipped to the disc by only keeping samples inside the circle
         const top: Phaser.Types.Math.Vector2Like[] = [];
         const bot: Phaser.Types.Math.Vector2Like[] = [];
-        for (let i = 0; i <= SAMPLES; i++) {
-            const fx = -1 + (2 * i) / SAMPLES;
-            const wy0 = band.y0 + Math.sin(fx * band.waveF + t * 0.15 * band.dir + band.phase) * band.waveAmp;
-            const wy1 = band.y1 + Math.sin(fx * band.waveF * 1.3 + t * 0.12 * band.dir + band.phase + 1.7) * band.waveAmp;
-            if (Math.abs(wy0) < 0.985) {
-                const hw = Math.sqrt(1 - wy0 * wy0);
-                if (Math.abs(fx) <= hw) top.push({ x: cx + fx * r, y: cy + wy0 * r });
-            }
-            if (Math.abs(wy1) < 0.985) {
-                const hw = Math.sqrt(1 - wy1 * wy1);
-                if (Math.abs(fx) <= hw) bot.push({ x: cx + fx * r, y: cy + wy1 * r });
-            }
+        for (let k = 0; k <= SAMPLES; k++) {
+            const fx = -1 + (2 * k) / SAMPLES;
+            top.push(onDisc(fx, edgeY(i, fx)));
+            bot.push(onDisc(fx, edgeY(i + 1, fx) + (i < g.bands.length - 1 ? OVERLAP : 0)));
         }
-        if (top.length > 1 && bot.length > 1) {
-            gfx.fillStyle(col, 0.85);
-            gfx.fillPoints(top.concat(bot.reverse()) as unknown as Phaser.Math.Vector2[], true);
-        }
+        gfx.fillStyle(col, 1);
+        gfx.fillPoints(top.concat(bot.reverse()) as unknown as Phaser.Math.Vector2[], true);
     }
-    // storms: 1-2 oval swirls drifting with the bands
+    // storms: 1-2 oval swirls drifting with the bands, centers clamped so
+    // the whole oval stays on the disc
     gfx.fillStyle(colorNum(b.colors[1]), 0.5);
     g.storms.forEach((s, i) => {
-        const sx = (hash(b.seed * 41.9 + i) - 0.5) * 1.2 * r + Math.sin(t * 0.05 * (i ? 1 : -1) + i) * 4;
-        const sy = (hash(b.seed * 47.3 + i) - 0.5) * 1.2 * r;
+        let sx = (hash(b.seed * 41.9 + i) - 0.5) * 1.2 * r + Math.sin(t * 0.05 * (i ? 1 : -1) + i) * 4;
+        let sy = (hash(b.seed * 47.3 + i) - 0.5) * 1.2 * r;
+        const cd = Math.hypot(sx, sy);
+        const lim = Math.max(0, r * 0.62 - s.rx * r);
+        if (cd > lim) {
+            sx *= lim / cd;
+            sy *= lim / cd;
+        }
         gfx.fillEllipse(cx + sx, cy + sy, s.rx * 2 * r, s.ry * 2 * r);
     });
     // limb darkening
@@ -406,11 +431,28 @@ export function bearingTo(ax: number, ay: number, bx: number, by: number): numbe
 /**
  * The starfield: world-fixed, cell-repeated hashed stars with a twinkle —
  * motion has to read against something, and this is the zero-asset way.
- * Drawn first in the world graphics so everything paints over it.
+ * Stars render at constant SCREEN size (radius compensated by the camera
+ * zoom) so they stay visible fully zoomed out, and while the ship is moving
+ * fast they stretch into motion streaks along the velocity vector. Drawn
+ * first in the world graphics so everything paints over it.
  */
-export function drawStarfield(gfx: Phaser.GameObjects.Graphics, view: Phaser.Geom.Rectangle, t: number): void {
+export function drawStarfield(
+    gfx: Phaser.GameObjects.Graphics,
+    view: Phaser.Geom.Rectangle,
+    t: number,
+    zoom: number,
+    vx: number,
+    vy: number,
+): void {
     const CELL = 900;
     const PER = 7;
+    const z = Math.max(zoom, 0.15);
+    const speed = Math.hypot(vx, vy);
+    // streaks: screen-space length ~2.2% of the speed, applied in world
+    // units (divided by zoom), zero below ~300 px/s where motion reads fine
+    const streak = speed > 300 ? Math.min(speed, 2800) * 0.022 / z : 0;
+    const dirX = speed > 1 ? vx / speed : 0;
+    const dirY = speed > 1 ? vy / speed : 0;
     const x0 = Math.floor(view.x / CELL) - 1, x1 = Math.floor((view.x + view.width) / CELL) + 1;
     const y0 = Math.floor(view.y / CELL) - 1, y1 = Math.floor((view.y + view.height) / CELL) + 1;
     for (let cx = x0; cx <= x1; cx++) {
@@ -420,9 +462,19 @@ export function drawStarfield(gfx: Phaser.GameObjects.Graphics, view: Phaser.Geo
                 const hy = hash(cx * 5.19 + cy * 17.3 + i * 9.7);
                 const sx = (cx + hx) * CELL;
                 const sy = (cy + hy) * CELL;
-                const tw = 0.30 + 0.45 * Math.abs(Math.sin(t * (0.5 + hx * 1.6) + hy * 6.28));
-                gfx.fillStyle(0xbfd8ff, tw * 0.55);
-                gfx.fillCircle(sx, sy, 1 + Math.round(hash(cx * 2.1 + cy * 3.3 + i * 4.2)));
+                const tw = 0.55 + 0.45 * Math.abs(Math.sin(t * (0.5 + hx * 1.6) + hy * 6.28));
+                const rad = (1 + Math.round(hash(cx * 2.1 + cy * 3.3 + i * 4.2))) / z;
+                if (streak > 3) {
+                    const len = streak * (0.45 + 0.55 * hx);
+                    gfx.lineStyle(Math.max(1.2, 1.6 / z), 0xbfd8ff, Math.min(0.95, tw + 0.2));
+                    gfx.beginPath();
+                    gfx.moveTo(sx, sy);
+                    gfx.lineTo(sx - dirX * len, sy - dirY * len);
+                    gfx.strokePath();
+                } else {
+                    gfx.fillStyle(0xbfd8ff, Math.min(0.9, tw));
+                    gfx.fillCircle(sx, sy, rad);
+                }
             }
         }
     }

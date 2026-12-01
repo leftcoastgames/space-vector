@@ -58,13 +58,12 @@ planet order.
   server + client agree by construction.
 - **No collisions anywhere.** Nothing is solid. Gravity is the only interaction;
   docking is a velocity lock (§7).
-- **Spawn**: riding the station's orbit, ~600 px behind the station, at exact circular
+- **Spawn**: riding the station's orbit, ~300 px behind the station, at exact circular
   speed `v = √(μ_sun/r)` — matched to the station, outside its (nonexistent) SOI, and
-  the station is guaranteed on screen: **boot framing** centers the camera between ship
-  and station and fits the zoom until the first movement input, then normal follow +
-  speed-zoom (ceiling 0.7) takes over. Walk away and the ship stays in a stable low
-  orbit on the station's own orbit radius — nothing decays it: there is no
-  friction in the hub at all (Newtonian, section 5).
+  close enough that the station is on screen at the normal camera zoom from frame one
+  (no boot framing; the camera starts at rest zoom 0.7 and follows the ship). Walk
+  away and the ship stays in a stable low orbit on the station's own orbit radius —
+  nothing decays it: there is no friction in the hub at all (Newtonian, section 5).
 
 ## 5. Flight model (platinumbelt-identical constants)
 
@@ -86,7 +85,12 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
 - Sun: `mu_sun` tuned for the spawn orbit (section 4). Weak enough that a lazy pilot
   drifts sunward slowly; a proximity alert + gentle auto-eject assist near the sun
   (no death — this is a menu).
-- Planets: two-body `mu_p` inside a Laplace SOI, `r_soi = 900 + 200*i` (1100-1700).
+- Planets: two-body `mu_p = 100·r_p²` inside a Laplace SOI, `r_soi = 900 + 200*i` (1100-1700).
+  Half-size worlds (r 70-100) on a quarter-speed clock for the player: low-orbit speed
+  `√(μ/r)` is 1/4 of the original sizing while the planets keep their 24 h UTC clock.
+  Wells are soft on purpose: gravity at the target orbit (~10-13 px/s²) sits an order of
+  magnitude under the RCS (115 px/s²), so a thrusters-only capture can hold and recover
+  instead of lucking through a tolerance window.
   **The station is massless** — `mu = 0`, `soi = 0`: it orbits the sun, it is not
   planet-sized; it teaches and docks, it does not pull. Inside an SOI
   the ship integrates the planet's gravity inertially (inherits orbital
@@ -97,35 +101,95 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
 
 ## 7. Docking
 
-- Prompt when within `1.2*r_p` of a planet/station at relative speed < 60 px/s:
-  `SPACE / CLICK / TAP — <NAME>`.
-- Docked when the player presses **T** inside the dock band (within 40 px of
-  the surface at relative speed < 15): velocity locks to the body's
+- Two dock rules. **Planets: captured** — inside the planet's SOI on a bound
+  (negative-energy) orbit (`isCaptured`). A fast flyby through the SOI is not captured:
+  no prompt, and T means MATCH SPEED; once matched, the ship is bound and T docks.
+  **Station: kinetic** — speed-matched and close: prompt within 60 px of the hull at
+  relative speed < 60, dock within 40 px at relative speed < 15 (the prompt band
+  encloses the dock band).
+- Prompt: `SPACE / CLICK / TAP — <NAME>`.
+- Docked when the player presses **T** in the dock state: velocity locks to the body's
   (`v := v_body`), and floating text **`DOCKED — <NAME>`** rises from the ship
   and fades (~1.5 s). The dock is explicit — nothing auto-sticks.
-- While docked, FIRE opens the game (station: Numero in a new tab). Any thrust undocks,
-  leaving at the body's velocity (you leave in orbit).
+- **Station exception**: FIRE inside the station's prompt band docks you (locks the
+  offset, same as T) and opens the station panel in one action — docking is the price
+  of admission to the customization menu. BACK TO FLIGHT closes the panel; the dock
+  persists until thrust.
+- While docked, FIRE opens the game (station: the customization panel). Any thrust
+  undocks, leaving at the body's velocity (you leave in orbit).
 
 ## 8. Fast travel (ESC menu)
 
 - ESC lists planets + station in orbital order (inner top): name, DAILY high, YOU best,
   now-playing count. Selecting draws a compass arrow to the (moving) target and offers
-  **FAST TRAVEL**.
-- Turn-and-burn: the planner solves a straight-line intercept of the target's *future*
-  position (arrival time from distance / effective cruise), compensates the ship's own
-  rotation time (real `rotAccel`/`maxRot` limits), then burns: accelerate toward the
-  target, **flip once** when the remaining distance fits the braking budget (measured
-  to the ARRIVAL radius — low orbit + 120 / dock band + 20 — not the SOI edge, so the
-  main-engine brake carries the ship into the well and the RCS-only insert has just
-  the last ~120 px to circularize; no slow last mile), then decelerate on the main
-  engine. Transfer burns use zero RCS; **maneuvering thrusters are only for the
-  circularization**. Uncapped — trips peak > 1,700 px/s (phix ~30 s from spawn).
-- Runs against full gravity (SOI handoffs included); a 10 Hz replan corrects drift.
-  Arrival: planets — low circular orbit (`r + 80`, tangential = `v_circ`); station —
-  at rest in the dock band, one T press from docking. **Movement input cancels
-  instantly** (`AUTOPILOT OFF`); ESC / FIRE / R do not.
+  **FAST TRAVEL**. Arrows + Enter also navigate the rows; flight keys stay live while
+  the menu is open.
+- **The cadence** (executable spec, `fasttraveltest.mjs` F1-F16) — five phases, one
+  commit each, in order: **burn** (main engine, nose steered so the *velocity vector*
+  rides at the insertion point's lead position — the point on the near side of the
+  target at its landing-orbit altitude, aimed where it will be on arrival); **flip**
+  (engine DARK, rotate to retrograde — a real ~1.7 s turn-around); **brake** (main
+  engine, retrograde only, inside a tight cone, until nearly speed matched to the
+  target body); **zero** (thrusters only: null the residual relative speed — the dive
+  drift, nearly radial); **circularize** (thrusters only: prograde onto a near-circular
+  orbit at `b.lowOrbit`; the massless station walks into its dock band instead).
+  The main engine never fires on a velocity servo, and nothing after the brake ever
+  touches the main engine again; the RCS never fires before the brake releases.
+- **The flip is algebra, not simulation** — the energy form of the stopping distance,
+  exact for a radial constant-thrust dive, one line for any geometry:
+  trip the flip when `h − safeDive ≤ [ (v_rel² − V_MATCH²)/2 + μ·(1/arrive − 1/d) ] /
+  MAIN_ACC + v_rel·T_LEAD`. `v_rel` is the speed relative to the target body (its own
+  orbital velocity subtracted), `MAIN_ACC` is the ship's thrust-to-weight, the `μ` term
+  is the kinetic energy gained falling into the well (`b.mu`), and `T_LEAD = T_TURN +
+  1/SPOOL_UP + 1/SPOOL_DOWN` is the coast through the dark turn plus both spool
+  integrals: the ramp the brake pays on re-ignition AND the ~0.2 s of fading prograde
+  thrust the ship still gets while the spool decays through the flip. An aim gate
+  (impact parameter `d·|v_t|/v` within 2.5× the ring, or lateral ≤ 40 px/s absolute)
+  holds a gross miss until the burn's **vector-form cross-track nuller** converges —
+  the off-axis thrust is exactly what cancels the lateral velocity with time constant
+  `NULL_T = 2 s` (d(v_lat)/dt = −v_lat/NULL_T, speed-independent — an angular lead of
+  any gain crawls at τ = v/(A·k) once the ship is at speed); at the safe floor the
+  flip fires regardless — late beats never.
+- **The brake is a pure attitude burn**: nose retrograde of the relative velocity,
+  engine lit only inside `BRAKE_CONE` (±0.55 rad — the old velocity servo fired through
+  87° of error and spun), heading latched below `V_LATCH` (250 px/s — a shrinking
+  vector's direction is noise). Release at `V_MATCH` (20 px/s): nearly speed matched,
+  and done with the main engine for the trip. A hysteretic coast guard (cut at
+  `COAST_BAND`, re-ignite at zero slack) glides an early flip down to the ring without
+  flickering; a **go-around latch** arrests a dive that would have been committed
+  unaimed (main-engine servo to zero relative velocity, minDv 80 — near the arrest the
+  correction direction is noise), then the thrusters walk the ship in.
+- **Arrival**: planets — release at/around the insertion radius (dips ≤ `SAFE_DIVE`
+  are fine), thrusters null the residue, then the RCS walk puts the ship on a prograde
+  circular orbit at `b.lowOrbit` (220-280) inside the near-circular completion band
+  (±15 px / ±10 px/s), typically 2-4 s and 2-7 pulses; station — massless, so the RCS
+  approach walks it into the dock band matched, one T press from docking.
+- **Discipline (F5/F16)**: zero RCS frames in burn/flip/brake, zero main frames in
+  flip/zero/circularize, exactly one flip in order, one brake ignition on nominal legs,
+  flip ≤ 2.5 s, zero ≤ 3 s, circularize ≤ 10 s.
+- **Overshoot re-target**: if the ship passes the insertion radius with the dive
+  already arrested (`h < 0`, closing < 40 px/s) but still skimming fast (> 80 px/s —
+  mostly tangential), or recedes past the body, the brake hands to the thruster
+  endgame immediately: **the nearest spot on the target orbit becomes the target** —
+  zero nulls the residue and the radial walk settles onto the ring. Chasing the
+  original point with the main engine wrapped the body nose-first into the rotating
+  retro vector — the oscillation race. Hard closing dives (≥ 40 px/s closing) and hot
+  states (> 300 px/s) stay on the main engine; the RCS cannot absorb those safely.
+- **Close hops burn main**: engaging fast travel from another planet's orbit (relative
+  speed 40-60 px/s, crossing) is latch-gated — the slow unaimed handoff to the
+  thrusters only fires after a go-around arrest, never at engagement. Without the
+  gate, close hops skipped burn/flip/brake entirely and crawled on RCS. The burn
+  phase is always main-engine; its cross-track lead nulls a slow crossing in under a
+  second, then the normal flip algebra takes over.
+- Runs against full gravity (SOI handoffs included); the flip algebra re-evaluates
+  every frame and corrects itself, and the brake re-runs the same line as the coast
+  guard. **Movement input cancels instantly** (`AUTOPILOT OFF`); ESC / FIRE / R do not.
 - Fast travel is NOT torus-aware: the plain delta always crosses the system center,
-  never the seam.
+  never the seam. **Compute: the whole autopilot is algebra** — p99 ≤ 0.05 ms per
+  frame, ~0.2 µs average (the old predictor cost 200 µs/frame and stalled the hub);
+  30 simultaneous ghosts cost ~10 ms per minute of flight. Nominal trips run 8-21 s;
+  odd-start recoveries (a hot cancel re-target) may detour through the go-around and
+  take up to ~2 min — always safe, always ending on the ring.
 
 ## 9. Radar ping
 
@@ -147,11 +211,15 @@ with zero assets. Two colors per planet, taken from the game's own palette:
 | phix (4, gas) | gas giant | `#ff00ff` | `#ff5500` |
 | station | ring-station (wheel + spokes + bay) | `#34d399` | `#ffffff` |
 
-- **Rocky**: noise-displaced limb (rough silhouette), 8-20 craters with sun-lit rims
-  and dark floors, 2-3 maria blotches. Reads as the moon.
-- **Gas giant**: 7-12 bands in the two colors with wavy, slowly drifting boundaries
-  (~0.1 Hz, same seed everywhere) + 1-2 oval storms per band edge, limb darkening.
-  Reads as Jupiter/Uranus.
+- **Rocky**: noise-displaced limb at ±1.5% (texture, not lumps — the dark edge is
+  stroked along the actual silhouette polygon), 8-20 craters with sun-lit rims and
+  dark floors, all fully on the disc, 2-3 maria blotches. Reads as the moon, drawn
+  as a circle.
+- **Gas giant**: a base disc under everything; 7-12 bands in the two colors whose
+  wavy, slowly drifting boundaries (~0.1 Hz, same seed everywhere) are SHARED between
+  neighbours and clipped per-column onto the disc, so bands tile edge-to-edge and the
+  rim is the exact circle — no transparent slivers at the poles, no lens gaps at the
+  limb. 1-2 oval storms, kept on the disc; limb darkening. Reads as Jupiter/Uranus.
 - Inner half rocky, outer half gas giants (N=4, so 2 + 2). Each game's two colors are
   sampled from its own code (table above is the initial audit; re-audit on reskin).
 - Labels (scale-free): name, `DAILY <score>`, `YOU <best>`, NOW PLAYING names (<= 6,
@@ -276,8 +344,15 @@ compose. Game index.html shims are part of each game's sources.
 - Kepler: period of planet N = 24 h; `r_i`/`T_i` pairs satisfy Kepler's third law;
   UTC-lock determinism (same t, same angle on two instances).
 - SOI: energy conservation across a boundary handoff; capture stability (10 min sim).
-- Fast travel: for every planet pair + station — ends inside the target SOI, relative
-  speed < 5 px/s, total time within budget, no target overshoot.
+- Fast travel: for every planet + station — ends in a near-circular prograde orbit at
+  the target radius (or the dock band, matched), trip < 30 s, no pass-through (F9);
+  the cadence holds: symmetric halves (F10), stop at the insertion point (F8), the
+  circularize is decisive (F12); the landing orbit is independent of the trip's
+  starting state across the consistency matrix incl. perpendicular, receding,
+  cancel-drift and deep-rest starts (F7); cancel is clean from every phase (F4/F15);
+  results hold at 30-144 Hz and with hitchy frames (F11); the whole autopilot is
+  algebra — p99 ≤ 0.05 ms per frame, 30 ghosts ≈ free (F13); a complete trip is
+  probed in the real browser (scenecheck S9).
 - Torus wrap: continuity of positions across the seam.
 - Generators: same seed, identical geometry (golden digest); inner/outer rule.
 - Spawn orbit: 10 min sim, radius drift < 1%.
@@ -298,7 +373,13 @@ compose. Game index.html shims are part of each game's sources.
 | planets | inner half rocky / outer half gas giants, 2 colors from each game's palette; planets at 2x scale so the cola-size ship reads small (owner) |
 | station | Numero (new tab) + customization menu (SHIP / PLAY NUMERO / CLOSE); dockable; INNERMOST object, spawn rides its orbit (owner) |
 | docking | matched-speed lock + rising `DOCKED — <NAME>` float (owner) |
-| fast travel | turn-and-burn with gravity, target-motion + rotation compensation, NO speed limit; planets end in a low orbit, satellites end docked (owner) |
+| fast travel | REWRITTEN 2026-11-30, v3: burn (velocity vector at the lead insertion point) / DARK FLIP (~1.7 s, engine off) / retrograde brake (tight cone, latched, one ignition) / thruster zero / prograde circularize. The flip is the ENERGY FORM of the stopping distance — `h − safeDive ≤ [½(v_rel² − V_MATCH²) + μ(1/arrive − 1/d)]/MAIN_ACC + v_rel·T_LEAD` — one line, geometry-independent, with an aim gate (impact parameter ≤ 2.5× the ring) and a hysteretic coast guard + go-around latch for odd starts. The main engine never runs on a velocity servo (that was the arrival spin) and never fires after the brake. Whole autopilot algebra, p99 ≤ 0.05 ms/frame (owner) |
+| fast travel arrival | planets: stop at the insertion radius (dip ≤ SAFE_DIVE), RCS onto a prograde circular orbit (±15 px / ±10 px/s completion); station: massless — releases hotter (≤ 200 px/s), the RCS approach walks it into the dock band matched (owner) |
+| fast travel menu | arrows + Enter navigate rows; flight keys stay live while the menu is open (it never locks flight); MATCH SPEED removed from the menu (T key and the pad button still match) (owner) |
+| station menu | opening the panel docks you to the station and locks flight input; BACK TO FLIGHT closes it, the dock persists until thrust (owner) |
+| minimap | clickable: click a blip selects that body as the fast-travel/bracket target (owner) |
+| stars | constant screen size across zooms; motion streaks along the velocity above ~300 px/s (owner) |
+| text contrast | every DOM text >= 4.5:1 (WCAG AA) on its resolved background, audited by scenecheck S11; unreadable help/menu blurbs removed (owner) |
 | ping | radar ping in the hub, platinumbelt sound, highlight sweep (owner) |
 | touch | standard hub-owned pad; portrait top/under, landscape sides, desktop none (owner) |
 | presence | ghosts only, non-physical, nearest-20 sample (owner + design) |
@@ -314,12 +395,19 @@ compose. Game index.html shims are part of each game's sources.
 | fast travel torus | NOT torus-aware: trips always cross the system center (owner) |
 | docking | explicit T keypress inside the dock band — the auto-stick was deleted (owner) |
 | ping key | R (P retired) |
-| tutorial | platinumbelt per-input glyphs, 2x text, 20 s cap (owner) |
+| tutorial | right-side DOM control list (key in accent, action in body text), lines fade per first use, whole list auto-hides after 10 s; supersedes the per-input world-space glyphs (owner) |
 | station hint | `PRESS ESC — FAST TRAVEL MENU` near the station until the menu is opened once (design) |
-| spawn framing | boot framing (camera between ship + station, zoom fits) until first movement; station guaranteed on screen (owner, 2026-11-29 handfly 3) |
+| spawn framing | REMOVED: spawn ~300 px behind the station, camera starts at rest zoom 0.7 and follows — the station is on screen from frame one (owner) |
 | station mass | massless — mu = 0, soi = 0; it orbits the sun, it is not planet-sized (owner, handfly 3) |
 | fast travel braking | all braking on the main engine (turn-and-burn); RCS only circularizes; flip measured to the arrival radius (owner, handfly 3) |
 | autopilot cancel | movement input cancels instantly; ESC/FIRE/R are intentional and do not (owner, handfly 3) |
+| planet size | half size (r 70-100); fast-travel target orbits HELD at the old low orbit (old r + 80 = 220-280) via `b.lowOrbit` — supersedes the 2x-scale ruling (owner, 2026-11-30 tuning) |
+| planet wells | `mu = 100·r²` — player orbits at 1/4 speed while planets keep the 24 h UTC clock; soft wells the RCS can capture inside (owner, 2026-11-30 tuning) |
+| docking rule | planets prompt+dock on CAPTURE (bound inside the SOI); the station stays kinetic — matched + close (owner, 2026-11-30) |
+| fast travel endgame (v3.1) | the brake releases nearly speed matched (V_MATCH 20) — or, past the insertion radius, hands to the thruster endgame the moment the dive is arrested (closing < 40, v > 80): **the nearest spot on the ring becomes the target** (overshoot re-target, kills the wrap race). The thruster walk (±260 px/s, hysteresis 28/14) is the deep-dive safety bound (260²/2·RCS ≈ 300 px of braking) — do not raise it without the matching D-term. The go-around latch runs arrests to completion (v ≤ 80 → thrusters, no aimed exit — the aimed/arrested toggle was a thrust race) and gates the slow-unaimed handoff so close-planet hops burn main from engagement. T_LEAD budgets BOTH spool integrals (up on brake re-ignition, down through the flip — unbudgeted, the brake bottomed inside planets). F4's manual-input probe is gravity-compensated (paired coast/thrust frames) (owner, 2026-12-01) |
+| planet visuals | true circles: gas bands share boundaries and clip rim-exact over a base disc; rocky limb ±1.5%, silhouette-stroked, craters on-disc (owner, 2026-11-30) |
+| overshoot fix | the flip is PREDICTED — `simulateBrake` flies the real brake forward (rotation, spool, gravity, SOI) and flips at the last safe moment with a turn-while-burning lead; the closed-form braking budget was incompatible with the rail-follower brake and dove every trip through the target (owner, 2026-11-30 handfly) |
+| brake handoff | CLOSE and SLOW (inside `HANDOFF_ALT` at under `HANDOFF_VR`) — the brake brakes to a crawl just short of the body; a hot handoff sheds on the main inside the insert; the station hold pushes a deep dip back out (owner, 2026-11-30 handfly) |
 
 ## 22. Later / out of scope
 

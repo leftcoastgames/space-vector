@@ -8,6 +8,11 @@
       "detail": "T=86400.000 s"
     },
     {
+      "name": "K1 planets stay on the 24 h clock",
+      "pass": true,
+      "detail": "DAY=86400 s"
+    },
+    {
       "name": "K2 Kepler III: w^2 r^3 == mu_sun (all bodies)",
       "pass": true,
       "detail": "worst rel err 2.51e-16"
@@ -38,9 +43,9 @@
       "detail": "r0=2671"
     },
     {
-      "name": "K5 station visible at spawn (~600 px behind)",
+      "name": "K5 station visible at spawn (~300 px behind)",
       "pass": true,
-      "detail": "separation 600 px"
+      "detail": "separation 300 px"
     },
     {
       "name": "K6 station is the innermost body",
@@ -60,12 +65,12 @@
     {
       "name": "K7 prediction closes a capture orbit",
       "pass": true,
-      "detail": "70 dots, closed=true"
+      "detail": "85 dots, closed=true"
     },
     {
       "name": "K7 capture dots are SOI-tagged (planet-frame preview)",
       "pass": true,
-      "detail": "70/70 tagged"
+      "detail": "85/85 tagged"
     },
     {
       "name": "K7 capture stays inside the SOI",
@@ -76,6 +81,46 @@
       "name": "K7 prediction opens for an escape trajectory",
       "pass": true,
       "detail": "escape=true"
+    },
+    {
+      "name": "K9 perilune half size / held orbit / quarter speed",
+      "pass": true,
+      "detail": "r=70, orbit=220, v=47.2 px/s (was 188.8)"
+    },
+    {
+      "name": "K9 platinumbelt half size / held orbit / quarter speed",
+      "pass": true,
+      "detail": "r=80, orbit=240, v=51.6 px/s (was 206.6)"
+    },
+    {
+      "name": "K9 pointdefense half size / held orbit / quarter speed",
+      "pass": true,
+      "detail": "r=90, orbit=260, v=55.8 px/s (was 223.3)"
+    },
+    {
+      "name": "K9 phix half size / held orbit / quarter speed",
+      "pass": true,
+      "detail": "r=100, orbit=280, v=59.8 px/s (was 239.0)"
+    },
+    {
+      "name": "K10 bound orbit inside the SOI counts as captured",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K10 fast flyby inside the SOI is NOT captured",
+      "pass": true,
+      "detail": "flyby energy 19015 (positive = unbound)"
+    },
+    {
+      "name": "K10 outside the SOI is not captured",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K10 station never captures (massless)",
+      "pass": true,
+      "detail": ""
     }
   ],
   "world": {

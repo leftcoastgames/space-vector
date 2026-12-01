@@ -19,6 +19,8 @@ export interface DebugState {
     glyphs: number;
     stationDist: number;
     autopilot: boolean;
+    apPhase: 'burn' | 'flip' | 'brake' | 'zero' | 'circularize' | null;
+    stationOnScreen: boolean;
 }
 
 /** The debug handle installed by the hub scene once the ship exists. */
@@ -26,6 +28,7 @@ export interface SolarDebug {
     scene(): unknown;
     state(): DebugState;
     ship(): ShipState;
+    audio(): string;
 }
 
 declare global {

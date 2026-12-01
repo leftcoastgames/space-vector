@@ -14,6 +14,10 @@
 //                         radius — walk away and you are still orbiting
 //   K6 station slot     : the station is the innermost body (spawn's neighbor)
 //   K8 station massless : mu = 0 and soi = 0 — it does not pull
+//   K9 shrunken worlds  : planets half size, target orbits held at the old
+//                         low orbit, low-orbit speed 1/4 of the original
+//   K10 capture         : planets capture bound orbits inside their SOI only —
+//                         fast flybys and deep space are not captures
 //
 //   node tools/hub-devkit/harness/orbitstest.mjs
 //
@@ -42,6 +46,7 @@ const outer = BODIES[BODIES.length - 2];   // station is last; planet N second-t
 const T_outer = (2 * Math.PI) / outer.omega;
 ok('K1 outermost planet period == 24 h', Math.abs(T_outer - DAY) < 1e-6,
    `T=${T_outer.toFixed(3)} s`);
+ok('K1 planets stay on the 24 h clock', DAY === 86400, `DAY=${DAY} s`);
 
 // K2 Kepler III for every body
 let k3worst = 0;
@@ -87,7 +92,7 @@ const st = sys.BODIES.find((x) => x.id === 'station');
 const spAng = Math.atan2(s.y, s.x);
 const stAng = st.theta0 + st.omega * 1796000000;   // where the station is at spawn time
 const sep = Math.abs(Math.atan2(Math.sin(spAng - stAng), Math.cos(spAng - stAng)) * st.orbitR);
-ok('K5 station visible at spawn (~600 px behind)', sep < 800, `separation ${sep.toFixed(0)} px`);
+ok('K5 station visible at spawn (~300 px behind)', sep < 450, `separation ${sep.toFixed(0)} px`);
 
 // K6 station slot: innermost object, inside the newest planet's orbit
 const stn = BODIES[BODIES.length - 1];
@@ -106,7 +111,7 @@ ok('K8 station is massless (mu = 0, soi = 0)', stn.mu === 0 && stn.soi === 0,
 const cap = BODIES[1];
 const cp = bodyPos(cap, t);
 const cv = bodyVel(cap, t);
-const alt = cap.r + TUNE.ORBIT_ALT;
+const alt = cap.lowOrbit;   // the fast-travel target orbit radius
 const vc = Math.sqrt(cap.mu / alt);
 const capShip = { x: cp.x + alt, y: cp.y, vx: cv.x, vy: cv.y + vc, angle: 0, av: 0, spool: 0 };
 const capPred = predictPath(capShip, t);
@@ -121,6 +126,40 @@ const escShip = { x: cp.x + alt, y: cp.y, vx: cv.x, vy: cv.y + 400, angle: 0, av
 const escPred = predictPath(escShip, t);
 ok('K7 prediction opens for an escape trajectory', escPred.escape && !escPred.closed,
    `escape=${escPred.escape}`);
+
+// K9 shrunken worlds: half-size planets, fast travel still aims at the old
+// low orbit, and the low-orbit speed is exactly 1/4 of the original
+for (const b of BODIES) {
+    if (b.kind === 'station') continue;
+    const oldR = b.r * 2;                       // pre-shrink radius
+    const wantOrbit = oldR + 80;                // the old r + ORBIT_ALT, held
+    const vNow = Math.sqrt(b.mu / b.lowOrbit);
+    const vOld = Math.sqrt((400 * oldR * oldR) / wantOrbit);
+    ok(`K9 ${b.id} half size / held orbit / quarter speed`,
+       b.mu === 100 * b.r * b.r && b.lowOrbit === wantOrbit && Math.abs(vNow * 4 - vOld) < 1e-9,
+       `r=${b.r}, orbit=${b.lowOrbit}, v=${vNow.toFixed(1)} px/s (was ${vOld.toFixed(1)})`);
+}
+
+// K10 capture: the planet prompt/dock state — bound inside the SOI only
+const capB = BODIES[1];   // platinumbelt
+const cp10 = bodyPos(capB, t);
+const cv10 = bodyVel(capB, t);
+const orbShip = { x: cp10.x + capB.lowOrbit, y: cp10.y, vx: cv10.x, vy: cv10.y + Math.sqrt(capB.mu / capB.lowOrbit) };
+const flyE = 200 * 200 / 2 - capB.mu / (capB.soi * 0.5);   // flyby specific energy
+const flyShip = { x: cp10.x + capB.soi * 0.5, y: cp10.y, vx: cv10.x, vy: cv10.y + 200 };
+const outShip = { x: cp10.x + capB.soi + 50, y: cp10.y, vx: cv10.x, vy: cv10.y };
+const stn10 = BODIES[BODIES.length - 1];
+const stp10 = bodyPos(stn10, t);
+const stv10 = bodyVel(stn10, t);
+ok('K10 bound orbit inside the SOI counts as captured',
+   sys.isCaptured(capB, orbShip.x, orbShip.y, orbShip.vx, orbShip.vy, t));
+ok('K10 fast flyby inside the SOI is NOT captured',
+   flyE > 0 && !sys.isCaptured(capB, flyShip.x, flyShip.y, flyShip.vx, flyShip.vy, t),
+   `flyby energy ${flyE.toFixed(0)} (positive = unbound)`);
+ok('K10 outside the SOI is not captured',
+   !sys.isCaptured(capB, outShip.x, outShip.y, outShip.vx, outShip.vy, t));
+ok('K10 station never captures (massless)',
+   !sys.isCaptured(stn10, stp10.x, stp10.y, stv10.x, stv10.y, t));
 
 const pass = asserts.every((a) => a.pass);
 writeFileSync(join(OUTDIR, 'orbitstest.json'), JSON.stringify({

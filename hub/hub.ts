@@ -5,8 +5,8 @@
 // (pure); this file is orchestration + DOM glue.
 
 import {
-    BODIES, TUNE, wrapDelta, type Autopilot, type BodyDef, bodyById, bodyPos, bodyVel,
-    predictPath, spawnPoint, soiAt, stepShip, autopilotStep,
+    BODIES, TUNE, TORUS, wrapDelta, type Autopilot, type BodyDef, bodyById, bodyPos, bodyVel,
+    isCaptured, predictPath, spawnPoint, soiAt, stepShip, autopilotStep,
     velocityServo, type InputFrame, type PredPath, type ShipState,
 } from './system.js';
 import {
@@ -43,7 +43,7 @@ interface Ping {
 type Target = { kind: 'body'; id: string } | { kind: 'ghost'; index: number };
 
 function makeAp(targetId: string): Autopilot {
-    return { targetId, active: true, phase: 'burn', replanT: 0, dist: 0, eta: 1, orbitSense: 1 };
+    return { targetId, active: true, phase: 'burn', eta: 0, hdg: null, tPhase: 0, hold: false, goAround: false };
 }
 
 function makeGhost(i: number, t: number): Ghost {
@@ -94,13 +94,13 @@ class HubScene extends Phaser.Scene {
     declare rcsFired: RcsRecord[];
     declare pred: PredPath & { replanT: number };
     declare menuUsed: boolean;
-    declare bootFrame: boolean;      // boot framing active until first input
-    declare ctlGlyphs: Array<{ id: string; ox: number; oy: number; done: boolean; txt: Phaser.GameObjects.Text }>;
+    declare ctlLines: Array<{ id: string; el: HTMLElement; gone: boolean }>;
     declare _glyphFire: boolean;
     declare _glyphPing: boolean;
     declare _glyphTarget: boolean;
     declare _glyphMatch: boolean;
-    declare _glyphT: number;
+    declare _ctlT: number;
+    declare ctlHintsGone: boolean;
 
     constructor() {
         super('hub');
@@ -127,14 +127,14 @@ class HubScene extends Phaser.Scene {
         this.rcsFired = [];
         this.pred = { pts: [], closed: false, escape: false, replanT: 0 };
         this.menuUsed = false;
-        this.bootFrame = true;
-        this.ctlGlyphs = [];
+        this.ctlLines = [];
+        this.ctlHintsGone = false;
         this._glyphFire = false;
         this._glyphPing = false;
         this._glyphTarget = false;
         this._glyphMatch = false;
-        this._glyphT = 20;
-        this.showCtlGlyphs();
+        this._ctlT = TUNE.CTL_SEC;
+        this.showCtlHints();
 
         // layers, back to front
         this.orbitGfx = this.add.graphics().setDepth(1);
@@ -155,12 +155,43 @@ class HubScene extends Phaser.Scene {
 
         this.buildMenu();
         this.buildStationPanel();
-        // boot framing: frame ship + station from the very first frame
-        const stp0 = bodyPos(bodyById('station'), Date.now() / 1000);
-        const d0 = Math.hypot(this.ship.x - stp0.x, this.ship.y - stp0.y);
-        const half0 = Math.min(this.scale.width, this.scale.height) / 2;
-        this.cameras.main.setZoom(Math.max(0.18, Math.min(0.6, (half0 - 90) / Math.max(d0, 1))));
-        this.cameras.main.centerOn((this.ship.x + stp0.x) / 2, (this.ship.y + stp0.y) / 2);
+        // normal camera from frame one: the spawn sits 300 px behind the
+        // station, so the station is already in frame at rest zoom (the old
+        // boot framing zoomed out and snapped back on the first input)
+        this.cameras.main.setZoom(0.7);
+
+        // audio wakes on focus or the first gesture — browsers suspend the
+        // context until then; after that the engine hum follows the spool
+        const wake = (): void => this.snd.resume();
+        window.addEventListener('focus', wake);
+        document.addEventListener('visibilitychange', (): void => { if (!document.hidden) wake(); });
+        window.addEventListener('pointerdown', wake, true);
+        window.addEventListener('keydown', wake, true);
+
+        // clickable minimap: select the body nearest the click (canvas
+        // coords -> world, torus-wrapped)
+        document.getElementById('minimap')?.addEventListener('pointerdown', (e: PointerEvent): void => {
+            const mm = e.currentTarget as HTMLCanvasElement;
+            const rect = mm.getBoundingClientRect();
+            const px = (e.clientX - rect.left) * (mm.width / rect.width);
+            const py = (e.clientY - rect.top) * (mm.height / rect.height);
+            const scale = (Math.min(mm.width, mm.height) / 2 - 6) / TORUS;
+            const wx = (px - mm.width / 2) / scale;
+            const wy = (py - mm.height / 2) / scale;
+            let best = -1;
+            let bestD = Infinity;
+            BODIES.forEach((b, i) => {
+                const bp = bodyPos(b, Date.now() / 1000);
+                const dd = wrapDelta(wx, wy, bp.x, bp.y);
+                const dist = Math.hypot(dd.x, dd.y);
+                if (dist < 12 / scale && dist < bestD) { best = i; bestD = dist; }
+            });
+            if (best >= 0) {
+                this.menuSel = best;
+                this.selectBody();
+                this.toast(`TARGET — ${BODIES[best].name}`);
+            }
+        });
 
         // debug handle for the smoke test + harnesses
         const scene = this;
@@ -171,18 +202,19 @@ class HubScene extends Phaser.Scene {
             ship(): ShipState {
                 return scene.ship;
             },
+            audio(): string {
+                return scene.snd.ctx ? scene.snd.ctx.state : 'none';
+            },
             state(): DebugState {
                 const t = Date.now() / 1000;
                 const soi = soiAt(scene.ship.x, scene.ship.y, t);
-                let orbiting: string | null = null;
-                if (soi) {
-                    const p = bodyPos(soi, t);
-                    const rad = Math.hypot(scene.ship.x - p.x, scene.ship.y - p.y);
-                    const vc = Math.sqrt(soi.mu / rad);
-                    const speed = Math.hypot(scene.ship.vx, scene.ship.vy);
-                    if (Math.abs(speed - vc) < vc * 0.25) orbiting = soi.id;
-                }
+                const orbiting = soi
+                    && isCaptured(soi, scene.ship.x, scene.ship.y, scene.ship.vx, scene.ship.vy, t)
+                    ? soi.id
+                    : null;
                 const station = scene.stationHintData(t);
+                const cam = scene.cameras.main as Phaser.Cameras.Scene2D.Camera;
+                const stp = bodyPos(bodyById('station'), t);
                 return {
                     x: scene.ship.x,
                     y: scene.ship.y,
@@ -197,7 +229,9 @@ class HubScene extends Phaser.Scene {
                     stationHint: station.hint,
                     glyphs: station.glyphs,
                     stationDist: Math.round(station.dist),
+                    stationOnScreen: cam.worldView.contains(stp.x, stp.y),
                     autopilot: !!(scene.ap && scene.ap.active),
+                    apPhase: scene.ap ? scene.ap.phase : null,
                 };
             },
         };
@@ -225,13 +259,11 @@ class HubScene extends Phaser.Scene {
             this.menuItems.push(row);
         });
         document.getElementById('menu-fast')?.addEventListener('click', (): void => this.startFastTravel());
-        document.getElementById('menu-match')?.addEventListener('click', (): void => this.startMatch());
         document.getElementById('menu-close')?.addEventListener('click', (): void => this.toggleMenu());
     }
 
     private toggleMenu(): void {
         this.menuOpen = !this.menuOpen;
-        this.input2.menuMode = this.menuOpen;
         if (this.menuOpen) this.menuUsed = true;   // the station hint's job is done
         const el = document.getElementById('hub-menu');
         if (el) el.classList.toggle('open', this.menuOpen);
@@ -260,8 +292,6 @@ class HubScene extends Phaser.Scene {
         this._glyphTarget = true;
         const btn = document.getElementById('menu-fast');
         if (btn) btn.classList.add('ready');
-        const mb = document.getElementById('menu-match');
-        if (mb) mb.classList.add('ready');
         this.refreshMenu();
     }
 
@@ -282,11 +312,10 @@ class HubScene extends Phaser.Scene {
                 : { kind: 'ghost', id: '', index: this.target.index };
             this.ap = null;
             this.dockedTo = null;
-                this.toast(`MATCH SPEED — ${this.targetName()}`);
+            this.toast(`MATCH SPEED — ${this.targetName()}`);
         } else {
             this.toast('NO TARGET — CLICK A PLANET OR SHIP');
         }
-        if (this.menuOpen) this.toggleMenu();
     }
 
     private targetName(): string {
@@ -328,109 +357,57 @@ class HubScene extends Phaser.Scene {
         });
     }
 
-    // ------------------------------------------------- control glyphs ---
+    // ------------------------------------------------- control hints ---
 
-    // platinumbelt's level-1 tutorial, verbatim: small labels fanned around
-    // the ship that dismiss themselves as each control is actually used
-    // (20 s safety cap). Text is 2x the original size per the owner.
-    showCtlGlyphs(): void {
+    // the control tutorial: a right-side DOM list, one line per control,
+    // each line fading when its control is first used; the whole list fades
+    // after CTL_SEC seconds (docs/solar_system.md, the nit pass)
+    showCtlHints(): void {
+        const host = document.getElementById('hub-controls');
+        if (!host) return;
+        host.classList.remove('hide');
+        host.innerHTML = '';
         const coarse = window.matchMedia('(pointer: coarse)').matches;
-        const defs = coarse ? [
-            { id: 'wasd', txt: 'DRAG = MANEUVER', ox: 0, oy: -72 },
-            { id: 'shift', txt: 'ENG = MAIN ENGINE', ox: -92, oy: 48 },
-            { id: 'target', txt: 'TAP = TARGET', ox: 92, oy: 48 },
-            { id: 'ping', txt: 'PING = RADAR', ox: -108, oy: -28 },
-            { id: 'match', txt: 'MATCH = MATCH SPEED', ox: 0, oy: 72 },
-        ] : [
-            { id: 'wasd', txt: 'WASD MANEUVER', ox: 0, oy: -72 },
-            { id: 'shift', txt: 'SHIFT = MAIN ENGINE', ox: -100, oy: 48 },
-            { id: 'fire', txt: 'CLICK = TARGET · SPACE = PLAY', ox: 100, oy: 48 },
-            { id: 'ping', txt: 'R = RADAR PING', ox: -116, oy: -28 },
-            { id: 'match', txt: 'T = MATCH SPEED', ox: 116, oy: -28 },
-        ];
-        this.hideCtlGlyphs();
-        this.ctlGlyphs = defs.map((d) => ({
-            id: d.id, ox: d.ox, oy: d.oy, done: false,
-            txt: this.add.text(this.ship.x + d.ox, this.ship.y + d.oy, d.txt, {
-                fontFamily: 'monospace', fontSize: '20px', color: '#9fe8b0', fontStyle: 'bold',
-            }).setOrigin(0.5, 0.5).setAlpha(0.85).setDepth(13),
-        }));
-        // measured de-overlap: real text bounds + padding, nudge overlapping
-        // labels apart so the glyphs can never collide regardless of wording
-        const pad = 6;
-        const shipX = this.ship.x, shipY = this.ship.y;
-        const boxes = this.ctlGlyphs.map((g) => ({
-            g,
-            hw: (g.txt.width + pad * 2) / 2,
-            hh: (g.txt.height + pad * 2) / 2,
-            x: shipX + g.ox,
-            y: shipY + g.oy,
-        }));
-        for (let pass = 0; pass < 2; pass++) {
-            for (let i = 0; i < boxes.length; i++) {
-                for (let j = i + 1; j < boxes.length; j++) {
-                    const A = boxes[i], B = boxes[j];
-                    const px = A.hw + B.hw - Math.abs(A.x - B.x);
-                    const py = A.hh + B.hh - Math.abs(A.y - B.y);
-                    if (px > 0 && py > 0) {
-                        if (px <= py) {
-                            const push = px / 2 + pad / 2;
-                            if (A.x <= B.x) { A.x -= push; B.x += push; } else { A.x += push; B.x -= push; }
-                        } else {
-                            const push = py / 2 + pad / 2;
-                            if (A.y <= B.y) { A.y -= push; B.y += push; } else { A.y += push; B.y -= push; }
-                        }
-                    }
-                }
-            }
-        }
-        for (const bx of boxes) {
-            bx.g.ox = Math.max(bx.hw, Math.min(this.scale.width - bx.hw, bx.x)) - shipX;
-            bx.g.oy = bx.y - shipY;
-        }
-        this._glyphFire = false;
-        this._glyphPing = false;
-        this._glyphTarget = false;
-        this._glyphMatch = false;
-        this._glyphT = 20;   // safety cap: unused glyphs fade after 20s
+        const defs = coarse
+            ? [['DRAG', 'MANEUVER'], ['ENG', 'MAIN ENGINE'], ['FIRE', 'TARGET / PLAY'], ['PING', 'RADAR'], ['MATCH', 'MATCH SPEED']]
+            : [['W A S D', 'MANEUVER'], ['Q E', 'ROTATE'], ['SHIFT', 'MAIN ENGINE'], ['SPACE', 'FIRE / DOCK MENU'], ['R', 'RADAR PING'], ['T', 'MATCH SPEED / DOCK'], ['ESC', 'FAST TRAVEL MENU']];
+        const ids = coarse
+            ? ['wasd', 'shift', 'fire', 'ping', 'match']
+            : ['wasd', 'qe', 'shift', 'fire', 'ping', 'match', 'esc'];
+        this.ctlLines = defs.map(([key, act], i) => {
+            const el = document.createElement('div');
+            el.innerHTML = `<b>${key}</b> — ${act}`;
+            host.appendChild(el);
+            return { id: ids[i], el, gone: false };
+        });
+        this.ctlHintsGone = false;
+        this._ctlT = TUNE.CTL_SEC;
     }
 
-    updateCtlGlyphs(dt: number, used: { wasd: boolean; shift: boolean; fire: boolean; ping: boolean; target: boolean; match: boolean }): void {
-        if (!this.ctlGlyphs || !this.ctlGlyphs.length) return;
-        const done: Record<string, boolean> = {
-            wasd: used.wasd,
-            shift: used.shift,
-            fire: used.fire,
-            ping: used.ping,
-            target: used.target,
-            match: used.match,
-        };
+    updateCtlHints(dt: number, used: { wasd: boolean; qe: boolean; shift: boolean; fire: boolean; ping: boolean; target: boolean; match: boolean; esc: boolean }): void {
+        const host = document.getElementById('hub-controls');
+        if (!host) return;
         let left = 0;
-        const z = (this.cameras.main as Phaser.Cameras.Scene2D.Camera).zoom;
-        for (const g of this.ctlGlyphs) {
-            if (g.done) continue;
-            if (done[g.id] || this._glyphT <= 0) {
-                g.done = true;
-                this.tweens.add({ targets: g.txt, alpha: 0, duration: 400, onComplete: () => g.txt.destroy() });
+        for (const line of this.ctlLines) {
+            if (line.gone) continue;
+            if (used[line.id as keyof typeof used] || this._ctlT <= 0) {
+                line.gone = true;
+                line.el.classList.add('gone');
                 continue;
             }
             left++;
-            g.txt.setPosition(this.ship.x + g.ox, this.ship.y + g.oy);
-            g.txt.setScale(1 / z);   // constant screen size like the body labels
         }
-        this._glyphT -= dt;
-        if (!left) this.ctlGlyphs = [];
+        this._ctlT -= dt;
+        if (!left || this._ctlT <= 0) {
+            this.ctlHintsGone = true;
+            host.classList.add('hide');
+        }
     }
 
-    hideCtlGlyphs(): void {
-        if (!this.ctlGlyphs) return;
-        for (const g of this.ctlGlyphs) {
-            if (!g.done) {
-                g.done = true;
-                this.tweens.add({ targets: g.txt, alpha: 0, duration: 300, onComplete: () => g.txt.destroy() });
-            }
-        }
-        this.ctlGlyphs = [];
+    hideCtlHints(): void {
+        const host = document.getElementById('hub-controls');
+        if (host) host.classList.add('hide');
+        this.ctlHintsGone = true;
     }
 
     // ------------------------------------------------ station panel ---
@@ -469,14 +446,30 @@ class HubScene extends Phaser.Scene {
 
     private openStation(): void {
         this.stationOpen = true;
+        this.input2.setInputLocked(true);
         const el = document.getElementById('hub-station');
         if (el) el.classList.add('open');
     }
 
     private closeStation(): void {
         this.stationOpen = false;
+        this.input2.setInputLocked(false);
         const el = document.getElementById('hub-station');
         if (el) el.classList.remove('open');
+    }
+
+    /** Dock at `b` in place: lock the current offset, drop every controller,
+     * chime. Shared by the T dock and opening the station panel. */
+    private dockAt(b: BodyDef): void {
+        if (this.dockedTo === b.id) return;
+        const p = bodyPos(b, Date.now() / 1000);
+        this.dockedTo = b.id;
+        this.dockOffset = { x: this.ship.x - p.x, y: this.ship.y - p.y };
+        this.ap = null;
+        this.matching = null;
+        this.snd.resume();
+        this.snd.dock();
+        this.dockedFloat(`DOCKED — ${b.name}`, '#7dffb0');
     }
 
     private interact(): void {
@@ -484,6 +477,7 @@ class HubScene extends Phaser.Scene {
         const b = this.dockedTo ? bodyById(this.dockedTo) : this.promptBody;
         if (!b) return;
         if (b.id === 'station') {
+            this.dockAt(b);          // opening the panel docks you to the station
             this.openStation();
             return;
         }
@@ -504,7 +498,7 @@ class HubScene extends Phaser.Scene {
         const dist = Math.hypot(this.ship.x - p.x, this.ship.y - p.y);
         return {
             hint: !this.menuUsed && dist < 1200,
-            glyphs: this.ctlGlyphs.filter((g) => !g.done).length,
+            glyphs: this.ctlLines.filter((l) => !l.gone).length,
             dist,
         };
     }
@@ -520,22 +514,17 @@ class HubScene extends Phaser.Scene {
         let frame: InputFrame = poll.frame;
         const handsOff = Math.hypot(frame.rcs.x, frame.rcs.y) < 0.2 && !frame.main && frame.rotIn === 0;
 
-        // boot framing ends on the first movement input or menu open
-        if (this.bootFrame && (!handsOff || this.menuOpen)) this.bootFrame = false;
-
-        // menu keyboard navigation
+        // fast-travel menu navigation: arrows + Enter — flight keys stay
+        // live while the menu is open (the menu never locks flight)
         if (this.menuOpen) {
-            const k = this.input2.keys;
-            if (k) {
-                if (k.W.isDown || k.A.isDown) { this.menuSel = (this.menuSel + BODIES.length - 1) % BODIES.length; this.selectBody(); }
-                if (k.S.isDown || k.D.isDown) { this.menuSel = (this.menuSel + 1) % BODIES.length; this.selectBody(); }
-                if (k.SPACE.isDown) this.startFastTravel();
-            }
+            if (poll.menu.up) { this.menuSel = (this.menuSel + BODIES.length - 1) % BODIES.length; this.selectBody(); }
+            if (poll.menu.down) { this.menuSel = (this.menuSel + 1) % BODIES.length; this.selectBody(); }
+            if (poll.menu.ok) this.startFastTravel();
             this.refreshMenu();
         }
 
         // targeting taps (screen coords -> world, nearest pick)
-        if (poll.tap && !this.menuOpen && !this.stationOpen) {
+        if (poll.tap && !this.stationOpen) {
             const w = this.cameras.main.getWorldPoint(poll.tap.x, poll.tap.y);
             const tol = 30 / (this.cameras.main as Phaser.Cameras.Scene2D.Camera).zoom;
             let best: Target | null = null;
@@ -556,8 +545,12 @@ class HubScene extends Phaser.Scene {
             }
         }
 
-        // MATCH SPEED (T) / DOCK (T inside a dock band). The candidate scan
-        // doubles as the prompt check. The dock is explicit: no auto-stick.
+        // MATCH SPEED (T) / DOCK (T inside a dock state). Two rules: planets
+        // prompt and dock on CAPTURE — inside their SOI on a bound orbit; a
+        // fast flyby does not count, so the flow is T (match) -> captured ->
+        // T (dock). The station is kinetic: speed-matched and close, its
+        // prompt band enclosing the dock band. The dock is explicit: no
+        // auto-stick.
         this.promptBody = null;
         let dockCandidate: BodyDef | null = null;
         for (const b of BODIES) {
@@ -565,22 +558,19 @@ class HubScene extends Phaser.Scene {
             const v = bodyVel(b, t);
             const d = Math.hypot(this.ship.x - p.x, this.ship.y - p.y);
             const relv = Math.hypot(this.ship.vx - v.x, this.ship.vy - v.y);
-            if (d < b.r * TUNE.PROMPT_DIST + 12 && relv < TUNE.PROMPT_SPEED) this.promptBody = b;
-            if (d < b.r + TUNE.DOCK_DIST && relv < TUNE.DOCK_SPEED) dockCandidate = b;
+            if (b.kind === 'station') {
+                if (d < b.r + TUNE.ST_PROMPT_ALT && relv < TUNE.ST_PROMPT_SPEED) this.promptBody = b;
+                if (d < b.r + TUNE.ST_DOCK_DIST && relv < TUNE.ST_DOCK_SPEED) dockCandidate = b;
+            } else if (isCaptured(b, this.ship.x, this.ship.y, this.ship.vx, this.ship.vy, t)) {
+                this.promptBody = b;
+                dockCandidate = b;
+            }
         }
 
         if (poll.match) {
-            this._glyphMatch = true;                 // the T glyph's dismissal
+            this._glyphMatch = true;                 // the T hint's dismissal
             if (dockCandidate && !this.dockedTo) {
-                // in the band at matched speed: T is the explicit dock
-                const p = bodyPos(dockCandidate, t);
-                this.dockedTo = dockCandidate.id;
-                this.dockOffset = { x: this.ship.x - p.x, y: this.ship.y - p.y };
-                this.ap = null;
-                this.matching = null;
-                this.snd.resume();
-                this.snd.dock();
-                this.dockedFloat(`DOCKED — ${dockCandidate.name}`, '#7dffb0');
+                this.dockAt(dockCandidate);          // in the band at matched speed: T is the explicit dock
             } else if (!this.dockedTo) {
                 this.startMatch();       // toasts NO TARGET / MATCH SPEED
             }
@@ -648,14 +638,17 @@ class HubScene extends Phaser.Scene {
             this.interact();
         }
 
-        // control glyph tutorial: each label fades when its control is used
-        this.updateCtlGlyphs(dt, {
+        // control hint list: each line fades when its control is first used
+        const rotUsed = Math.abs(poll.frame.rotIn) > 0;
+        this.updateCtlHints(dt, {
             wasd: Math.hypot(frame.rcs.x, frame.rcs.y) > 0.2,
+            qe: rotUsed,
             shift: this.ship.spool > 0.05,
             fire: this._glyphFire,
             ping: this._glyphPing,
             target: this._glyphTarget,
             match: this._glyphMatch,
+            esc: this.menuUsed,
         });
 
         // ping sweep + highlights
@@ -716,25 +709,15 @@ class HubScene extends Phaser.Scene {
         const g = this.worldGfx;
         g.clear();
 
-        // camera: boot framing keeps the station on screen until the player
-        // first moves; then follow + speed zoom (ceiling 0.7 so a parked
-        // ship 600 px from the station still frames it)
+        // camera: follow + speed zoom (ceiling 0.7 so a parked ship still
+        // frames the station 300 px ahead)
         const cam = this.cameras.main as Phaser.Cameras.Scene2D.Camera;
         const speed = Math.hypot(this.ship.vx, this.ship.vy);
-        if (this.bootFrame) {
-            const stp = bodyPos(bodyById('station'), t);
-            const d = Math.hypot(this.ship.x - stp.x, this.ship.y - stp.y);
-            const half = Math.min(this.scale.width, this.scale.height) / 2;
-            const fit = Math.max(0.18, Math.min(0.6, (half - 90) / Math.max(d, 1)));
-            cam.setZoom(cam.zoom + (fit - cam.zoom) * 0.06);
-            cam.centerOn((this.ship.x + stp.x) / 2, (this.ship.y + stp.y) / 2);
-        } else {
-            cam.centerOn(this.ship.x, this.ship.y);
-            const wantZoom = Math.max(0.3, Math.min(0.7, 0.7 - speed / 2600));
-            cam.setZoom(cam.zoom + (wantZoom - cam.zoom) * 0.04);
-        }
+        cam.centerOn(this.ship.x, this.ship.y);
+        const wantZoom = Math.max(0.3, Math.min(0.7, 0.7 - speed / 2600));
+        cam.setZoom(cam.zoom + (wantZoom - cam.zoom) * 0.04);
 
-        drawStarfield(g, cam.worldView, t);
+        drawStarfield(g, cam.worldView, t, cam.zoom, this.ship.vx, this.ship.vy);
         drawSun(g, t);
 
         // SOI boundaries near the ship or its predicted path

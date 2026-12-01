@@ -18,19 +18,61 @@ export const TUNE = {
     SPOOL_DOWN: 5.0,
     ROT_DAMP: 2.0,         // mild angular damping when not rotating
     DT_MAX: 0.05,
-    PROMPT_DIST: 1.2,      // interact prompt band, x planet radius
-    PROMPT_SPEED: 60,      // max relative speed for the prompt, px/s
-    DOCK_DIST: 40,         // dock band, px off the surface
-    DOCK_SPEED: 15,        // relative speed while docking
+    ST_PROMPT_ALT: 60,     // station prompt band, px off the hull (encloses
+                           // the dock band: 60 > ST_DOCK_DIST)
+    ST_PROMPT_SPEED: 60,   // max relative speed for the station prompt, px/s
+    ST_DOCK_DIST: 40,      // station dock band, px off the hull
+    ST_DOCK_SPEED: 15,     // relative speed while docking
     SUN_ALERT_R: 400,      // proximity alert radius around the sun
     MATCH_TOL: 6,          // relative speed at which MATCH SPEED completes
                            // (== the servo's hold band: it stops thrusting
                            // below this, so the two must agree)
     ORBIT_BAND: 10,        // insertion tolerance on the orbit radius, px
     ORBIT_V_TOL: 5,        // insertion tolerance on the orbit speed, px/s
-    ORBIT_ALT: 80,         // low-orbit insertion altitude, px off the surface
+    V_MATCH: 20,           // brake release: the retrograde burn hands the ship
+                           // over at <= V_MATCH px/s relative — the thrusters
+                           // null that in ~0.2 s (RCS_ACC dwarfs the well's
+                           // pull), so the brake never chases zero
+    V_LATCH: 250,          // below this relative speed the brake freezes its
+                           // retrograde heading: a wrapping or shrinking
+                           // vector rotates faster than the nose can usefully
+                           // track, and chasing it was both the spin and the
+                           // engine flicker
+    BRAKE_CONE: 0.55,      // rad — the main engine lights only with the nose
+                           // inside this cone of retrograde (the old velocity
+                           // servo fired through 87 deg of error, spinning).
+                           // 0.55 keeps a wrapping recovery lit through the
+                           // turn instead of flickering on the cone edge
+    COAST_BAND: 300,       // px of stop-point slack the brake tolerates before
+                           // cutting the engine to coast: an early flip on an
+                           // odd start would stop well short of the ring, so
+                           // the brake glides until the algebra closes the
+                           // gap (wide band — at most one cut, no chatter;
+                           // a calibrated trip rides one continuous burn)
+    ZERO_SEC: 2.5,         // budget for the RCS null of the residual — never
+                           // chase zero inside a well past this; the
+                           // circularize finishes anything left over
+    SAFE_DIVE_PAD: 100,    // dip allowance under the orbit, px — the safe
+                           // floor the flip algebra must clear, holding the
+                           // closest approach >= r + 15 on every leg
+    CTL_SEC: 10,           // seconds the control-hint list stays on screen
+    NULL_T: 2,             // s — the burn's cross-track nuller time constant:
+                           // the off-axis thrust that cancels the aim error's
+                           // lateral velocity; damped by construction, speed-
+                           // independent (an angular lead of any gain crawls
+                           // at tau = v/(A*k) once the ship is at speed)
+    T_TURN: 1.7,           // measured 180 deg PD turn time, s — the flip
+                           // coasts through it with the engine dark
     A_EFF: 253 * 0.82,     // planner's effective accel (spool ramp average)
 };
+
+// the flip's coast lead, s: the turn itself, plus the spool-up deficit the
+// brake pays on re-ignition (the SPOOL_UP ramp's integral — the engine was
+// dark for the whole turn, so spool is zero when it relights), plus the
+// spool-DOWN prograde thrust the ship still gets for ~0.2 s after the flip
+// frame (the spool decays through 0.02 while pointed at the planet — real
+// Δv the stop algebra must budget or the brake bottoms deep)
+const T_LEAD = TUNE.T_TURN + 1 / TUNE.SPOOL_UP + 1 / TUNE.SPOOL_DOWN;
 
 export const N_PLANETS = 4;
 export const DAY = 86400;              // the outermost planet's period, s
@@ -38,9 +80,9 @@ export const R_MAX = 14000;            // outermost orbit radius, px
 export const TORUS = 1.5 * R_MAX;      // the map wraps at +/−TORUS
 // mu_sun chosen so planet N's prescribed UTC orbit is exactly a free orbit:
 export const MU_SUN = Math.pow(2 * Math.PI / DAY, 2) * Math.pow(R_MAX, 3);
-// the spawn rides the station's orbit (innermost), ~600 px behind the
-// station — a stable circular solar orbit, on screen at boot (the hub's
-// boot framing guarantees it), one short hop away
+// the spawn rides the station's orbit (innermost), ~300 px behind the
+// station — a stable circular solar orbit, close enough that the station is
+// on screen at the normal camera zoom (no boot framing), one short hop away
 export const SPAWN_R = 2671;
 
 export type BodyKind = 'rocky' | 'gas' | 'station';
@@ -55,6 +97,7 @@ export interface BodyDef {
     kind: BodyKind;
     parent: string;        // SOI frame this body's motion is composed in ('sun' today)
     r: number;             // visual radius, px
+    lowOrbit: number;      // fast-travel target orbit RADIUS (from center), px
     soi: number;           // sphere of influence radius, px
     mu: number;            // standard gravitational parameter, px^3/s^2
     orbitR: number;        // orbit radius in the parent frame, px
@@ -72,13 +115,13 @@ function kOf(i: number): number {
 type PlanetSpec = Pick<BodyDef, 'id' | 'name' | 'dir' | 'hubPath' | 'url' | 'kind' | 'r' | 'colors' | 'seed'>;
 
 const PLANETS: PlanetSpec[] = [
-    { id: 'perilune',     name: 'PERILUNE',      dir: 'perilune',     hubPath: '/lunp/', url: null, kind: 'rocky', r: 140,
+    { id: 'perilune',     name: 'PERILUNE',      dir: 'perilune',     hubPath: '/lunp/', url: null, kind: 'rocky', r: 70,
       colors: ['#9fdcff', '#ffffff'], seed: 11 },
-    { id: 'platinumbelt', name: 'PLATINUM BELT', dir: 'platinumbelt', hubPath: '/cola/', url: null, kind: 'rocky', r: 160,
+    { id: 'platinumbelt', name: 'PLATINUM BELT', dir: 'platinumbelt', hubPath: '/cola/', url: null, kind: 'rocky', r: 80,
       colors: ['#00ffcc', '#ff8800'], seed: 22 },
-    { id: 'pointdefense', name: 'POINT DEFENSE', dir: 'pointdefense', hubPath: '/pdef/', url: null, kind: 'gas', r: 180,
+    { id: 'pointdefense', name: 'POINT DEFENSE', dir: 'pointdefense', hubPath: '/pdef/', url: null, kind: 'gas', r: 90,
       colors: ['#66ffff', '#ffff66'], seed: 33 },
-    { id: 'phix',         name: 'PHIX',          dir: 'phix',         hubPath: '/phix/', url: null, kind: 'gas', r: 200,
+    { id: 'phix',         name: 'PHIX',          dir: 'phix',         hubPath: '/phix/', url: null, kind: 'gas', r: 100,
       colors: ['#ff00ff', '#ff5500'], seed: 44 },
 ];
 
@@ -97,7 +140,15 @@ export const BODIES: BodyDef[] = (() => {
             omega: 2 * Math.PI * k / DAY,
             theta0: THETA0[idx],
             soi: 900 + 200 * i,
-            mu: 400 * p.r * p.r,
+            // mu = 100 r^2: quarter of the old low-orbit speed (the planets
+            // keep their 24 h UTC clock; only the player's orbits slowed).
+            // Soft wells: gravity at the target orbit (~10-13 px/s^2) is an
+            // order below the RCS, so the thrusters-only capture can hold.
+            mu: 100 * p.r * p.r,
+            // target orbit held at the pre-shrink low orbit (r + 80 when the
+            // planets were twice this size) — fast travel still aims where
+            // it always did, the planets just got smaller inside it
+            lowOrbit: p.r * 2 + 80,
         });
     });
     // the station: INNERMOST object — between the sun and perilune — and the
@@ -113,6 +164,8 @@ export const BODIES: BodyDef[] = (() => {
         theta0: 1.2,
         soi: 0,   // massless: it orbits the sun, it is not planet-sized —
         mu: 0,    // no gravity, no SOI; a kinetic dock target only
+        // its "target orbit" is the brake-to radius: the dock band + 20
+        lowOrbit: 80 + TUNE.ST_DOCK_DIST + 20,
     });
     return out;
 })();
@@ -155,6 +208,25 @@ export function soiAt(x: number, y: number, t: number): BodyDef | null {
     return best;
 }
 
+/**
+ * True when the ship is CAPTURED by the body: inside its SOI on a bound
+ * (negative specific-energy) orbit relative to it — a fast flyby through
+ * the SOI does not count. Planets use this as their prompt/dock state
+ * (docs/solar_system.md section 7); the station is massless and never
+ * captures — docking there is speed + distance (hub.ts).
+ */
+export function isCaptured(
+    b: BodyDef, x: number, y: number, vx: number, vy: number, t: number,
+): boolean {
+    if (b.mu <= 0) return false;
+    const p = bodyPos(b, t);
+    const d = Math.hypot(x - p.x, y - p.y);
+    if (d >= b.soi || d < 1) return false;
+    const bv = bodyVel(b, t);
+    const rvx = vx - bv.x, rvy = vy - bv.y;
+    return (rvx * rvx + rvy * rvy) / 2 - b.mu / d < 0;
+}
+
 /** Exact circular-orbit speed at radius r around the sun. */
 export function circularSpeed(r: number): number {
     return Math.sqrt(MU_SUN / r);
@@ -167,7 +239,7 @@ export function circularSpeed(r: number): number {
  */
 export function spawnPoint(t: number): { x: number; y: number; vx: number; vy: number; angle: number } {
     const st = BODIES.find((x) => x.id === 'station')!;
-    const a = st.theta0 + st.omega * t - 600 / st.orbitR;   // behind the station NOW
+    const a = st.theta0 + st.omega * t - 300 / st.orbitR;   // behind the station NOW
     const v = circularSpeed(st.orbitR);
     return {
         x: Math.cos(a) * st.orbitR,
@@ -221,9 +293,12 @@ export function bodyById(id: string): BodyDef {
 }
 
 function angDiff(target: number, cur: number): number {
-    let d = target - cur;
-    while (d > Math.PI) d -= 2 * Math.PI;
-    while (d < -Math.PI) d += 2 * Math.PI;
+    // O(1) wrap: spawn angles carry omega x Unix-epoch magnitude (~1.5e6
+    // rad) — the old while-loop walk cost ~200 us PER CALL there, which was
+    // the hub's real "slow autopilot" all along
+    let d = (target - cur) % (2 * Math.PI);
+    if (d > Math.PI) d -= 2 * Math.PI;
+    else if (d < -Math.PI) d += 2 * Math.PI;
     return d;
 }
 
@@ -320,7 +395,7 @@ export function stepShip(s: ShipState, input: InputFrame, dtRaw: number, t: numb
  */
 export function velocityServo(
     s: ShipState, wvx: number, wvy: number,
-    opts: { maxDv?: number; mainOnly?: boolean } = {},
+    opts: { maxDv?: number; mainOnly?: boolean; mainCos?: boolean; minDv?: number } = {},
 ): InputFrame {
     let dvx = wvx - s.vx, dvy = wvy - s.vy;
     let dv = Math.hypot(dvx, dvy);
@@ -333,7 +408,7 @@ export function velocityServo(
         dvy *= k;
         dv = maxDv;
     }
-    if (dv < TUNE.MATCH_TOL) {
+    if (dv < (opts.minDv ?? TUNE.MATCH_TOL)) {
         // on the rail: hold (hands-off; nothing decays the velocity now)
         return { rcs: { x: 0, y: 0 }, rotIn: 0, main: false };
     }
@@ -346,7 +421,10 @@ export function velocityServo(
     return {
         rcs: { x: 0, y: 0 },
         rotIn: Math.max(-1, Math.min(1, 4 * err - 2.2 * s.av)),
-        main: Math.abs(err) < 0.3,
+        // mainCos = fire only while the thrust helps the correction — the
+        // engine stays dark through the inward half of a nose swing, so a
+        // swing injects no speed against the correction it is making
+        main: opts.mainCos ? Math.cos(err) > 0.05 : Math.abs(err) < 0.3,
     };
 }
 
@@ -368,146 +446,347 @@ export function matchStep(s: ShipState, tv: { x: number; y: number }, dt: number
 export interface Autopilot {
     targetId: string;
     active: boolean;
-    phase: 'burn' | 'brake' | 'insert';
-    replanT: number;                // countdown to the next 10 Hz replan
-    dist: number;                   // last planned distance
-    eta: number;                    // last planned arrival time (s)
-    orbitSense: 1 | -1;             // insertion direction (prograde by default)
+    phase: 'burn' | 'flip' | 'brake' | 'zero' | 'circularize';
+    eta: number;      // live seconds-to-arrival estimate (HUD/debug)
+    hdg: number | null;  // BRAKE: the latched retrograde heading (v < V_LATCH)
+    tPhase: number;      // seconds spent in the current phase (budgets)
+    hold: boolean;       // CIRC: RCS engage latch — hysteresis so the
+                         // thrusters never bang-bang on the hands-off edge
+    goAround: boolean;   // BURN: dive-arrest latch — once the go-around servo
+                         // engages it runs to completion (v <= 80 or aimed);
+                         // atFloor alone would exit it mid-deceleration and
+                         // the ship would cycle without ever finishing
 }
 
 const NO_INPUT: InputFrame = { rcs: { x: 0, y: 0 }, rotIn: 0, main: false };
 
-/**
- * One fast-travel frame. TRANSFER: turn-and-burn on the suicide-burn rail —
- * rail speed sqrt(2 a (d - arrival)) with a braking margin (the flip costs
- * ~1 s of travel), uncapped, so there is no speed limit. INSERT: planets
- * get an orbital insertion onto a low circular orbit; satellites (and the
- * station) get a close speed match so the dock clamps trigger. Replanned at
- * 10 Hz; any player input cancels (hub's job).
- */
-export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number): InputFrame {
-    if (!ap.active) return NO_INPUT;
-    const b = bodyById(ap.targetId);
-    const tv = bodyVel(b, t);
-
-    if (ap.phase === 'insert') {
-        const p = bodyPos(b, t);
-        const rx = s.x - p.x, ry = s.y - p.y;
-        const rad = Math.hypot(rx, ry);
-
-        // the station is a satellite: hold matched inside the dock band —
-        // the player presses T to dock (the dock is explicit now)
-        if (b.kind === 'station') {
-            const inward = Math.max(0, rad - b.r - 15);
-            const sp = Math.min(40, inward);
-            return velocityServo(s, tv.x - (rx / (rad || 1)) * sp, tv.y - (ry / (rad || 1)) * sp);
-        }
-
-        const rTarget = b.r + TUNE.ORBIT_ALT;
-        // tangential speed for a circular orbit at the current radius, plus a
-        // radial correction term that walks the radius onto the target
-        const vt = Math.sqrt(b.mu / Math.max(rad, b.r));
-        const tx = (-ry / (rad || 1)) * ap.orbitSense, ty = (rx / (rad || 1)) * ap.orbitSense;
-        const radialErr = Math.max(-80, Math.min(80, 1.2 * (rTarget - rad)));
-        const wvx = tv.x + tx * vt + (rx / (rad || 1)) * radialErr;
-        const wvy = tv.y + ty * vt + (ry / (rad || 1)) * radialErr;
-        const vtNow = (s.vx - tv.x) * tx + (s.vy - tv.y) * ty;
-        const vrNow = (s.vx - tv.x) * (rx / (rad || 1)) + (s.vy - tv.y) * (ry / (rad || 1));
-        if (Math.abs(rad - rTarget) < TUNE.ORBIT_BAND
-            && Math.abs(Math.abs(vtNow) - vt) < TUNE.ORBIT_V_TOL
-            && Math.abs(vrNow) < TUNE.ORBIT_V_TOL) {
-            ap.active = false;                 // low orbit established
-            return NO_INPUT;
-        }
-        // circularization is maneuvering-thrusters only: clamp the correction
-        // into the RCS band so the main engine can never fire here
-        return velocityServo(s, wvx, wvy, { maxDv: 70 });
-    }
-
-    // ---- scheduled brachistochrone: burn toward the target for half the
-    // leg, flip once, brake for the other half. Main engine only — the RCS
-    // is reserved for the circularization. Plain delta: fast travel always
-    // crosses the system center, never the torus seam. No speed cap.
-    ap.replanT -= dt;
-    if (ap.replanT <= 0) {
-        ap.replanT = 0.1;
-        const pf = bodyPos(b, t + ap.eta);
-        const df = { x: pf.x - s.x, y: pf.y - s.y };
-        ap.dist = Math.hypot(df.x, df.y);
-        ap.eta = 2 * Math.sqrt(Math.max(ap.dist, 1) / TUNE.A_EFF);
-    }
-
-    const p = bodyPos(b, t);
-    const dx = p.x - s.x, dy = p.y - s.y;
-    const dist = Math.hypot(dx, dy);
-    const rvx = s.vx - tv.x, rvy = s.vy - tv.y;
-    const rel = Math.hypot(rvx, rvy);
-
-    // hand off to insertion: planets — inside the SOI and nearly matched;
-    // the station is massless (no SOI) — distance-based, closing on the
-    // dock band. Sense probe (shared): cross product z of r x dv > 0 means
-    // the ship is going CCW around the target — keep that sense for the
-    // insertion (fewer flips).
-    const senseOf = (): 1 | -1 => {
-        const rx = s.x - p.x, ry = s.y - p.y;
-        return rx * rvy - ry * rvx >= 0 ? 1 : -1;
-    };
-    if (dist < (b.kind === 'station' ? b.r * 4 : b.soi) && rel < 80) {
-        ap.orbitSense = b.kind === 'station' ? 1 : senseOf();
-        ap.phase = 'insert';
-        return NO_INPUT;
-    }
-
-    // the flip: switch from burn to brake once the remaining distance fits
-    // inside the braking distance — measured to the ARRIVAL RADIUS (low
-    // orbit + 120 / dock band + 20), not the SOI edge: the main-engine
-    // brake carries the ship INTO the well and lands it nearly matched, so
-    // the RCS-only insert has just the last ~120 px to circularize instead
-    // of a slow half-SOI crawl. The margin (0.7 => ~1.8x the physical
-    // braking distance) plus the ~1.3 s flip-coast term absorb the speed
-    // the well adds during the braking burn. Brake never flips back to
-    // burn (hysteresis — no boundary chatter).
-    const ux = dx / (dist || 1), uy = dy / (dist || 1);
-    const closing = rvx * ux + rvy * uy;
-    const arrive = b.kind === 'station'
-        ? b.r + TUNE.DOCK_DIST + 20
-        : b.r + TUNE.ORBIT_ALT + 120;
-    const brakeDist = (closing * closing) / (2 * TUNE.MAIN_ACC * 0.7) + closing * 1.3;
-
-    if (ap.phase === 'burn' && dist - arrive <= brakeDist) ap.phase = 'brake';
-
-    if (ap.phase === 'brake') {
-        // arrival: close and nearly matched — the brake has done its job;
-        // hand off to the insert servo which walks the ship into the low
-        // orbit / dock band. Fully matched anywhere (rel < 15) also hands
-        // off: matched is matched, the servo walks it in from any distance.
-        const nearDist = b.kind === 'station' ? b.r * 4 : b.soi * 2.5;
-        if (rel < 80 && (dist < nearDist || rel < 15)) {
-            ap.orbitSense = b.kind === 'station' ? 1 : senseOf();
-            ap.phase = 'insert';
-            return NO_INPUT;
-        }
-        // nose against the relative velocity, main engine — full retrograde
-        const rvl = Math.max(rel, 1);
-        const want = Math.atan2(-rvy / rvl, -rvx / rvl);
-        const err = angDiff(want, s.angle);
-        return {
-            rcs: { x: 0, y: 0 },
-            rotIn: Math.max(-1, Math.min(1, 4 * err - 2.2 * s.av)),
-            main: Math.abs(err) < 0.35,
-        };
-    }
-
-    // burn: nose at the target's near-future position, main on when aligned
-    const lead = Math.min(ap.eta * 0.5, 12);
-    const pf = bodyPos(b, t + lead);
-    const want = Math.atan2(pf.y - s.y, pf.x - s.x);
+/** Nose PD for the transfer steering: rotate onto `want`, main engine lit
+ * once the nose is on the correction (±0.3 rad). The RCS is never touched —
+ * the transfer is main-engine-only by spec. */
+function steer(s: ShipState, want: number): InputFrame {
     const err = angDiff(want, s.angle);
     return {
         rcs: { x: 0, y: 0 },
         rotIn: Math.max(-1, Math.min(1, 4 * err - 2.2 * s.av)),
         main: Math.abs(err) < 0.3,
     };
+}
+
+/** Nose angle for the burn: at the insertion point's near-future position —
+ * the point on the target-orbit circle (b.lowOrbit) riding the body's near
+ * side, so the transfer ends on the orbit ring and the straight-line path
+ * can never cross the planet. The velocity vector is steered onto that point
+ * by a VECTOR-FORM cross-track nuller: the off-axis thrust is exactly what
+ * cancels the lateral (cross-track) velocity with time constant NULL_T —
+ * d(v_lat)/dt = −v_lat/NULL_T regardless of speed, so a crossing start
+ * converges the aim in a few seconds even at 2000 px/s (an angular lead of
+ * any gain either crawls at tau = v/(A*k) or overshoots the equilibrium). */
+function burnSteer(s: ShipState, b: BodyDef, tvx: number, tvy: number, t: number, eta: number): InputFrame {
+    const lead = Math.min(eta * 0.5, 12);
+    const pf = bodyPos(b, t + lead);
+    const sx = s.x - pf.x, sy = s.y - pf.y;
+    const sd = Math.hypot(sx, sy) || 1;
+    const ix = pf.x + (sx / sd) * b.lowOrbit;
+    const iy = pf.y + (sy / sd) * b.lowOrbit;
+    const wx = ix - s.x, wy = iy - s.y;              // toward the insertion point
+    const wd = Math.hypot(wx, wy) || 1;
+    const tx = wx / wd, ty = wy / wd;                // unit toward the point
+    const rvx = s.vx - tvx, rvy = s.vy - tvy;        // relative velocity
+    const vr2 = rvx * rvx + rvy * rvy;
+    const vw = rvx * tx + rvy * ty;                  // along-track component
+    const latX = rvx - vw * tx, latY = rvy - vw * ty;// cross-track component
+    const latMag = Math.hypot(latX, latY);
+    if (vr2 > 25 && latMag > 1) {                    // v_rel > 5 px/s, real drift
+        // off-axis angle that cancels v_lat with time constant NULL_T —
+        // capped at ~44 deg so the along-track burn never collapses
+        const sinTheta = Math.min(0.7, latMag / (TUNE.MAIN_ACC * TUNE.NULL_T));
+        const cosTheta = Math.sqrt(1 - sinTheta * sinTheta);
+        const nx = -latX / latMag, ny = -latY / latMag;   // toward −v_lat
+        return steer(s, Math.atan2(cosTheta * ty + sinTheta * ny, cosTheta * tx + sinTheta * nx));
+    }
+    return steer(s, Math.atan2(wy, wx));
+}
+
+/**
+ * One fast-travel frame. THE CADENCE (docs/solar_system.md section 8):
+ *
+ *   burn         main engine at the insertion point, nose steered so the
+ *                VELOCITY VECTOR rides at its lead position — ~half the trip
+ *   flip         ENGINE DARK: rotate to retrograde — a real turn-around
+ *   brake        main engine, retrograde only, inside a tight cone, latched
+ *                once the vector is small — until nearly speed matched to
+ *                the body — ~half the trip
+ *   zero         thrusters only: null the residual relative speed (after a
+ *                retrograde brake it is the dive drift — nearly radial)
+ *   circularize  thrusters only: prograde onto a circular orbit at lowOrbit
+ *                (the massless station walks into its dock band instead)
+ *
+ * The main engine never runs on a velocity servo — that was the spin: the
+ * brake is a pure attitude burn inside BRAKE_CONE, and once it releases
+ * nothing on this trip touches the main engine again.
+ *
+ * THE FLIP IS ALGEBRA, NOT SIMULATION — the energy form of the stopping
+ * distance, exact for a radial constant-thrust dive, one line for any
+ * geometry:
+ *
+ *   h - safeDive <= [ (v_rel^2 - V_MATCH^2)/2 + mu*(1/arrive - 1/d) ]
+ *                   / MAIN_ACC + v_rel * T_LEAD
+ *
+ * — the speed relative to the target body (its own orbital velocity
+ * subtracted), the ship's thrust-to-weight (MAIN_ACC, constant mass), the
+ * well's gravity (b.mu — the kinetic energy gained by falling in), and the
+ * coast through the dark turn plus the spool-up deficit on re-ignition
+ * (T_LEAD = T_TURN + 1/SPOOL_UP). The brake re-runs the same line as a
+ * coast guard: if an early flip would stop > COAST_BAND short of the ring,
+ * it cuts the engine and glides until the algebra closes the gap.
+ * Discipline: the transfer never touches the RCS; nothing after the brake
+ * touches the main engine; trips are plain solar-frame deltas that cross
+ * the system center (never torus-aware). The autopilot holds no closures
+ * and no simulators — any player input cancels it and every phase leaves a
+ * flyable ship.
+ */
+export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number): InputFrame {
+    if (!ap.active) return NO_INPUT;
+    const b = bodyById(ap.targetId);
+    const arrive = b.lowOrbit;
+    const tv = bodyVel(b, t);
+    const p = bodyPos(b, t);
+    const rx = s.x - p.x, ry = s.y - p.y;
+    const d = Math.hypot(rx, ry) || 1;
+    const ux = rx / d, uy = ry / d;                  // outward from the body
+    const rvx = s.vx - tv.x, rvy = s.vy - tv.y;      // relative velocity
+    const v2 = Math.max(rvx * rvx + rvy * rvy, 1e-6);
+    const v = Math.sqrt(v2);                         // relative speed
+    const vtan = rvx * (-uy) + rvy * ux;             // tangential about the body
+    const closing = -(rvx * ux + rvy * uy);          // inward speed (+ closing)
+    const h = d - arrive;                            // height above insertion
+    const safeDive = b.kind === 'station'
+        ? 30                                             // no well to dive into
+        : Math.max(30, arrive - b.r - TUNE.SAFE_DIVE_PAD);
+    const tx = -uy, ty = ux;                         // prograde (CCW) tangent
+    ap.tPhase += dt;
+
+    // live trip estimate (HUD/debug): brachistochrone over the remaining
+    // height + the dark turn + a circularize allowance
+    ap.eta = 2 * Math.sqrt(Math.max(h, 1) / TUNE.A_EFF) + TUNE.T_TURN + 2;
+
+    // THE STOP PATH (energy form): the path length a full-retro brake needs
+    // to shed v_rel down to V_MATCH, including the kinetic energy gained
+    // falling into the well — shared by the flip test and the coast guard
+    const stopPath = (v2 - TUNE.V_MATCH * TUNE.V_MATCH) / (2 * TUNE.MAIN_ACC)
+        + b.mu * (1 / arrive - 1 / d) / TUNE.MAIN_ACC;
+
+    // engaged at the doorstep and slow (fast travel to the body you are
+    // orbiting, or a short hop): skip the ceremony, let the thrusters work
+    const doorstep = b.kind === 'station'
+        ? h < 2.5 * arrive && v < 60
+        : h < 100 && v < 80;
+    if (ap.phase === 'burn' && doorstep) { ap.phase = 'circularize'; return NO_INPUT; }
+
+
+    if (ap.phase === 'burn') {
+        // THE FLIP ALGEBRA — the energy-form stop path plus the dark-turn
+        // coast lead, against the safe floor. Trip while there is still
+        // room: the engine goes DARK here and the ship coasts the turn.
+        // The AIM GATE guards the geometry: the retro line only reaches the
+        // ring if the velocity's impact parameter (d*|v_t|/v) is near it —
+        // point-aiming converges to exactly `arrive`, so the gate sits loose
+        // (2.5x: it blocks only a catastrophic miss, like a crossing start
+        // mid-null; a modest lateral miss just rotates WHERE on the ring the
+        // ship inserts, which costs nothing). Gravity is central, so a retro
+        // brake can never tighten a miss. At the safe floor the flip fires
+        // regardless — late beats never. A slow wrapped ship (tiny absolute
+        // lateral, <= 40 px/s) counts as aimed too: the thrusters null that
+        // during the arrival regardless of geometry — a ratio test alone is
+        // scale-invariant and would never open for it.
+        const aimed = Math.abs(vtan) * d <= 2.5 * arrive * v || Math.abs(vtan) <= 40;
+        // GO-AROUND: out of room but not aimed — a retro brake from here
+        // would wrap in low and slow (braking bleeds exactly the angular
+        // momentum holding the ship out, and the path digs inside the body).
+        // Arrest the dive instead: main-engine servo to zero relative
+        // velocity, LATCHED — atFloor alone would flip false mid-deceleration
+        // (v*T_LEAD shrinks as v drops) and the ship would cycle without ever
+        // finishing. The latch runs the arrest to completion (v drops to
+        // <= 80) and the THRUSTERS finish — zero, then the radial walk. There
+        // is deliberately no aimed exit: an aimed/arrested toggle mid-arrest
+        // alternated killing and adding velocity — a thrust race. (The slow
+        // unaimed handoff below is latch-gated for the same reason: without
+        // it, engaging fast travel from another planet's orbit — relative
+        // speed 40-60, crossing — skipped the burn entirely and crawled on
+        // thrusters.)
+        if (!aimed && v > 80 && h - safeDive <= stopPath + v * T_LEAD) ap.goAround = true;
+        if (ap.goAround) {
+            if (v <= 80) {
+                ap.goAround = false;
+                ap.phase = 'zero';
+                ap.tPhase = 0;
+                return NO_INPUT;
+            }
+            // minDv 80: near the arrest the correction direction is pure
+            // noise — thrusting on it at main power just pumps speed back in.
+            return velocityServo(s, tv.x, tv.y, { mainOnly: true, mainCos: true, minDv: 80 });
+        }
+        if (v > 15 && aimed && h - safeDive <= stopPath + v * T_LEAD) {
+            ap.phase = 'flip';                           // commit — never flips back
+            ap.hdg = null;
+            ap.tPhase = 0;
+            return NO_INPUT;
+        }
+        return burnSteer(s, b, tv.x, tv.y, t, ap.eta);
+    }
+
+    if (ap.phase === 'flip') {
+        // THE TURN-AROUND: engine dark, thrusters dark, nose onto retrograde
+        // of the live relative velocity. Done when settled on it (or the
+        // 2.5 s cap — the brake's cone keeps the engine dark until aligned,
+        // so an unfinished turn costs coast, not thrust).
+        const want = Math.atan2(-rvy, -rvx);
+        const err = angDiff(want, s.angle);
+        if (v <= 1 || ap.tPhase > 2.5 || (Math.abs(err) < 0.2 && Math.abs(s.av) < 1.2)) {
+            ap.phase = 'brake';
+            ap.tPhase = 0;
+        } else {
+            return { rcs: { x: 0, y: 0 }, rotIn: Math.max(-1, Math.min(1, 4 * err - 2.2 * s.av)), main: false };
+        }
+    }
+
+    if (ap.phase === 'brake') {
+        // THE BRAKE: pure retrograde — nose on (minus) the velocity vector,
+        // engine lit only inside BRAKE_CONE, never a velocity servo. The
+        // heading LATCHES once the vector is small (its direction is noise
+        // down there; chasing it was the arrival spin). Release at V_MATCH:
+        // nearly speed matched, and done with the main engine for this trip.
+        if (v <= TUNE.V_MATCH) {
+            ap.goAround = false;
+            ap.phase = 'zero';
+            ap.tPhase = 0;
+            return NO_INPUT;
+        }
+        // OVERSHOOT: below the insertion radius with the dive already
+        // arrested (closing < 40) but still skimming fast (v > 80 — mostly
+        // tangential), or receding past the body: the original stop point is
+        // behind the ship. Re-target the nearest spot on the ring — the
+        // thruster endgame (zero + radial walk) settles there. Chasing it
+        // with the main engine meant wrapping the body with the nose chasing
+        // a rotating retro vector — the oscillation race. Hard closing dives
+        // (closing >= 40) and hot states (v > 300) stay on the main: the RCS
+        // cannot absorb those safely.
+        if (h < 0 && closing < 40 && v > 80) {
+            ap.goAround = false;
+            ap.phase = 'zero';
+            ap.tPhase = 0;
+            return NO_INPUT;
+        }
+        const want = v > TUNE.V_LATCH || ap.hdg === null
+            ? Math.atan2(-rvy, -rvx)
+            : ap.hdg;
+        ap.hdg = want;
+        const err = angDiff(want, s.angle);
+        const rotIn = Math.max(-1, Math.min(1, 4 * err - 2.2 * s.av));
+        // coast guard, closing only: the flip fired early (odd start) and the
+        // stop would land well short of the ring — cut the engine and glide
+        // until the algebra closes the gap (wide band: one cut at most, no
+        // chatter). The threshold carries the spool deficit the brake owes
+        // (v/SPOOL_UP) — T_LEAD budgets it, so a nominal trip never cuts —
+        // COAST GUARD, hysteretic: an early flip (odd start) would stop well
+        // short of the ring — cut the engine and glide until the algebra
+        // closes the gap. Cut at COAST_BAND, re-ignite at zero slack: a
+        // wrapping brake hovers at the band edge (closing is small there)
+        // and a plain band check flickers the engine dozens of times per
+        // brake. The latch rides through the spool-decay overshoot too —
+        // after the main flag drops the spool keeps decelerating ~0.2 s and
+        // the closing sign flips, which used to re-light the engine mid-glide
+        // — releasing only on spent slack, a real recede (pull back in), or
+        // the thruster walk (v <= 80). The threshold carries the spool
+        // deficit the brake owes (v/SPOOL_UP — T_LEAD budgets it, so a
+        // nominal trip never cuts at all), and the entry is closing-only:
+        // while receding it is exactly backwards (h only grows), so the
+        // engine stays lit and pulls the ship back.
+        const slack = h - safeDive - stopPath - v / TUNE.SPOOL_UP;
+        if (ap.goAround) {
+            if (v <= 80) {
+                ap.goAround = false;
+                ap.phase = 'zero';
+                ap.tPhase = 0;
+                return NO_INPUT;
+            }
+            if (slack > 0 && closing > -150) {
+                return { rcs: { x: 0, y: 0 }, rotIn, main: false };
+            }
+            ap.goAround = false;
+        } else if (closing > 0 && slack > TUNE.COAST_BAND) {
+            ap.goAround = true;
+            return { rcs: { x: 0, y: 0 }, rotIn, main: false };
+        }
+        if (Math.abs(err) > TUNE.BRAKE_CONE) {
+            return { rcs: { x: 0, y: 0 }, rotIn, main: false };
+        }
+        return { rcs: { x: 0, y: 0 }, rotIn, main: true };
+    }
+
+    // THE ZERO: thrusters only, main engine dark for the rest of the trip.
+    // Null the residual relative speed — after a retrograde brake it is the
+    // dive drift, nearly radial, so this reads as a radial thrust. Budgeted
+    // (never chase zero inside a well); the circularize finishes leftovers.
+    // The nose meanwhile slews to prograde — rotation is free.
+    const slewPro = (): number => {
+        const err = angDiff(Math.atan2(ty, tx), s.angle);
+        return Math.max(-1, Math.min(1, 4 * err - 2.2 * s.av));
+    };
+    if (ap.phase === 'zero') {
+        if (v < 5 || ap.tPhase > TUNE.ZERO_SEC) {
+            ap.phase = 'circularize';
+            ap.tPhase = 0;
+        } else {
+            // maxDv keeps the servo in its thruster band for good
+            const inp = velocityServo(s, tv.x, tv.y, { maxDv: 20 });
+            return { rcs: inp.rcs, rotIn: slewPro(), main: false };
+        }
+    }
+
+    // circularize: planets — RCS-only onto a prograde circular orbit at
+    // b.lowOrbit (tangential v_circ + a PD radial walk; prograde always, so
+    // the landing orbit is start-independent). The station is massless: the
+    // same servo walks the ship, matched, into its dock band. maxDv keeps
+    // the servo in its thruster band — the main engine never fires here.
+    if (b.kind === 'station') {
+        if (d <= b.r + TUNE.ST_DOCK_DIST + 20 && v < 5) {
+            ap.active = false;                       // parked, matched, dockable
+            return NO_INPUT;
+        }
+        const inward = Math.max(-60, Math.min(40, d - b.r - 15));
+        const inp = velocityServo(s, tv.x - ux * inward, tv.y - uy * inward, { maxDv: 70, minDv: 12 });
+        return { rcs: inp.rcs, rotIn: slewPro(), main: false };
+    }
+    const vt = Math.sqrt(b.mu / Math.max(d, b.r));
+    const vrNow = rvx * ux + rvy * uy;
+    const vtNow = rvx * tx + rvy * ty;
+    if (Math.abs(d - arrive) < 15
+        && Math.abs(vtNow - vt) < 10
+        && Math.abs(vrNow) < 10
+        && Math.hypot(vtNow - vt, vrNow) < 15) {
+        ap.active = false;                           // near-circular orbit —
+        return NO_INPUT;                             // good enough, coast it
+    }
+    // PD radial walk onto the orbit radius (the D term nulls the approach
+    // speed before the orbit is crossed instead of sailing through it).
+    // minDv widens the servo's hands-off band so the thrusters pulse a few
+    // decisive times instead of buzzing at the tolerance edge. The walk
+    // clamp is +-260 px/s: enough position authority to walk a moderately
+    // short release onto the ring (the brake should deliver much closer).
+    // Hysteresis on the hands-off edge (engage past 28, release under 14)
+    // keeps the thrusters from bang-banging while the state drifts through
+    // the band — the done window sits inside the dead zone.
+    const radialErr = Math.max(-260, Math.min(260, 1.2 * (arrive - d) - 0.7 * vrNow));
+    const wvx = tv.x + tx * vt + ux * radialErr, wvy = tv.y + ty * vt + uy * radialErr;
+    const dvNow = Math.hypot(wvx - s.vx, wvy - s.vy);
+    if (!ap.hold && dvNow > 28) ap.hold = true;
+    else if (ap.hold && dvNow < 14) ap.hold = false;
+    if (!ap.hold) {
+        return { rcs: { x: 0, y: 0 }, rotIn: slewPro(), main: false };
+    }
+    const inp = velocityServo(s, wvx, wvy, { maxDv: 70, minDv: 14 });
+    return { rcs: inp.rcs, rotIn: slewPro(), main: false };
 }
 
 /**

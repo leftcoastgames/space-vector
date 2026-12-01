@@ -12,13 +12,19 @@
   #hub-title { position: fixed; top: 10px; left: 14px; font-size: 13px; letter-spacing: 2px;
                color: #5a82aa; z-index: 10; pointer-events: none; }
   #hub-title b { color: #00ffcc; }
-  #hub-hud { position: fixed; top: 30px; left: 14px; font-size: 12px; color: #3d5a78; z-index: 10; pointer-events: none; }
-  #hub-list { position: fixed; bottom: 12px; left: 14px; font-size: 12px; color: #3d5a78;
+  #hub-hud { position: fixed; top: 30px; left: 14px; font-size: 12px; color: #7a9bbd; z-index: 10; pointer-events: none; }
+  #hub-list { position: fixed; bottom: 12px; left: 14px; font-size: 12px; color: #7a9bbd;
               text-decoration: none; z-index: 10; }
   #hub-list:hover { color: #00ffcc; }
-  #hub-help { position: fixed; bottom: 12px; right: 210px; font-size: 11px; color: #2c415a;
-              z-index: 10; pointer-events: none; text-align: right; }
-  #minimap { position: fixed; right: 14px; bottom: 14px; width: 170px; height: 170px; z-index: 10; }
+  #hub-controls { position: fixed; top: 64px; right: 20px; text-align: right; z-index: 12;
+                  pointer-events: none; font-size: 13px; letter-spacing: 1px;
+                  transition: opacity .4s; }
+  #hub-controls.hide { opacity: 0; }
+  #hub-controls div { color: #c9d1d9; margin: 5px 0; transition: opacity .35s; }
+  #hub-controls div.gone { opacity: 0; }
+  #hub-controls b { color: #00ffcc; }
+  #minimap { position: fixed; right: 14px; bottom: 14px; width: 170px; height: 170px; z-index: 10;
+             cursor: pointer; }
   #hub-prompt { position: fixed; left: 50%; top: 62%; transform: translateX(-50%);
                 font-size: 16px; letter-spacing: 2px; color: #7dffb0; background: rgba(5,10,16,.7);
                 border: 1px solid #2a5a45; padding: 8px 18px; border-radius: 6px;
@@ -47,13 +53,12 @@
   .hub-row.here .hub-name::after { content: " · DOCKED"; color: #7dffb0; }
   .hub-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   .hub-name { color: #c9d1d9; }
-  .hub-meta { margin-left: auto; color: #3d5a78; font-size: 12px; }
+  .hub-meta { margin-left: auto; color: #7a9bbd; font-size: 12px; }
   #menu-actions { display: flex; gap: 8px; margin-top: 14px; }
-  #menu-fast, #menu-close { flex: 1; background: #0a141e; color: #3d5a78; border: 1px solid #1c2c3c;
+  #menu-fast, #menu-close { flex: 1; background: #0a141e; color: #7a9bbd; border: 1px solid #1c2c3c;
              font-family: inherit; font-size: 13px; letter-spacing: 1px; padding: 10px; border-radius: 6px; cursor: pointer; }
   #menu-fast.ready { color: #00ffcc; border-color: #00ffcc; }
   #menu-fast.ready:hover { background: #00ffcc; color: #050a10; }
-  #hub-menu .hub-note { margin-top: 18px; font-size: 11px; color: #2c415a; line-height: 1.7; }
   #hub-pad { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15;
              justify-content: center; gap: 18px; padding: 10px 10px 16px; }
   body.coarse #hub-pad { display: flex; }
@@ -69,7 +74,7 @@
                  transition: opacity .18s ease-out, transform .18s ease-out; }
   #hub-station.open { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
   #hub-station h2 { font-size: 14px; letter-spacing: 3px; color: #34d399; margin: 0 0 14px; }
-  #hub-station label { display: block; font-size: 11px; color: #3d5a78; margin: 12px 0 4px; letter-spacing: 1px; }
+  #hub-station label { display: block; font-size: 11px; color: #7a9bbd; margin: 12px 0 4px; letter-spacing: 1px; }
   #st-name { width: 100%; box-sizing: border-box; background: #0a141e; color: #c9d1d9;
              border: 1px solid #1c2c3c; border-radius: 6px; padding: 9px 10px; font-family: inherit; font-size: 13px; }
   #st-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -81,10 +86,6 @@
   #hub-station button.act:hover { background: #34d399; color: #050a10; }
   #hub-station button.act.numero { color: #ffd76e; border-color: #ffd76e; }
   #hub-station button.act.numero:hover { background: #ffd76e; color: #050a10; }
-  #menu-match { background: #0a141e; color: #3d5a78; border: 1px solid #1c2c3c;
-             font-family: inherit; font-size: 13px; letter-spacing: 1px; padding: 10px; border-radius: 6px; cursor: pointer; }
-  #menu-match.ready { color: #00ffcc; border-color: #00ffcc; }
-  #menu-match.ready:hover { background: #00ffcc; color: #050a10; }
   #fatal { display: none; position: fixed; inset: 0; background: #050a10; z-index: 99; padding: 48px; }
   #fatal.show { display: block; }
   #fatal h1 { font-size: 16px; color: #ff3333; letter-spacing: 2px; }
@@ -98,7 +99,7 @@
 <div id="hub-title">SOLAR <b>SYSTEM</b></div>
 <div id="hub-hud"><span id="hub-hud-speed">0 px/s</span></div>
 <a id="hub-list" href="#" onclick="return simpleList(event)">SIMPLE LIST</a>
-<div id="hub-help">WASD thrust · Q/E rotate · SHIFT engine · SPACE fire · R ping · T match/dock · ESC menu<br>drag = joystick on touch</div>
+<div id="hub-controls"></div>
 <canvas id="minimap" width="170" height="170"></canvas>
 
 <div id="hub-prompt"></div>
@@ -110,12 +111,7 @@
   <div id="menu-items"></div>
   <div id="menu-actions">
     <button id="menu-fast">FAST TRAVEL</button>
-    <button id="menu-match">MATCH SPEED</button>
     <button id="menu-close">CLOSE</button>
-  </div>
-  <div class="hub-note">
-    Innermost planet = newest game. Everything orbits on UTC time — every
-    visitor sees the same sky. Fly over a planet and FIRE to play.
   </div>
 </div>
 
@@ -138,7 +134,7 @@
 
 <div id="fatal">
   <h1>SOLAR SYSTEM UNAVAILABLE</h1>
-  <p style="color:#3d5a78;font-size:13px">The star map could not start. The games are all still here:</p>
+  <p style="color:#7a9bbd;font-size:13px">The star map could not start. The games are all still here:</p>
   <a href="https://lunp.dunaway.io">PERILUNE</a>
   <a href="https://cola.dunaway.io">PLATINUM BELT</a>
   <a href="https://pdef.dunaway.io">POINT DEFENSE</a>
