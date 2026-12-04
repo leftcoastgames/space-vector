@@ -31,6 +31,8 @@ export interface SolarDebug {
     state(): DebugState;
     ship(): ShipState;
     audio(): string;
+    perf(): Record<string, { p50: number; p95: number; p99: number; max: number }>;
+    perfReset(): void;
     board(id: string): string;
 }
 

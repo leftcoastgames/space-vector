@@ -75,7 +75,7 @@
     {
       "name": "K5 spawn: planet-3 circular orbit, station in view, moon clear, stable 10 min",
       "pass": true,
-      "detail": "k5: drift 0.03%, station 90, moon min 305"
+      "detail": "k5: drift 0.03%, station 105, moon min 305"
     },
     {
       "name": "K6 eight planets, R_MAX 22000",
@@ -266,6 +266,26 @@
       "name": "K15 tidal rate is 0 at body-relative rest",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "K16 parked 10 min wakes at radius + circular speed",
+      "pass": true,
+      "detail": "r 270.0 (want 270), v 57.8 (want 57.8)"
+    },
+    {
+      "name": "K16 parked ship never leaves its frame (24 h sweep)",
+      "pass": true,
+      "detail": "worst radius drift 0.0000 px"
+    },
+    {
+      "name": "K16 deep-space park frames on the sun",
+      "pass": true,
+      "detail": "frame null, d 7600"
+    },
+    {
+      "name": "K16 solar park holds its radius over 1 h",
+      "pass": true,
+      "detail": "solar r 7600.0 after 1 h"
     }
   ],
   "world": {

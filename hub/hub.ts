@@ -7,6 +7,7 @@
 import {
     BODIES, TUNE, TORUS, wrapDelta, type Autopilot, type BodyDef, bodyById, bodyPos, bodyVel,
     isCaptured, predictPath, spawnPoint, soiAt, stepShip, autopilotStep, tidalRate, angDiff,
+    parkSnapshot, parkState, type Park,
     velocityServo, type InputFrame, type PredPath, type ShipState,
     inBelt, beltSpeed, beltTarget,
 } from './system.js';
@@ -87,6 +88,10 @@ class HubScene extends Phaser.Scene {
     declare dockedTo: string | null;
     declare dockLocal: { x: number; y: number };
     declare dockRelAngle: number;
+    declare park: Park | null;
+    declare lastT: number;
+    declare perfBuf: Record<string, Float32Array>;
+    declare perfIdx: number;
     declare ping: Ping;
     declare bodyHighlight: Map<string, number>;
     declare ghosts: Ghost[];
@@ -126,6 +131,8 @@ class HubScene extends Phaser.Scene {
         this.dockedTo = null;
         this.dockLocal = { x: 0, y: 0 };
         this.dockRelAngle = 0;
+        this.park = null;
+        this.lastT = Date.now() / 1000;
         this.ping = { active: false, x: 0, y: 0, r: 0 };
         this.bodyHighlight = new Map();
         this.menuOpen = false;
@@ -134,6 +141,11 @@ class HubScene extends Phaser.Scene {
         this.stationOpen = false;
         this.promptBody = null;
         this.fpsSmooth = 60;
+        this.perfBuf = {};
+        this.perfIdx = 0;
+        for (const k of ['sim', 'predict', 'stars', 'belt', 'sun', 'bodies', 'dom', 'flare']) {
+            this.perfBuf[k] = new Float32Array(600);
+        }
         this.rcsFired = [];
         this.pred = { pts: [], closed: false, escape: false, replanT: 0 };
         this.menuUsed = false;
@@ -215,6 +227,19 @@ class HubScene extends Phaser.Scene {
             },
             audio(): string {
                 return scene.snd.ctx ? scene.snd.ctx.state : 'none';
+            },
+            perf(): Record<string, { p50: number; p95: number; p99: number; max: number }> {
+                const out: Record<string, { p50: number; p95: number; p99: number; max: number }> = {};
+                for (const k of Object.keys(scene.perfBuf)) {
+                    const arr = [...scene.perfBuf[k]];
+                    arr.sort((a, b) => a - b);
+                    const q = (p: number): number => arr[Math.min(arr.length - 1, Math.floor(p * arr.length))];
+                    out[k] = { p50: q(0.5), p95: q(0.95), p99: q(0.99), max: arr[arr.length - 1] };
+                }
+                return out;
+            },
+            perfReset(): void {
+                for (const k of Object.keys(scene.perfBuf)) scene.perfBuf[k].fill(0);
             },
             board(id: string): string {
                 const b = scene.boards.get(id);
@@ -496,6 +521,11 @@ class HubScene extends Phaser.Scene {
         if (!b.hubPath) return;
         this.ap = null;                       // opening a game ends any autopilot
         this.overlayGame = b;
+        // POSITION SAVER: the ship parks for the whole game session — derived
+        // from a snapshot (a circular ride around its current frame) instead
+        // of integrating, so it is exactly where its orbit says when the
+        // player comes back. Stations keep the rigid dock instead.
+        this.park = parkSnapshot(this.ship, Date.now() / 1000);
         this.input2.setInputLocked(true);     // the hub's own flight idles underneath
         this.snd.duck(true);
         const f = this.overlayFrame();
@@ -545,6 +575,7 @@ class HubScene extends Phaser.Scene {
         this.overlayPaused = false;
         this.overlayGame = null;
         this.overlayBooted = null;
+        this.park = null;                     // unpark: resume on the derived state
         window.clearTimeout(this.bootTimer);
         this.disarmEnd();
         this.setOverlayState('paused');   // chip hidden: no game
@@ -1079,7 +1110,32 @@ class HubScene extends Phaser.Scene {
     override update(_time: number, delta: number): void {
         const dt = Math.min(delta / 1000, TUNE.DT_MAX);
         const t = Date.now() / 1000;
+        const pSim = performance.now();
         this.fpsSmooth += ((1000 / Math.max(delta, 1)) - this.fpsSmooth) * 0.05;
+
+        // POSITION SAVER: while a game scene is open the ship is DERIVED from
+        // its park snapshot (a circular ride around its frame), never
+        // integrated. And any frame GAP — a backgrounded tab freezes rAF
+        // while the ephemerides run on wall clock — reconciles the stale
+        // state through the same saver, so the integrated ship can never
+        // fall out of sync with the moving sky.
+        if (this.park) {
+            const st = parkState(this.park, t - dt);
+            this.ship.x = st.x;
+            this.ship.y = st.y;
+            this.ship.vx = st.vx;
+            this.ship.vy = st.vy;
+            this.ship.angle += st.dAng * dt;
+            this.ship.spool = Math.max(0, this.ship.spool - TUNE.SPOOL_DOWN * dt);
+        } else if (!this.dockedTo && t - this.lastT > 0.12) {
+            const st = parkState(parkSnapshot(this.ship, this.lastT), t - dt);
+            this.ship.x = st.x;
+            this.ship.y = st.y;
+            this.ship.vx = st.vx;
+            this.ship.vy = st.vy;
+            this.ship.angle += st.dAng * (t - dt - this.lastT);
+        }
+        this.lastT = t;
 
         const poll = this.input2.poll();
         let frame: InputFrame = poll.frame;
@@ -1239,15 +1295,6 @@ class HubScene extends Phaser.Scene {
             }
         }
 
-        // BELT PLAY: while a belt round is open the ship rides the local
-        // Kepler speed — matched to the rocks, it never drifts out
-        if (this.overlayGame && this.overlayGame.kind === 'belt' && !this.overlayPaused && inBelt(this.ship.x, this.ship.y)) {
-            const r = Math.hypot(this.ship.x, this.ship.y) || 1;
-            const w = beltSpeed(r);
-            this.ship.vx = (-this.ship.y / r) * w;
-            this.ship.vy = (this.ship.x / r) * w;
-        }
-
         // fire / ping edges
         if (poll.ping) {
             this.ping = { active: true, x: this.ship.x, y: this.ship.y, r: 0 };
@@ -1320,17 +1367,28 @@ class HubScene extends Phaser.Scene {
         this.pred.replanT -= dt;
         if (this.pred.replanT <= 0) {
             this.pred.replanT = 0.15;
+            const pPred = performance.now();
             const pred: PredPath = predictPath(this.ship, t);
             this.pred.pts = pred.pts;
             this.pred.closed = pred.closed;
+            this.perfPush('predict', performance.now() - pPred);
         }
 
+        this.perfPush('sim', performance.now() - pSim);
         this.render(t, frame);
+        this.perfIdx = (this.perfIdx + 1) % 600;
+    }
+
+    /** PROFILING: per-frame phase cost (ms) into a 600-frame ring buffer.
+     * Observational only — ~2 performance.now() calls per phase per frame. */
+    private perfPush(name: string, ms: number): void {
+        this.perfBuf[name][this.perfIdx] = ms;
     }
 
     private render(t: number, frame: InputFrame): void {
         const g = this.worldGfx;
         g.clear();
+        let pm = performance.now();
 
         // camera: follow + speed zoom (ceiling 0.7 so a parked ship still
         // frames the station 300 px ahead)
@@ -1341,9 +1399,15 @@ class HubScene extends Phaser.Scene {
         cam.setZoom(cam.zoom + (wantZoom - cam.zoom) * 0.04);
 
         drawStarfield(g, cam.worldView, t, cam.zoom, this.ship.vx, this.ship.vy, sunSwamp(cam.worldView));
+        this.perfPush('stars', performance.now() - pm);
+        pm = performance.now();
         drawBelt(g, cam.worldView, t);
         drawComet(g, t);
+        this.perfPush('belt', performance.now() - pm);
+        pm = performance.now();
         this.drawSunPass(t, cam);
+        this.perfPush('sun', performance.now() - pm);
+        pm = performance.now();
 
         // SOI boundaries near the ship or its predicted path
         const soiNear = new Set<string>();
@@ -1443,6 +1507,8 @@ class HubScene extends Phaser.Scene {
         drawRcsPlumes(g, this.rcsFired, t);
         drawEngineFlame(g, this.ship.x, this.ship.y, this.ship.angle, this.ship.spool, t);
         drawHull(g, this.ship.x, this.ship.y, this.ship.angle, this.shipColor, false);
+        this.perfPush('bodies', performance.now() - pm);
+        pm = performance.now();
 
         // DOM overlays
         const prompt = document.getElementById('hub-prompt');
@@ -1467,7 +1533,10 @@ class HubScene extends Phaser.Scene {
 
         this.snd.setEngine(this.ship.spool);
         this.snd.setRcs(this.rcsFired.length > 0);
+        this.perfPush('dom', performance.now() - pm);
+        pm = performance.now();
         this.drawFlare(t);
+        this.perfPush('flare', performance.now() - pm);
     }
 }
 

@@ -21,6 +21,7 @@ const {
     BODIES, MU_SUN, R_MAX, TORUS, DAY, spawnPoint, bodyPos, bodyVel, bodyById,
     wrapPos, wrapDelta, stepShip, predictPath, isCaptured, TUNE,
     BELT_R0, BELT_R1, inBelt, beltSpeed, beltTarget, cometPos, tidalRate,
+    parkSnapshot, parkState,
 } = sys;
 
 const asserts = [];
@@ -308,6 +309,43 @@ for (const sid of ['customization', 'numero']) {
        `cw ${cw.toFixed(4)}, ccw ${ccw.toFixed(4)}, want +-${want.toFixed(4)} rad/s`);
     const rest = { x: cp.x + r0, y: cp.y, vx: cv.x, vy: cv.y, angle: 0, av: 0, spool: 0 };
     ok('K15 tidal rate is 0 at body-relative rest', tidalRate(rest, cap, ts) === 0);
+}
+
+// K16 position saver: a parked ship DERIVES — a circular orbit parked for 10
+// minutes wakes at its exact radius and speed, a parked ship can NEVER leave
+// its frame's SOI for any gap length, and a deep-space (sun-frame) park
+// holds its solar radius.
+{
+    const ts = T0 + 2100;
+    const cap = byId('phix');
+    const cp = bodyPos(cap, ts), cv = bodyVel(cap, ts);
+    const r0 = cap.lowOrbit;
+    const vc = Math.sqrt(cap.mu / r0);
+    const orb = { x: cp.x + r0, y: cp.y, vx: cv.x, vy: cv.y + vc, angle: 0, av: 0, spool: 0 };
+    const park = parkSnapshot(orb, ts);
+    const wake = parkState(park, ts + 600);
+    const wakeRad = Math.hypot(wake.x - bodyPos(cap, ts + 600).x, wake.y - bodyPos(cap, ts + 600).y);
+    const wakeV = Math.hypot(wake.vx - bodyVel(cap, ts + 600).x, wake.vy - bodyVel(cap, ts + 600).y);
+    ok('K16 parked 10 min wakes at radius + circular speed',
+       Math.abs(wakeRad - r0) < 0.5 && Math.abs(wakeV - vc) < 0.5,
+       `r ${wakeRad.toFixed(1)} (want ${r0}), v ${wakeV.toFixed(1)} (want ${vc.toFixed(1)})`);
+    let worst = -1e9;
+    for (let dt = 0; dt <= 86400; dt += 600) {
+        const st = parkState(park, ts + dt);
+        const rr = Math.hypot(st.x - bodyPos(cap, ts + dt).x, st.y - bodyPos(cap, ts + dt).y);
+        worst = Math.max(worst, Math.abs(rr - park.d));
+    }
+    ok('K16 parked ship never leaves its frame (24 h sweep)',
+       worst < 0.5, `worst radius drift ${worst.toFixed(4)} px`);
+    // deep space: framed on the sun, holds its solar radius
+    const deep = { x: 7600, y: 0, vx: 0, vy: Math.sqrt(MU_SUN / 7600), angle: 0, av: 0, spool: 0 };
+    const dp = parkSnapshot(deep, ts);
+    ok('K16 deep-space park frames on the sun', dp.frameId === null && Math.abs(dp.d - 7600) < 1,
+       `frame ${dp.frameId}, d ${dp.d.toFixed(0)}`);
+    const dw = parkState(dp, ts + 3600);
+    const dRad = Math.hypot(dw.x, dw.y);
+    ok('K16 solar park holds its radius over 1 h', Math.abs(dRad - 7600) < 1,
+       `solar r ${dRad.toFixed(1)} after 1 h`);
 }
 
 const pass = asserts.every((a) => a.pass);

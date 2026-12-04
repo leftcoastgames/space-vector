@@ -643,6 +643,35 @@ try {
            `rel angle ${rel1.toFixed(3)} -> ${rel2.toFixed(3)} rad, pixel ${pix(s1).toFixed(1)} -> ${pix(s2).toFixed(1)} px`);
     }
 
+    // S19: TAB-AWAY POSITION SAVER — a backgrounded tab freezes rAF while
+    // the ephemerides run on wall clock. Jump the page's clock forward a
+    // full minute while parked in orbit around planet 3: the position saver
+    // must reconcile the stale ship so it wakes STILL in its orbit, not in
+    // deep space where the planet used to be.
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+    {
+        const p3 = BODIES.find((b) => b.id === 'pointdefense');
+        await placeNear(p3, p3.lowOrbit, Math.sqrt(p3.mu / p3.lowOrbit), 0);
+        await page.evaluate(() => {
+            window.__realNow = Date.now.bind(Date);
+            Date.now = () => window.__realNow() + 60000;   // the tab was away a minute
+        });
+        await page.waitForTimeout(600);
+        const s19 = await page.evaluate(() => {
+            const sh = window.solarDebug.ship();
+            return { x: sh.x, y: sh.y, now: Date.now() / 1000 };
+        });
+        await page.evaluate(() => { Date.now = window.__realNow; });
+        const pNow = bodyPos(p3, s19.now);
+        const rad = Math.hypot(s19.x - pNow.x, s19.y - pNow.y);
+        ok('S19 tab-away: the ship wakes STILL in its orbit (position saver)',
+           Math.abs(rad - p3.lowOrbit) < 3,
+           `orbit radius ${rad.toFixed(0)} px after a 60 s clock jump (want ${p3.lowOrbit})`);
+        await page.reload({ waitUntil: 'load' });
+        await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+    }
+
     // S16: both dev servers must alias the hub routes. serve.sh runs
     // devserver.mjs over deploy/ verbatim — without the route table every game
     // whose folder name differs from its hubPath 404s inside the overlay (only

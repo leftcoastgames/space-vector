@@ -355,7 +355,13 @@ export function spawnPoint(t: number): { x: number; y: number; vx: number; vy: n
     const aSt = Math.atan2(sp.y - c.y, sp.x - c.x);
     const ORBIT_R = st.orbitR;             // ride the station's orbit
     const spread = (80 * Math.PI) / 180;   // the in-view arc around the station
-    const a = aSt + (Math.random() * 2 - 1) * spread;
+    let off = (Math.random() * 2 - 1) * spread;
+    // never spawn inside the station's dock-approach bubble (60 px): a
+    // degenerate on-top-of-the-station spawn trips the doorstep skip at
+    // t = 0 and reads as a dock, not a spawn
+    const min = 60 / ORBIT_R;
+    if (Math.abs(off) < min) off = (off < 0 ? -1 : 1) * min;
+    const a = aSt + off;
     const w = Math.sqrt(p3.mu / (ORBIT_R * ORBIT_R * ORBIT_R));
     const v = w * ORBIT_R;
     return {
@@ -387,6 +393,56 @@ export function tidalRate(s: ShipState, body: BodyDef, t: number): number {
     const rvx = s.vx - v.x, rvy = s.vy - v.y;
     const d2 = rx * rx + ry * ry;
     return d2 > 1 ? (rx * rvy - ry * rvx) / d2 : 0;
+}
+
+/** THE POSITION SAVER — a parked ship's frame + circular ride. `frameId` is
+ * the containing SOI body (null: deep space, framed on the sun), `d` the
+ * snapshot radius in that frame, `sgn` the ship's own orbit sense. While
+ * parked the ship's state is DERIVED (below), never integrated: the frame's
+ * motion carries it, so a backgrounded tab or an open game scene can never
+ * strand it in deep space — and it can only ever wake inside the frame it
+ * parked in (a nested SOI may sweep over it; patched conics takes over). */
+export interface Park {
+    frameId: string | null;
+    d: number;
+    ang0: number;
+    sgn: number;
+    t0: number;
+}
+
+/** Freeze the ship into a park snapshot at time t. */
+export function parkSnapshot(s: ShipState, t: number): Park {
+    const frame = soiAt(s.x, s.y, t);
+    const p = frame ? bodyPos(frame, t) : { x: 0, y: 0 };
+    const v = frame ? bodyVel(frame, t) : { x: 0, y: 0 };
+    const rx = s.x - p.x, ry = s.y - p.y;
+    const rvx = s.vx - v.x, rvy = s.vy - v.y;
+    const d = Math.hypot(rx, ry) || 1;
+    const cross = rx * rvy - ry * rvx;
+    return { frameId: frame ? frame.id : null, d, ang0: Math.atan2(ry, rx), sgn: cross >= 0 ? 1 : -1, t0: t };
+}
+
+/** Derive the parked state at time t: the frame's position plus a circular
+ * ride at the snapshot radius and Kepler rate, in the ship's own orbit
+ * sense. `dAng` is the per-second nose advance (the tidal lock while
+ * parked). Exact for circular orbits; eccentric ones wake circularized at
+ * the snapshot radius. */
+export function parkState(park: Park, t: number): { x: number; y: number; vx: number; vy: number; dAng: number } {
+    const frame = park.frameId ? BODIES.find((q) => q.id === park.frameId) : null;
+    const mu = frame ? frame.mu : MU_SUN;
+    const p = frame ? bodyPos(frame, t) : { x: 0, y: 0 };
+    const v = frame ? bodyVel(frame, t) : { x: 0, y: 0 };
+    const vc = Math.sqrt(mu / park.d);
+    const w = (park.sgn * vc) / park.d;
+    const a = park.ang0 + w * (t - park.t0);
+    const tx = -Math.sin(a) * park.sgn, ty = Math.cos(a) * park.sgn;
+    return {
+        x: p.x + Math.cos(a) * park.d,
+        y: p.y + Math.sin(a) * park.d,
+        vx: v.x + tx * vc,
+        vy: v.y + ty * vc,
+        dAng: w,
+    };
 }
 
 /** Solar-frame delta between two points on the disc: plain subtraction —
