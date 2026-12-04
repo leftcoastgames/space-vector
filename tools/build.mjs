@@ -24,6 +24,7 @@ import { GAMES, remoteOf } from './games.mjs';
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..');
 const DEPLOY = join(ROOT, 'deploy');
+const EMBED_SRC = join(TOOLDIR, 'embed', 'sv-embed.js');
 const TSC = join(ROOT, 'node_modules', '.bin', 'tsc');
 
 let games = GAMES.map((g) => g.dir);
@@ -75,6 +76,15 @@ for (const dir of games) {
         assets++;
     }
 
+    // the embed contract ships with every game (byte-identical copies;
+    // embedtest.mjs verifies), never with the hub itself — and a PARTIAL
+    // build must still refresh the copies in the games it didn't stage,
+    // or their contracts go stale (the "only phix loads" class of bug)
+    if (dir !== 'hub') {
+        copyFileSync(EMBED_SRC, join(outDir, 'sv-embed.js'));
+        assets++;
+    }
+
     // sanity: the staged folder must be exactly modules + runtime assets
     const leaks = readdirSync(outDir).filter((f) => f.endsWith('.ts') || f === 'tsconfig.json');
     if (leaks.length) {
@@ -85,6 +95,16 @@ for (const dir of games) {
 
     const mods = readdirSync(outDir).filter((f) => f.endsWith('.js') && f !== 'phaser4.min.js').length;
     console.log(`deploy/${remote.padEnd(13)} ${String(mods).padStart(2)} modules + ${assets} assets   (${dir}/ -> ${Date.now() - t0} ms)`);
+}
+
+// refresh the embed contract in EVERY staged game deploy — even ones this run
+// didn't build — so a partial build can never leave a stale contract behind
+for (const g of GAMES) {
+    if (g.dir === 'hub') continue;
+    const outDir = join(DEPLOY, g.remote);
+    if (existsSync(outDir)) {
+        copyFileSync(EMBED_SRC, join(outDir, 'sv-embed.js'));
+    }
 }
 
 // site/ ships verbatim (Dockerfile included — the compose file builds ./site)

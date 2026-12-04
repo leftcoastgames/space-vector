@@ -27,6 +27,7 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
 fi
 
 echo "  Portal:                 http://localhost:${PORT}/  (dev-only page, never ships)"
+echo "  Hub (game overlay):     http://localhost:${PORT}/hub/  — games open at their /lunp/ /cola/ /pdef/ /phix/ routes"
 # dir + the folder it ships as on the server (deploy/<remote>/, and the local
 # URL while serve.sh is running). Update this map (and deploy.sh GAMES, and
 # tools/games.mjs) when a new game ships.
@@ -52,4 +53,4 @@ for row in "phix phix" "pointdefense pointdefense" "perilune lunarpatrol" "plati
 done
 echo ""
 echo "Press Ctrl+C to stop."
-exec node tools/devserver.mjs "${PORT}"
+exec node --watch tools/devserver.mjs "${PORT}"

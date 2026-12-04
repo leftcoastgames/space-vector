@@ -10,10 +10,11 @@
 // Usage: node tools/devserver.mjs [port]     (default 8000; npm run build first)
 
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, extname, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadRoutes, matchRoute } from './routes.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = join(REPO, 'deploy');
@@ -22,6 +23,20 @@ const PORT = Number(process.argv[2]) || 8000;
 if (!existsSync(ROOT)) {
     console.error(`devserver: ${ROOT} does not exist — run npm run build first.`);
     process.exit(1);
+}
+// the hub's overlay opens games at their hubPath (/lunp/ …); those must alias
+// to the deploy folders here exactly like nginx does on the server.
+// Live: the table reloads whenever deploy/hub/system.js changes on disk — a
+// rebuild that adds a planet updates the routes with no server restart.
+let ROUTES = await loadRoutes(ROOT);
+let ROUTES_MTIME = 0;
+try { ROUTES_MTIME = (await stat(join(ROOT, 'hub', 'system.js'))).mtimeMs; } catch { /* not staged */ }
+async function routes() {
+    try {
+        const { mtimeMs } = await stat(join(ROOT, 'hub', 'system.js'));
+        if (mtimeMs !== ROUTES_MTIME) { ROUTES_MTIME = mtimeMs; ROUTES = await loadRoutes(ROOT); }
+    } catch { /* keep the last good table */ }
+    return ROUTES;
 }
 
 const MIME = {
@@ -43,9 +58,14 @@ const server = createServer(async (req, res) => {
         if (path.endsWith('/')) path += 'index.html';
         path = normalize(path).replace(/^(\.\.[/\\])+/, '');
         // the portal lives outside deploy/ (never ships); everything else is
-        // the staged build
+        // the staged build — with the hub's game routes aliased to their
+        // deploy folders (the overlay opens /lunp/, not /lunarpatrol/)
         const portal = path === '/index.html';
-        const file = portal ? join(REPO, 'index.html') : join(ROOT, path);
+        const hit = matchRoute(await routes(), path);
+        const file = portal
+            ? join(REPO, 'index.html')
+            : hit ? join(ROOT, hit.remote, hit.rest)
+                  : join(ROOT, path);
         if (!portal && !file.startsWith(ROOT)) throw new Error('forbidden');
         const body = await readFile(file);
         res.writeHead(200, {
@@ -61,5 +81,6 @@ const server = createServer(async (req, res) => {
 
 server.listen(PORT, '127.0.0.1', () => {
     console.log(`Serving ${ROOT} (== server:~/opt/web/) at http://localhost:${PORT}/ (no-store)`);
+    console.log(`  routes: ${Object.keys(ROUTES).join(' ')}`);
     console.log('Press Ctrl+C to stop.');
 });
