@@ -1,7 +1,7 @@
 // Window bridge for index.html (boot fallback) and the title-screen debug
 // handle used by the smoke test and the devkit harnesses.
 
-import type { ShipState } from './ship.js';
+import type { ShipState } from './system.js';
 
 /** Debug state fields (smoke + harness probes). */
 export interface DebugState {
@@ -25,13 +25,25 @@ export interface DebugState {
     overlayGame: string | null;
     overlayPaused: boolean;}
 
+/** One profiling phase's distribution (solarDebug.perf()). Percentiles are
+ * over REAL samples only — `n` is the number of pushes since perfReset. */
+export interface PerfSummary {
+    n: number;
+    mean: number;
+    p50: number;
+    p95: number;
+    p99: number;
+    max: number;
+}
+
 /** The debug handle installed by the hub scene once the ship exists. */
 export interface SolarDebug {
     scene(): unknown;
     state(): DebugState;
     ship(): ShipState;
     audio(): string;
-    perf(): Record<string, { p50: number; p95: number; p99: number; max: number }>;
+    renderer(): string;
+    perf(): Record<string, PerfSummary>;
     perfReset(): void;
     board(id: string): string;
 }

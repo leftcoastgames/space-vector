@@ -1,6 +1,32 @@
-// perftest — the potato profile: 4 renderer/CPU passes x 7 scenes, per-phase
-// frame timings from the hub's own ring buffer (solarDebug.perf). REPORT-ONLY:
-// prints the table + writes results/perftest.json, gates nothing yet.
+#!/usr/bin/env node
+// perftest — the potato profile: 4 renderer/CPU passes x 9 scenes against the
+// hub (deploy/hub). Per scene it records:
+//   - real rAF frame cadence, sampled by an in-page recorder (fps + interval
+//     percentiles — independent of Phaser, so a parked hub loop shows up as
+//     an update-count gap against the rAF frame count)
+//   - the hub's per-phase ring buffer (solarDebug.perf): sim / predict /
+//     stars / belt / sun / pred / planets / labels / ships / dom / flare,
+//     percentiles over REAL samples only (n since perfReset)
+//   - the Phaser render pass (postrender hook): the tessellate+raster cost
+//     software GL pays AFTER update() — invisible to the JS timers
+//   - CDP Performance metrics deltas (task/script/layout/style, heap)
+//   - a sampled CPU profile (.cpuprofile per scene, DevTools-openable) for
+//     the potato + baseline passes, summarized here by self time + category
+// plus a fixed JS calibration probe per scene, proving the CPU throttle was
+// actually active when the numbers were taken (the old overlay scene read
+// 60 fps under the potato pass and nothing could say why).
+//
+// REPORT-ONLY by default: prints tables and writes results/perftest.json,
+// results/perfreport.md and results/profiles/*.cpuprofile. --gate turns the
+// run into a pass/fail check: potato >= 30 fps and frame p95 <= 34 ms in
+// every scene (except the overlay scene, whose hub loop legitimately parks),
+// baseline >= 55 fps.
+//
+// Usage:
+//   node tools/hub-devkit/harness/perftest.mjs [--gate] [--seconds 10]
+//        [--passes potato,baseline] [--scenes idle-spawn,belt] [--no-profile]
+//        [--port 8198]
+
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -10,10 +36,29 @@ import { fileURLToPath } from 'node:url';
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..', '..', '..');
 const OUTDIR = join(TOOLDIR, 'results');
+const PROFILES = join(OUTDIR, 'profiles');
 mkdirSync(OUTDIR, { recursive: true });
+mkdirSync(PROFILES, { recursive: true });
+
+let seconds = 10;
+let gate = false;
+let profile = true;
+let port = 8198;
+let passArg = null;
+let sceneArg = null;
+for (let i = 2; i < process.argv.length; i++) {
+    const a = process.argv[i];
+    if (a === '--gate') gate = true;
+    else if (a === '--seconds') seconds = Number(process.argv[++i]);
+    else if (a === '--passes') passArg = process.argv[++i].split(',');
+    else if (a === '--scenes') sceneArg = process.argv[++i].split(',');
+    else if (a === '--no-profile') profile = false;
+    else if (a === '--port') port = Number(process.argv[++i]);
+    else { console.error(`perftest: unknown arg ${a}`); process.exit(2); }
+}
+
 const sys = await import('file://' + join(ROOT, 'deploy', 'hub', 'system.js'));
-const PORT = 8198;
-const server = spawn('node', ['tools/hub-devkit/serve.mjs', 'deploy', String(PORT)], { cwd: ROOT, stdio: 'ignore' });
+const server = spawn('node', ['tools/hub-devkit/serve.mjs', 'deploy', String(port)], { cwd: ROOT, stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 1500));
 
 const PASSES = [
@@ -21,16 +66,112 @@ const PASSES = [
     { name: 'softwareGL only', args: ['--disable-gpu'], throttle: 1 },
     { name: 'cpu4x only', args: [], throttle: 4 },
     { name: 'baseline', args: [], throttle: 1 },
-];
-const SCENES = ['idle-spawn', 'fast-flight', 'belt', 'sun-near', 'menu', 'overlay', 'ghosts12'];
+].filter((p) => !passArg || passArg.some((x) => x.trim() && p.name.toLowerCase().startsWith(x.trim().toLowerCase())));
+const SCENES = ['idle-spawn', 'fast-flight', 'belt', 'sun-near', 'menu', 'overlay', 'ghosts12', 'docked', 'autopilot']
+    .filter((s) => !sceneArg || sceneArg.includes(s));
+const PROFILE_PASSES = profile
+    ? PASSES.filter((p) => p.name.startsWith('potato') || p.name === 'baseline').map((p) => p.name)
+    : [];
+const NO_FPS_GATE = new Set(['overlay']);   // the hub loop legitimately parks under a game
+const GATES = { potato: { minFps: 30, maxFrameP95: 34 }, baseline: { minFps: 55 } };
+// JS phases measured inside update(); 'predict' is a SUBSET of 'sim' (the
+// replan runs between pSim's start and its push) — never add it to totals.
+const JS_PHASES = ['sim', 'pred', 'stars', 'belt', 'sun', 'planets', 'labels', 'ships', 'dom', 'flare'];
 
+// ---------------------------------------------------------------- stats --
+const pct = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : 0);
+const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
+
+function intervalStats(raf, w0, w1) {
+    const ivs = [];
+    for (let i = 1; i < raf.length; i++) {
+        const dts = raf[i] - raf[i - 1];
+        if (raf[i] >= w0 && raf[i] <= w1 && dts > 0 && dts < 5000) ivs.push(dts);
+    }
+    const sorted = [...ivs].sort((a, b) => a - b);
+    const mean = ivs.length ? ivs.reduce((a, b) => a + b, 0) / ivs.length : 0;
+    return {
+        frames: ivs.length,
+        fps: ivs.length ? round((ivs.length * 1000) / Math.max(1, w1 - w0), 1) : 0,
+        mean: round(mean, 2),
+        p50: round(pct(sorted, 0.5), 2),
+        p95: round(pct(sorted, 0.95), 2),
+        p99: round(pct(sorted, 0.99), 2),
+        max: sorted.length ? round(sorted[sorted.length - 1], 2) : 0,
+    };
+}
+
+// ------------------------------------------------------- cpu profiles ---
+function shortUrl(url) {
+    return url ? url.replace(/^https?:\/\/[^/]+\//, '') : '';
+}
+
+function categoryOf(cf) {
+    const fn = cf.functionName || '(anonymous)';
+    if (fn === '(garbage collector)') return 'GC';
+    if (fn === '(idle)') return 'idle';
+    if (fn === '(program)') return 'native';
+    const url = cf.url || '';
+    if (url.endsWith('/system.js')) return 'hub sim (system.ts)';
+    if (url.endsWith('/render.js')) return 'hub draw (render.ts)';
+    if (url.endsWith('/hub.js')) return 'hub scene (hub.ts)';
+    if (url.endsWith('/input.js') || url.endsWith('/sound.js') || url.endsWith('/names.js')) return 'hub glue';
+    if (url.includes('phaser')) return 'phaser';
+    return url ? 'other' : 'browser';
+}
+
+function summarizeProfile(profile, topN) {
+    const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+    const self = new Map();     // node id -> self microseconds
+    const cat = new Map();      // category -> microseconds
+    let totalUs = 0;
+    const samples = profile.samples || [];
+    const deltas = profile.timeDeltas || [];
+    for (let i = 0; i < samples.length; i++) {
+        const node = byId.get(samples[i]);
+        const dt = deltas[i] || 0;
+        if (!node) continue;
+        self.set(node.id, (self.get(node.id) || 0) + dt);
+        const c = categoryOf(node.callFrame);
+        cat.set(c, (cat.get(c) || 0) + dt);
+        totalUs += dt;
+    }
+    const top = [...self.entries()]
+        .map(([id, us]) => {
+            const cf = byId.get(id).callFrame;
+            return {
+                fn: cf.functionName || '(anonymous)',
+                at: `${shortUrl(cf.url)}:${(cf.lineNumber || 0) + 1}`,
+                ms: round(us / 1000, 1),
+                pct: totalUs ? round((us / totalUs) * 100, 1) : 0,
+            };
+        })
+        .filter((x) => x.fn !== '(idle)')
+        .sort((a, b) => b.ms - a.ms)
+        .slice(0, topN);
+    const categories = [...cat.entries()]
+        .map(([k, us]) => ({ cat: k, ms: round(us / 1000, 1), pct: totalUs ? round((us / totalUs) * 100, 1) : 0 }))
+        .sort((a, b) => b.ms - a.ms);
+    return { totalMs: round(totalUs / 1000, 1), top, categories };
+}
+
+// ------------------------------------------------------------ harness ---
 async function boot(page, ghosts) {
-    await page.goto(`http://127.0.0.1:${PORT}/hub/?ghosts=${ghosts}`, { waitUntil: 'load', timeout: 30000 });
+    await page.goto(`http://127.0.0.1:${port}/hub/?ghosts=${ghosts}`, { waitUntil: 'load', timeout: 30000 });
     await page.waitForFunction('window.solarBooted === true', null, { timeout: 30000 });
+    // in-page rAF recorder — the true presentation cadence
+    await page.evaluate(() => {
+        window.__raf = [];
+        const loop = (ts) => {
+            if (window.__raf.length > 8000) window.__raf.length = 0;
+            window.__raf.push(ts);
+            requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+    });
 }
 
 async function setScene(page, scene) {
-    const M = sys.BODIES.find((b) => b.id === 'pointdefense');
     const mk = (x, y, vx, vy) => page.evaluate(([px, py, pvx, pvy]) => {
         const s = window.solarDebug.ship();
         s.x = px; s.y = py; s.vx = pvx; s.vy = pvy; s.angle = Math.PI / 2; s.av = 0; s.spool = 0;
@@ -52,6 +193,40 @@ async function setScene(page, scene) {
         case 'sun-near':
             await mk(1500, 0, 0, Math.sqrt(sys.MU_SUN / 1500));
             break;
+        case 'docked': {
+            // Teleport onto the customization station's doorstep at its own
+            // velocity, then dock THROUGH THE SCENE — the same dockAt the T
+            // key drives (synthetic keypresses raced the capture too often
+            // for a headless harness).
+            const st = sys.BODIES.find((b) => b.id === 'customization');
+            const t = Date.now() / 1000;
+            const p = sys.bodyPos(st, t);
+            const v = sys.bodyVel(st, t);
+            await mk(p.x + 30, p.y, v.x, v.y);
+            await page.waitForTimeout(300);             // capture settles
+            await page.evaluate(() => {
+                const sc = window.solarDebug.scene();
+                sc.dockAt(sc.menuBodies.find((x) => x.id === 'customization'));
+            });
+            const docked = await page.waitForFunction(() => window.solarDebug.state().dockedTo === 'customization', null, { timeout: 2000 })
+                .then(() => true).catch(() => false);
+            if (!docked) console.log('  [warn] docked scene: dock did not engage');
+            break;
+        }
+        case 'autopilot': {
+            // Fast travel to menuSel 0 through the scene — the same
+            // startFastTravel the ESC-menu Enter drives (synthetic
+            // Escape/Enter raced the focus too often for a headless harness).
+            await page.evaluate(() => {
+                const sc = window.solarDebug.scene();
+                sc.menuSel = 0;
+                sc.startFastTravel();
+            });
+            const ap = await page.waitForFunction(() => window.solarDebug.state().autopilot === true, null, { timeout: 2000 })
+                .then(() => true).catch(() => false);
+            if (!ap) console.log('  [warn] autopilot scene: autopilot did not engage');
+            break;
+        }
     }
     if (scene === 'menu') { await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
     if (scene === 'overlay') {
@@ -69,30 +244,199 @@ async function setScene(page, scene) {
     }
 }
 
-const results = {};
+const metricsOf = (r) => Object.fromEntries(r.metrics.map((m) => [m.name, m.value]));
+
+// --------------------------------------------------------------- main ---
+const results = {
+    meta: {
+        date: new Date().toISOString(),
+        node: process.version,
+        platform: `${process.platform} ${process.arch}`,
+        seconds,
+        gate,
+        viewport: '1280x800',
+        profilePasses: PROFILE_PASSES,
+        scenes: SCENES,
+    },
+    passes: {},
+};
+
 for (const pass of PASSES) {
-    results[pass.name] = {};
-    const browser = await chromium.launch({
-        args: [...pass.args, '--autoplay-policy=no-user-gesture-required'],
-    });
+    console.log(`\n=== ${pass.name} ===`);
+    const bucket = { args: pass.args, throttle: pass.throttle, renderer: '', calibrationMs: 0, scenes: {} };
+    results.passes[pass.name] = bucket;
+    const browser = await chromium.launch({ args: [...pass.args, '--autoplay-policy=no-user-gesture-required'] });
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
     if (pass.throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: pass.throttle });
+    await cdp.send('Performance.enable');
+    const doProfile = PROFILE_PASSES.includes(pass.name);
+    if (doProfile) {
+        await cdp.send('Profiler.enable');
+        await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+    }
     for (const scene of SCENES) {
         await boot(page, scene === 'ghosts12' ? 12 : 0);
         await page.waitForTimeout(800);                     // settle: camera, spool, sounds
         await setScene(page, scene);
-        await page.evaluate(() => window.solarDebug.perfReset());
-        await page.waitForTimeout(10000);                   // 10 s sample
+        bucket.renderer = await page.evaluate(() => window.solarDebug.renderer());
+        // calibration: a fixed workload proves the throttle was active in
+        // THIS scene (runs before perfReset, so the sample stays clean)
+        bucket.calibrationMs = round(await page.evaluate(() => {
+            const t0 = performance.now();
+            let sink = 0;
+            for (let i = 0; i < 20000000; i++) sink += Math.sqrt(i);
+            return performance.now() - t0;
+        }), 1);
+        const m0 = metricsOf(await cdp.send('Performance.getMetrics'));
+        const w0 = await page.evaluate(() => { window.solarDebug.perfReset(); return performance.now(); });
+        if (doProfile) await cdp.send('Profiler.start');
+        await page.waitForTimeout(seconds * 1000);          // the sample window
+        let prof = null;
+        if (doProfile) prof = (await cdp.send('Profiler.stop')).profile;
+        const w1 = await page.evaluate(() => performance.now());
         const perf = await page.evaluate(() => window.solarDebug.perf());
-        const fps = await page.evaluate(() => window.solarDebug.state().fps);
-        results[pass.name][scene] = { fps, perf };
-        console.log(`[${pass.name}] ${scene}: fps ${fps}, sim p99 ${perf.sim.p99.toFixed(3)}, world-ish p95 stars ${perf.stars.p95.toFixed(2)} belt ${perf.belt.p95.toFixed(2)} bodies ${perf.bodies.p95.toFixed(2)} sun ${perf.sun.p95.toFixed(2)} dom ${perf.dom.p95.toFixed(2)} flare ${perf.flare.p95.toFixed(2)}`);
+        const st = await page.evaluate(() => window.solarDebug.state());
+        const raf = await page.evaluate(() => window.__raf || []);
+        const m1 = metricsOf(await cdp.send('Performance.getMetrics'));
+        const rafStats = intervalStats(raf, w0, w1);
+        const record = {
+            fps: rafStats.fps,
+            phaserFrames: perf.frame.n,                     // update() calls — pairs with fps to spot a parked loop
+            raf: rafStats,
+            jsMeanMs: round(JS_PHASES.reduce((a, k) => a + perf[k].mean, 0), 2),
+            renderMeanMs: round(perf.render.mean, 2),
+            unaccountedMeanMs: round(perf.frame.mean - JS_PHASES.reduce((a, k) => a + perf[k].mean, 0) - perf.render.mean, 2),
+            perf,
+            state: { soi: st.soi, dockedTo: st.dockedTo, autopilot: st.autopilot, apPhase: st.apPhase, overlayGame: st.overlayGame, fpsSmooth: st.fps },
+            cdp: {
+                taskSec: round(m1.TaskDuration - m0.TaskDuration, 2),
+                scriptSec: round(m1.ScriptDuration - m0.ScriptDuration, 2),
+                layoutSec: round(m1.LayoutDuration - m0.LayoutDuration, 3),
+                styleSec: round(m1.RecalcStyleDuration - m0.RecalcStyleDuration, 3),
+                layoutCount: m1.LayoutCount - m0.LayoutCount,
+                styleCount: m1.RecalcStyleCount - m0.RecalcStyleCount,
+                heapMB: round((m1.JSHeapUsedSize - m0.JSHeapUsedSize) / 1048576, 1),
+            },
+        };
+        if (prof) {
+            const slug = `${pass.name.split(/[^a-z0-9]+/i).filter(Boolean).join('-')}__${scene}`;
+            writeFileSync(join(PROFILES, `${slug}.cpuprofile`), JSON.stringify(prof));
+            record.profileFile = `results/profiles/${slug}.cpuprofile`;
+            record.profile = summarizeProfile(prof, 10);
+        }
+        bucket.scenes[scene] = record;
+        const p = perf;
+        console.log(`  ${scene.padEnd(12)} fps ${String(record.fps).padStart(6)}  frame p95 ${String(rafStats.p95).padStart(6)}  sim ${p.sim.p95.toFixed(2)} (predict ${p.predict.p95.toFixed(2)})  pred ${p.pred.p95.toFixed(2)}  planets ${p.planets.p95.toFixed(2)}  dom ${p.dom.p95.toFixed(2)}  render p95 ${p.render.p95.toFixed(1)}`);
     }
     await browser.close();
 }
 server.kill();
+
 writeFileSync(join(OUTDIR, 'perftest.json'), JSON.stringify(results, null, 2));
-console.log(`\nresults: tools/hub-devkit/results/perftest.json`);
-console.log('RESULT: REPORT (profiling only — no gates this round)');
+writeFileSync(join(OUTDIR, 'perfreport.md'), buildReport(results));
+
+// -------------------------------------------------------------- report ---
+function buildReport(r) {
+    const L = [];
+    const meta = r.meta;
+    L.push(`# Hub performance profile — ${meta.date}`);
+    L.push('');
+    L.push(`- host: node ${meta.node}, ${meta.platform} · viewport ${meta.viewport} · ${meta.seconds}s per scene`);
+    L.push(`- scenes: ${meta.scenes.join(', ')}`);
+    L.push('- every scene runs a fixed calibration probe (2e7 sqrt ops) before sampling — compare it across passes to prove the CPU throttle was active');
+    L.push('- "unaccounted" = frame mean − JS phase means − render mean: compositing, style/layout outside the hub DOM writes, GC drift');
+    L.push('- "phaser frames" is update() call count since perfReset — pair it with fps to spot a parked loop (fps ~0 with rAF still firing = Phaser paused)');
+    L.push('');
+    L.push('## Environment');
+    L.push('');
+    L.push('| pass | browser args | cpu throttle | renderer | calibration ms |');
+    L.push('|---|---|---|---|---|');
+    for (const [name, b] of Object.entries(r.passes)) {
+        L.push(`| ${name} | ${b.args.join(' ') || '—'} | ${b.throttle}x | ${b.renderer} | ${b.calibrationMs} |`);
+    }
+    for (const [name, b] of Object.entries(r.passes)) {
+        L.push('');
+        L.push(`## ${name}`);
+        L.push('');
+        L.push('| scene | fps | phaser frames | frame p95 | sim p95 | of-which predict p95 | pred p95 | planets p95 | dom p95 | render p95 | js mean | render mean | unaccounted mean |');
+        L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+        for (const [scene, s] of Object.entries(b.scenes)) {
+            const p = s.perf;
+            L.push(`| ${scene} | ${s.fps} | ${s.phaserFrames} | ${s.raf.p95} | ${round(p.sim.p95, 2)} | ${round(p.predict.p95, 2)} | ${round(p.pred.p95, 2)} | ${round(p.planets.p95, 2)} | ${round(p.dom.p95, 2)} | ${round(p.render.p95, 1)} | ${s.jsMeanMs} | ${s.renderMeanMs} | ${s.unaccountedMeanMs} |`);
+        }
+        L.push('');
+        L.push('### CDP performance (sample-window deltas)');
+        L.push('');
+        L.push('| scene | task s | script s | layout s | style s | layouts | style recalcs | heap Δ MB |');
+        L.push('|---|---|---|---|---|---|---|---|');
+        for (const [scene, s] of Object.entries(b.scenes)) {
+            const c = s.cdp;
+            L.push(`| ${scene} | ${c.taskSec} | ${c.scriptSec} | ${c.layoutSec} | ${c.styleSec} | ${c.layoutCount} | ${c.styleCount} | ${c.heapMB} |`);
+        }
+        if (meta.profilePasses.includes(name)) {
+            L.push('');
+            L.push('### CPU profile — category rollup (share of profiled time)');
+            L.push('');
+            L.push('| scene | categories (ms · %) |');
+            L.push('|---|---|');
+            for (const [scene, s] of Object.entries(b.scenes)) {
+                if (!s.profile) continue;
+                const cats = s.profile.categories
+                    .filter((c) => c.cat !== 'idle')
+                    .map((c) => `${c.cat} ${c.ms}ms · ${c.pct}%`)
+                    .join('<br>');
+                L.push(`| ${scene} | ${cats} |`);
+            }
+            L.push('');
+            L.push('### CPU profile — hot functions (self time, top 10 per scene)');
+            L.push('');
+            L.push('| scene | function | where | ms | % |');
+            L.push('|---|---|---|---|---|');
+            for (const [scene, s] of Object.entries(b.scenes)) {
+                if (!s.profile) continue;
+                for (const row of s.profile.top) L.push(`| ${scene} | \`${row.fn}\` | ${row.at} | ${row.ms} | ${row.pct} |`);
+            }
+        }
+    }
+    if (meta.profilePasses.length) {
+        L.push('');
+        L.push('Open any `results/profiles/*.cpuprofile` in Chrome DevTools → Performance → Load profile for the full flame chart.');
+    }
+    L.push('');
+    return L.join('\n');
+}
+
+// ---------------------------------------------------------------- gates --
+const failures = [];
+if (gate) {
+    for (const [key, g] of Object.entries(GATES)) {
+        const name = Object.keys(results.passes).find((n) => n.toLowerCase().startsWith(key));
+        if (!name) continue;
+        for (const [scene, s] of Object.entries(results.passes[name].scenes)) {
+            if (NO_FPS_GATE.has(scene)) continue;
+            if (g.minFps && s.fps < g.minFps) failures.push(`${name}/${scene}: fps ${s.fps} < ${g.minFps}`);
+            if (g.maxFrameP95 && s.raf.p95 > g.maxFrameP95) failures.push(`${name}/${scene}: frame p95 ${s.raf.p95}ms > ${g.maxFrameP95}ms`);
+        }
+    }
+}
+
+console.log('\nresults: tools/hub-devkit/harness/results/perftest.json');
+console.log('report:  tools/hub-devkit/harness/results/perfreport.md');
+if (gate) {
+    if (failures.length) {
+        console.log(`\nRESULT: FAIL (${failures.length} gate breach${failures.length > 1 ? 'es' : ''})`);
+        for (const f of failures) console.log(`  - ${f}`);
+        process.exitCode = 1;
+    } else {
+        console.log('\nRESULT: PASS');
+    }
+} else {
+    console.log('RESULT: REPORT (profiling only — no gates; add --gate to enforce)');
+}
+
+
+
+
+

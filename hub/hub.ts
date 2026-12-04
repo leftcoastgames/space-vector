@@ -20,7 +20,7 @@ import {
 import { HubInput } from './input.js';
 import { HubSound } from './sound.js';
 import { SHIP_COLORS, nameAt, randomName } from './names.js';
-import type { DebugState } from './page.js';
+import type { DebugState, PerfSummary } from './page.js';
 
 /** Temporary ESC-chain diagnostics (phase-2 overlay debugging). */
 function escLog(msg: string): void {
@@ -28,6 +28,17 @@ function escLog(msg: string): void {
     (w.__escLog = w.__escLog ?? []).push(`${Math.round(performance.now())}ms ${msg}`);
 }
 
+
+/** PROFILING: one phase's ring buffer + the count of pushes since reset.
+ * perf() reads only the first min(n, PERF_SLOTS) slots — REAL samples only.
+ * The old zero-filled ring diluted every percentile at low FPS: at 22 fps a
+ * 10 s window fills ~220 of 600 slots, and the 380 zeros dragged p95 down to
+ * the ~86th real percentile while p50 read as 0. */
+interface PerfPhase {
+    buf: Float32Array;
+    n: number;
+}
+const PERF_SLOTS = 600;
 
 /** A synthetic ship (?ghosts=N): flies the same autopilot code path. */
 interface Ghost {
@@ -90,8 +101,8 @@ class HubScene extends Phaser.Scene {
     declare dockRelAngle: number;
     declare park: Park | null;
     declare lastT: number;
-    declare perfBuf: Record<string, Float32Array>;
-    declare perfIdx: number;
+    declare perf: Record<string, PerfPhase>;
+    declare _renderStart: number;
     declare ping: Ping;
     declare bodyHighlight: Map<string, number>;
     declare ghosts: Ghost[];
@@ -141,11 +152,20 @@ class HubScene extends Phaser.Scene {
         this.stationOpen = false;
         this.promptBody = null;
         this.fpsSmooth = 60;
-        this.perfBuf = {};
-        this.perfIdx = 0;
-        for (const k of ['sim', 'predict', 'stars', 'belt', 'sun', 'bodies', 'dom', 'flare']) {
-            this.perfBuf[k] = new Float32Array(600);
+        this.perf = {};
+        this._renderStart = 0;
+        for (const k of ['sim', 'predict', 'stars', 'belt', 'sun', 'pred', 'planets', 'labels', 'ships', 'dom', 'flare', 'render', 'frame']) {
+            this.perf[k] = { buf: new Float32Array(PERF_SLOTS), n: 0 };
         }
+        // RENDER PHASE: everything Phaser spends turning this frame's Graphics
+        // commands into pixels (tessellation + GL draws) lands AFTER update()
+        // returns — without this hook the JS timers understate a software-GL
+        // frame by the whole render pass. In Phaser 4 the SCENE bus emits only
+        // prerender/render per frame; postrender fires on the GAME bus (one
+        // scene here, so game postrender == this scene's render is done).
+        this.game.events.on('postrender', (): void => {
+            this.perfPush('render', performance.now() - this._renderStart);
+        });
         this.rcsFired = [];
         this.pred = { pts: [], closed: false, escape: false, replanT: 0 };
         this.menuUsed = false;
@@ -228,18 +248,32 @@ class HubScene extends Phaser.Scene {
             audio(): string {
                 return scene.snd.ctx ? scene.snd.ctx.state : 'none';
             },
-            perf(): Record<string, { p50: number; p95: number; p99: number; max: number }> {
-                const out: Record<string, { p50: number; p95: number; p99: number; max: number }> = {};
-                for (const k of Object.keys(scene.perfBuf)) {
-                    const arr = [...scene.perfBuf[k]];
+            renderer(): string {
+                const r = (scene.game as unknown as { renderer?: { type?: number; gl?: WebGLRenderingContext | null } }).renderer;
+                let kind = !r ? 'unknown' : r.type === Phaser.CANVAS ? 'CANVAS' : 'WEBGL';
+                try {
+                    if (r && r.gl) {
+                        const dbg = r.gl.getExtension('WEBGL_debug_renderer_info');
+                        if (dbg) kind += `/${r.gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)}`;
+                    }
+                } catch (e) { /* the GL string is best-effort */ }
+                return kind;
+            },
+            perf(): Record<string, PerfSummary> {
+                const out: Record<string, PerfSummary> = {};
+                for (const [k, ph] of Object.entries(scene.perf)) {
+                    const m = Math.min(ph.n, PERF_SLOTS);
+                    const arr = Array.from(ph.buf.subarray(0, m));
                     arr.sort((a, b) => a - b);
-                    const q = (p: number): number => arr[Math.min(arr.length - 1, Math.floor(p * arr.length))];
-                    out[k] = { p50: q(0.5), p95: q(0.95), p99: q(0.99), max: arr[arr.length - 1] };
+                    const q = (p: number): number => (m ? arr[Math.min(m - 1, Math.floor(p * m))] : 0);
+                    let sum = 0;
+                    for (const v of arr) sum += v;
+                    out[k] = { n: ph.n, mean: m ? sum / m : 0, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: m ? arr[m - 1] : 0 };
                 }
                 return out;
             },
             perfReset(): void {
-                for (const k of Object.keys(scene.perfBuf)) scene.perfBuf[k].fill(0);
+                for (const ph of Object.values(scene.perf)) ph.n = 0;
             },
             board(id: string): string {
                 const b = scene.boards.get(id);
@@ -1108,6 +1142,7 @@ class HubScene extends Phaser.Scene {
     // ------------------------------------------------------- update ---
 
     override update(_time: number, delta: number): void {
+        this.perfPush('frame', delta);           // the raw rAF frame interval
         const dt = Math.min(delta / 1000, TUNE.DT_MAX);
         const t = Date.now() / 1000;
         const pSim = performance.now();
@@ -1376,13 +1411,16 @@ class HubScene extends Phaser.Scene {
 
         this.perfPush('sim', performance.now() - pSim);
         this.render(t, frame);
-        this.perfIdx = (this.perfIdx + 1) % 600;
+        this._renderStart = performance.now();   // the postrender hook closes the 'render' phase
     }
 
-    /** PROFILING: per-frame phase cost (ms) into a 600-frame ring buffer.
+    /** PROFILING: per-frame phase cost (ms) into a 600-slot ring + a count.
      * Observational only — ~2 performance.now() calls per phase per frame. */
     private perfPush(name: string, ms: number): void {
-        this.perfBuf[name][this.perfIdx] = ms;
+        const ph = this.perf[name];
+        if (!ph) return;
+        ph.buf[ph.n % PERF_SLOTS] = ms;
+        ph.n++;
     }
 
     private render(t: number, frame: InputFrame): void {
@@ -1427,13 +1465,20 @@ class HubScene extends Phaser.Scene {
         // trajectory prediction (aim assist): orange twinkling dots, drawn in
         // the frame each dot was generated in (solar vs the SOI it crossed)
         drawPrediction(g, this.pred.pts, this.pred.closed, t);
+        this.perfPush('pred', performance.now() - pm);
+        pm = performance.now();
 
         let promptName = '';
+        let planetMs = 0;
+        let labelMs = 0;
         BODIES.forEach((b, i) => {
+            let pmB = performance.now();
             const hl = this.bodyHighlight.get(b.id) || 0;
             const p = drawBody(g, b, t, hl);
             const z = cam.zoom;
             const far = Math.hypot(p.x - this.ship.x, p.y - this.ship.y);
+            planetMs += performance.now() - pmB;
+            pmB = performance.now();
             const vis = far < 12000;
             const lab = this.labels[i];
             lab.name.setPosition(p.x, p.y + b.r + 12).setScale(1 / z).setVisible(vis);
@@ -1473,7 +1518,10 @@ class HubScene extends Phaser.Scene {
                 const gone = this.boards.get(b.id);
                 if (gone) { gone.daily.setVisible(false); gone.you.setVisible(false); }
             }
+            labelMs += performance.now() - pmB;
         });
+        this.perfPush('planets', planetMs);
+        this.perfPush('labels', labelMs);
 
         // the selected target: brackets around bodies and ghosts
         if (this.target) {
@@ -1507,7 +1555,7 @@ class HubScene extends Phaser.Scene {
         drawRcsPlumes(g, this.rcsFired, t);
         drawEngineFlame(g, this.ship.x, this.ship.y, this.ship.angle, this.ship.spool, t);
         drawHull(g, this.ship.x, this.ship.y, this.ship.angle, this.shipColor, false);
-        this.perfPush('bodies', performance.now() - pm);
+        this.perfPush('ships', performance.now() - pm);
         pm = performance.now();
 
         // DOM overlays
