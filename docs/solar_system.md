@@ -24,46 +24,89 @@ history, the Cline session logs, or the server**. Built from scratch per this do
 
 ## 3. Topology
 
-| URL | Content | Planet |
+| URL | Content | System slot |
 |---|---|---|
 | `dunaway.io/` | **the hub** (this project) | — |
-| `lunp.dunaway.io` | perilune | planet 1 — innermost = newest game |
-| `cola.dunaway.io` | platinumbelt | planet 2 |
-| `pdef.dunaway.io` | pointdefense | planet 3 |
-| `phix.dunaway.io` | phix | planet 4 — outermost = oldest game |
-| station (on the hub map) | → `bj21.dunaway.io` (Numero, new tab) + ship customization | orbit between planets 2 and 3 |
+| `pdef.dunaway.io` | point defense | **planet 3** — hosts the moon, the customization station |
+| `rego.dunaway.io` | regolith — **coming soon** | **planet 4** — hosts the numero station |
+| `phix.dunaway.io` | phix | **planet 5** |
+| `hist.dunaway.io` | hivestrike — **coming soon** | **planet 6** |
+| `lunp.dunaway.io` | perilune | **moon of planet 3** |
+| — | platinumbelt | **the asteroid belt**, between planets 4 and 5 |
+| `bj21.dunaway.io` | numero (the numero station's game, new tab) | station orbiting planet 4 |
 | `irc.dunaway.io` | ergo websocket listener | — |
-| `hist.dunaway.io`, `rego.dunaway.io` | hivestrike, regolith — stay up, **not** in the system (unfinished) | — |
 
-New games append as planets (innermost = newest); hivestrike and regolith join when
-finished. `tools/games.mjs` is the single source of truth for local dir → remote name →
-planet order.
+Slots 1, 2, 7 and 8 are ghost planets ("????") awaiting games. Planets 1 and 2 are
+rocky, 5-8 gaseous. `tools/games.mjs` + the hub's body table are the source of truth
+for local dir → route → slot.
 
 ## 4. World model
 
-- **Map**: unbounded-feeling flight on a torus that wraps at `±1.5·R_max` (beyond the
-  outermost orbit) — flying off one edge drops you on the opposite side. Wrap-seam
-  ghost rendering near the boundary so the wrap reads.
-- **Sizing (automatic)**: N planets → `R_max` chosen so fast travel sun→planet N takes
-  ~15 s at main-engine speed with the turn-and-burn profile; orbit radii
-  `r_i = R_max / k_i^{2/3}`, periods `T_i = 24h / k_i`, `k_i = (N/i)^{3/2}` — planet N
-  completes exactly one revolution per 24 h UTC; inner planets run the true Kepler
-  ratio faster. Station orbit radius is `sqrt(r_{⌈N/2⌉}·r_{⌈N/2⌉+1})` (Kepler-consistent
-  geometric mean). The sun's `μ_sun = ω_N²·R_max³`, so every prescribed UTC orbit is
-  exactly a free orbit under real gravity — motion, slingshots and captures all agree.
-  Absolute speeds are low (planet N circles at ~1 px/s): the system is slow and
-  majestic; the ship is the fast thing on the map.
+- **Map**: unbounded-feeling flight on a **play disc** — fly past the boundary
+  radius (`TORUS = 1.5·R_max`, the minimap's rim) and you re-enter at the exact
+  antipode, same radius, opposite side. Distances and bearings on the disc are true.
+- **The eight slots**: planets at orbital periods of **1, 2, 3, 4, 6, 8, 12 and 24
+  hours**, UTC-locked: `orbitR = R_max·(T/24h)^{2/3}` and
+  `μ_sun = ω_24h²·R_max³`, so every prescribed UTC orbit is exactly a free orbit under
+  real gravity — and every body's `ω` is **derived Kepler-style** (`ω = √(μ_parent/r³)`:
+  sun for planets/belt, parent planet for the moon and stations) rather than tabulated,
+  so the kinematics can never drift from the gravity model (the identity with `2π/T` is
+  exact by the anchor). The **inner four are rocky, the outer four are gaseous**. Absolute
+  speeds are low (planet 8 circles at ~1.4 px/s): the system is slow and majestic;
+  the ship is the fast thing on the map.
+- **Ghost planets**: the four unclaimed slots are named "????" with seeded random
+  colors and no games — the system reads as fully populated.
+- **SOI discipline**: no planet's SOI ever intersects another's. The constraint is
+  adjacent-only (nested circular orbits make it transitive), solved as
+  1000/430/**785/370**/600/700/1400/3000 px; `orbitstest` K7 sweeps a full 24 h to prove
+  it (tightest pair: planet 3/4 — 8 px at conjunction). Planet 4's 370 exists to hold
+  numero's whole dock band (240+88 = 328) inside it (K13). Wells stay soft:
+  `μ_p = 100·r_p²`.
+- **Not every game is a planet.**
+  - **PERILUNE is a MOON of planet 3** (orbit 620, SOI 230 nested inside the
+    planet's 860; `soiAt` resolves nesting by nearest containing body;
+    `bodyPos`/`bodyVel` compose the parent frame). The moon rides the OUTER part of
+    the planet's SOI — the customization station sits inside it — and it is denser than the
+    `100·r²` convention (`200·r²`) so its well dominates planet 3's tides and the
+    landing orbit holds.
+  - **PLATINUM BELT is the asteroid belt**: a PLACE between planets 4 and 5 (annulus
+    7060–7800, clear of both SOIs). Inside it at low relative velocity to the local
+    rocks' Kepler drift, the prompt offers a round; fast travel aims at the nearest
+    point of the donut (a per-trip virtual target riding its own Kepler orbit) and
+    arrives speed matched; while a round is open the ship rides the local circular
+    speed so it never drifts out. The rocks are Platinum-Belt-style jagged outlines
+    with **no collisions or other physics**.
+  - **POINT DEFENSE** is planet 3; **PHIX** is planet 5; **REGOLITH** (planet 4) and
+    **HIVESTRIKE** (planet 6) say COMING SOON and are not wired for play yet.
+- **Two space stations**, both massless (μ 0, SOI 0 — they dock, they do not pull):
+  **CUSTOMIZATION** (callsign + ship color, half-size frame) orbits planet 3 at
+  240 (the inner part of its SOI, below the moon's SOI band at 345); **NUMERO**
+  (the Numero game link) orbits planet 4 at 240. Each station's whole
+  dock band (orbit + r + 40) stays inside its parent's SOI (K13) — parked on the
+  outward face you are still inside the frame that governs your gravity. Both are
+  **tidally locked** (their art rotates at the orbital rate, one face to the
+  planet). Docking is **rigid**: the ship pins to a recorded pixel in the
+  station's local frame and rotates with it; its *reported* velocity is the
+  local circular orbit at its own radius (station-keeping), so the predicted
+  path stays a clean ring inside the SOI and undocking continues on it.
+  **NUMERO launches its window immediately on interaction** — it has no
+  customization features, so SPACE/TAP docks you and opens the game link.
+- **The comet**: purely visual — a Kepler ellipse (a 9000, e 0.82, ~6.3 h) swept
+  honestly (Newton on the eccentric anomaly), drawn as a white ball with an
+  anti-sunward tail that grows as it nears the sun. No SOI, no menu row, no minimap
+  blip.
 - **UTC lock**: every body's angle is `θ_i(t) = θ0_i + ω_i·(t − t0)`, evaluated from
   wall clock every frame — all clients see the same sky, reloads never desync, and
   server + client agree by construction.
 - **No collisions anywhere.** Nothing is solid. Gravity is the only interaction;
   docking is a velocity lock (§7).
-- **Spawn**: riding the station's orbit, ~300 px behind the station, at exact circular
-  speed `v = √(μ_sun/r)` — matched to the station, outside its (nonexistent) SOI, and
-  close enough that the station is on screen at the normal camera zoom from frame one
-  (no boot framing; the camera starts at rest zoom 0.7 and follows the ship). Walk
-  away and the ship stays in a stable low orbit on the station's own orbit radius —
-  nothing decays it: there is no friction in the hub at all (Newtonian, section 5).
+- **Spawn**: a random spot on the **customization station's own orbit** around planet 3
+  (radius 240 — below the moon's SOI band, which starts at 345, so the orbit is
+  permanently stable), phased so the station is within ~450 px — on screen at rest
+  zoom from frame one. Exact circular speed around the planet: hands-off it holds
+  forever.
+- **Sun**: visual overhaul (§10) — a harsh, unstable lens flare that swamps the
+  camera and dims the stars when it is on screen.
 
 ## 5. Flight model (platinumbelt-identical constants)
 
@@ -82,35 +125,42 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
 
 ## 6. Gravity — patched conics
 
-- Sun: `mu_sun` tuned for the spawn orbit (section 4). Weak enough that a lazy pilot
+- Sun: `mu_sun` from the 24 h slot (section 4). Weak enough that a lazy pilot
   drifts sunward slowly; a proximity alert + gentle auto-eject assist near the sun
   (no death — this is a menu).
-- Planets: two-body `mu_p = 100·r_p²` inside a Laplace SOI, `r_soi = 900 + 200*i` (1100-1700).
-  Half-size worlds (r 70-100) on a quarter-speed clock for the player: low-orbit speed
-  `√(μ/r)` is 1/4 of the original sizing while the planets keep their 24 h UTC clock.
-  Wells are soft on purpose: gravity at the target orbit (~10-13 px/s²) sits an order of
-  magnitude under the RCS (115 px/s²), so a thrusters-only capture can hold and recover
-  instead of lucking through a tolerance window.
-  **The station is massless** — `mu = 0`, `soi = 0`: it orbits the sun, it is not
-  planet-sized; it teaches and docks, it does not pull. Inside an SOI
-  the ship integrates the planet's gravity inertially (inherits orbital
-  velocity on entry, so real captures and slingshots happen). Leapfrog split
-  (half kick, drift, half kick) — symmetric, so bound orbits do not spiral.
+- Planets: two-body `mu_p = 100·r_p²` inside a solved SOI (section 4 — no two
+  planets' SOIs touch). Wells are soft on purpose: gravity at the target orbit sits
+  an order of magnitude under the RCS (115 px/s²), so a thrusters-only capture can
+  hold and recover instead of lucking through a tolerance window.
+  **Satellites nest**: the moon's SOI sits inside planet 3's; `soiAt` answers the
+  nearest containing body, and inside an SOI the ship integrates that body's gravity
+  inertially (inherits orbital velocity on entry, so real captures and slingshots
+  happen) **plus the parent's pull evaluated at the satellite** — the frame
+  acceleration; without it a moon landing orbit slings out within a single pass.
+  Leapfrog split (half kick, drift, half kick) — symmetric, so bound
+  orbits do not spiral.
+  **Stations and the belt are massless** — they dock and host, they do not pull.
 - Camera: follows the ship, zooms out mildly with speed; inside an SOI it targets the
   planet and draws fading gravity-well rings.
 
 ## 7. Docking
 
-- Two dock rules. **Planets: captured** — inside the planet's SOI on a bound
-  (negative-energy) orbit (`isCaptured`). A fast flyby through the SOI is not captured:
-  no prompt, and T means MATCH SPEED; once matched, the ship is bound and T docks.
-  **Station: kinetic** — speed-matched and close: prompt within 60 px of the hull at
-  relative speed < 60, dock within 40 px at relative speed < 15 (the prompt band
-  encloses the dock band).
+- **Two dock rules.** **Stations: kinetic** — speed-matched and close: prompt within 60 px
+  of the hull at relative speed < 60, dock within 40 px at relative speed < 15 (the prompt
+  band encloses the dock band). **Planets and moons no longer dock at all** — capture shows
+  the prompt and FIRE plays their game; T is never a planet-dock.
+- **MATCH SPEED is local**: only bodies inside your current SOI, excluding the SOI's
+  origin body — from planet 3's SOI you can match Perilune or the customization station,
+  but no other planet; in deep space there is nothing to match.
 - Prompt: `SPACE / CLICK / TAP — <NAME>`.
-- Docked when the player presses **T** in the dock state: velocity locks to the body's
-  (`v := v_body`), and floating text **`DOCKED — <NAME>`** rises from the ship
-  and fades (~1.5 s). The dock is explicit — nothing auto-sticks.
+- Docked when the player presses **T** in the dock state — or FIRE inside a station's
+  prompt band: the ship **rigidly pins** to a recorded pixel in the station's LOCAL
+  frame and rotates with it (stations are tidally locked, so the ship turns at the
+  orbital rate — a real docked spacecraft). Its *reported* velocity is the local
+  circular orbit at its own radius (station-keeping): the predicted path stays a clean
+  ring inside the parent's SOI and undocking continues on it. Floating text
+  **`DOCKED — <NAME>`** rises from the ship and fades (~1.5 s). The dock is explicit —
+  nothing auto-sticks.
 - **Station exception**: FIRE inside the station's prompt band docks you (locks the
   offset, same as T) and opens the station panel in one action — docking is the price
   of admission to the customization menu. BACK TO FLIGHT closes the panel; the dock
@@ -200,6 +250,18 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
 
 ## 10. Planet and station visuals (vector generators, deterministic)
 
+- **Ghost planets** ("????"): seeded random two-tone palettes (golden-angle hue
+  walk) through the same rocky/gas generators — the system reads fully populated.
+- **The sun**: an unstable, harsh lens flare — white-hot core, sharp contrast
+  rings, noise-jittered radial spikes, an anamorphic streak. When it swamps the
+  camera (near the view center) a sensor wash bleeds over the frame and the
+  **stars dim** by the same factor (`sunSwamp`).
+- **The belt**: 150 deterministic jagged rock outlines on individual Kepler
+  orbits, culled to the view — Platinum Belt's look with none of its physics.
+  The minimap draws the annulus as a faint band.
+- **The comet**: white ball + anti-sunward tail, length ∝ 1/d — grows near the
+  sun. Purely visual.
+
 Two generators, seeded by `hash(game id)` so every client renders identical planets
 with zero assets. Two colors per planet, taken from the game's own palette:
 
@@ -230,16 +292,85 @@ with zero assets. Two colors per planet, taken from the game's own palette:
 - FIRE on a planet opens a full-window **same-origin iframe** (`/lunp/`, `/cola/`,
   `/pdef/`, `/phix/` reverse-proxied by the hub's nginx onto the game containers), over
   the live canvas — IRC and presence keep running underneath.
-- **Pause injection**: hub sends `postMessage({type:'sv:pause'})` / `sv:resume`; a
-  ~10-line shim in each game's `index.html` calls `game.loop.sleep()/wake()` + scene
-  pause. Game logic untouched. ESC inside the overlay pauses + returns to flight (the
-  hub captures ESC; the iframe never sees it).
+- **Pause injection (implemented)**: the hub posts `postMessage({type:'sv:pause'})` /
+  `sv:resume`; a shim in each game's `index.html` calls `game.loop.sleep()/wake()` and
+  pauses the running scenes **via their ScenePlugin** — `s.scene.pause()` per scene:
+  a Phaser Scene object has no `.pause()` of its own (that was the `s.pause is not a
+  function` trap). Each game exposes its Phaser instance as `window.svGame` at boot.
+  The shim also **suspends the game's raw AudioContext** on pause and resumes it on
+  return — a sleeping loop stops *triggering* sounds but sustained beds (Phix rumble,
+  engine hum) keep sounding, which made "is it paused?" impossible to tell. Phaser's
+  own `sound.suspend/resume` are gated by its gesture lock (an iframe may never see
+  one), so the shim drives `svGame.sound.context` directly; the hub's FIRE gesture
+  reaches the same-origin frame's context.
+  ESC inside the overlay pauses + returns to flight: the hub listens for keydown on
+  BOTH windows (a focused iframe swallows the parent's keydown), swallows ESC before
+  the game sees it, hides the overlay (game stays booted — FIRE resumes the same
+  boot) and calls `window.focus()` so flight keys answer the same frame.
+- **Pause is visible (implemented)**: the overlay bar carries a `● RUNNING / ⏸ PAUSED`
+  badge, and while a game is parked over the hub a persistent chip shows
+  `⏸ <GAME> PAUSED — FIRE ON THE PLANET TO RESUME` with its own **END** button (quit a
+  parked game without flying back). scenecheck asserts the badge, the chip, and the
+  audio-context state flip (`suspended` on ESC, `running` on resume).
+- **Embed sizing**: Phix relaxes its standalone 800px wrapper cap when
+  `window.parent !== window` (`html.sv-embed`), so its 4:3 FIT canvas fills the
+  overlay frame (the hub bar is the only reservation; coarse-pointer pads get their
+  own tighter bound). Other games have no DOM cap.
+- **Scores (client half implemented)**: game-over paths post
+  `parent.postMessage({type:'sv:score', score})` to the hub (guarded by
+  `window.parent !== window`); the hub updates the game's localStorage best and the
+  ESC menu shows `YOU <best>` (same-origin read of each game's own key:
+  `lpHighScore`, `collisteroidsHighScore`, `pdHighScore`, `phixHighScore`). The
+  `DAILY <server daily high>` half lands with `hubd` (phase 3). Dev serving:
+  **every** local server aliases the live nginx routes from one table
+  (`tools/routes.mjs`, read from the staged `deploy/hub/system.js` +
+  `games.mjs remoteOf`): `tools/devserver.mjs` (what `serve.sh` runs) and
+  `tools/hub-devkit/serve.mjs` both map `/lunp/` -> deploy/lunarpatrol,
+  `/cola/` -> platinumbelt, `/pdef/` -> pointdefense, `/phix/` -> phix. A naive
+  static server over `deploy/` 404s every route whose folder name differs from its
+  hubPath — only Phix loads (its names coincide) — that asymmetry was the "three
+  games don't load" report.
 - Scores: game-over paths `postMessage({type:'sv:score', score})` to hub to `hubd`.
   Personal bests also read the existing localStorage keys. Planets show
   `DAILY <server daily high> / YOU <personal best>`.
 - **Numero**: the station's FIRE opens `bj21.dunaway.io` in a new tab (cross-origin;
   multiplayer upgrade is out of scope for now). Embedding + pause there is phase-5
   material. Ship customization (section 15) lives on the station too — hub-side panel.
+
+### 11.1 The game embed contract, v1
+
+One file — `tools/embed/sv-embed.js` — stamped **byte-identical** into every game's
+deploy folder by `tools/build.mjs` (embedtest verifies the copies). A game includes it
+from `<head>` and declares geometry with data attributes; no bespoke caps, shims or
+hand constants per game (that era produced: only-phix-loads routing, HUD rows clipped
+by the hub bar, an 800 px canvas in a 1080 p frame, and a pause that could not silence
+Platinum Belt's private AudioContext).
+
+| Clause | Game declares | sv-embed.js provides |
+|---|---|---|
+| Layout | `data-sv-root data-sv-aspect="4/3"`, HUD rows `data-sv-hud` | the whole arcade is **4:3**: the root is sized to the largest 4:3 box inside the **safe area** (1% of the window per side) minus the measured HUD — converging on real overflow, re-fitting on body resize and twice after first paint (the observer watches `document.body`; `documentElement` never changes and `document.body` is null at head time — both bit us) |
+| Boot | `<body data-sv-game="…">`, sets `window.gameLoaded` | polls and posts `sv:ready {game}`; posts `sv:fatal` only when a `[data-sv-fatal]` element is **marked** (`dataset.svFatal='1'` by `showFatalError`) — a loading label alone is not an error |
+| Pause | `window.svGame` | `sv:pause`/`sv:resume`: loop sleep/wake, scenes via ScenePlugin, and **suspend/resume of every registered AudioContext** (`svGame.sound.context` + private ones in `window.svAudioContexts` — Platinum Belt registers its own; Phaser's manager is gesture-locked, the raw context follows the hub's gesture) |
+| Scores | `window.svScore(n)` helper (direct posts keep working) | hub keeps a top-10 `YOU` history per game (`solar.scores.<id>`, seeded from the game's best) shown on the **planet board** — a scale-free DAILY/YOU panel beside the selected planet; `DAILY` fills with `hubd` (phase 3); the ESC menu meta is flight info only |
+| Touch | `data-sv-buttons="eng:ENG,…"` on `<body>` | the contract BUILDS the shared pad — joystick zone left, buttons right (portrait: band under the game; landscape: flanking columns); `window.svPad.state()` → `{x, y, held(id)}` is identical standalone and embedded; games' bespoke touch DOM deleted (Slice C done) |
+| ESC | never reaches the game: the hub captures it on both windows | open → pause+hide; **parked → chip arms (`ESC AGAIN TO END`, 4 s) → second ESC ends** — pause/arm/end/menu is keyboard-only |
+| Focus | — | the hub focuses the frame on open **and** resume (no click to retake control) and reclaims it on pause |
+| Boot watchdog | — | 15 s without `sv:ready` → `✕ FAILED TO LOAD` badge instead of a black frame |
+
+**Dev routing**: both local servers (`tools/devserver.mjs` via serve.sh, and
+`tools/hub-devkit/serve.mjs`) alias the hub routes through **one table**
+(`tools/routes.mjs` -> `games.mjs remoteOf`), live-reloaded when the staged
+`deploy/hub/system.js` changes; serve.sh runs under `node --watch` so server-code
+edits apply themselves. A naive static server over `deploy/` 404s every game whose
+folder name differs from its hubPath — only Phix loads (its names coincide).
+Restart serve.sh after editing server code — a running process keeps its old
+routing in memory.
+
+**Contract tests**: `tools/hub-devkit/harness/embedtest.mjs` — every game × three
+viewports (1280×800, 900×900, 430×860): ready handshake, maximal root box with zero
+HUD clipping, pause suspends loop + all contexts, resume restores, keyboard delivery
+after focus, svScore round-trip, byte-identical contract file. scenecheck keeps the
+hub-side probes (overlay open/close, prompt suppression, focus, ESC chain, boards).
 
 ## 12. Standard touch layout (overlay + hub flight)
 
@@ -285,9 +416,12 @@ server via a `hubd` env flag so ghosts come from the real server). Used for the
 
 ## 15. Names and colors
 
+- **Ghost planets** are named "????" until claimed by a game, with seeded random
+  colors (golden-angle hue walk per seed — stable across boots, distinct per
+  planet).
 - **Default names**: MGS-villain pattern — adjective/noun + animal ("Decoy Octopus",
   "Revolver Ocelot"). Curated list in `hub/names.ts` (~120 x ~120, about 14k combos),
-  no dupes live at once. Editable at the station.
+  no dupes live at once. Editable at the customization station.
 - **Ship palette**: fixed phosphor set, ~12 colors, all >= 4.5:1 on `#050a10`, nothing
   dark or desaturated (cyan, magenta, lime, amber, orange, hot pink, red, electric
   blue, yellow, violet-white, mint, scarlet). Ship + trail + ghost + chat nick share
@@ -380,6 +514,7 @@ compose. Game index.html shims are part of each game's sources.
 | minimap | clickable: click a blip selects that body as the fast-travel/bracket target (owner) |
 | stars | constant screen size across zooms; motion streaks along the velocity above ~300 px/s (owner) |
 | text contrast | every DOM text >= 4.5:1 (WCAG AA) on its resolved background, audited by scenecheck S11; unreadable help/menu blurbs removed (owner) |
+| phase 2 (2a+2b started) | game overlay: same-origin iframe per planet (hubPath routes, serve.mjs dev mirror), pause shim x4 (ScenePlugin pause/resume, window.svGame), ESC on both windows -> pause+hide+focus (END button tears down), sv:score -> YOU labels (DAILY awaits hubd), scenecheck S12-S15 (boot/pause/resume/score round-trip); shared pad (2b) next: hub pad module first, then platinumbelt/perilune/phix/pointdefense bridges (owner, 2026-12-01) |
 | ping | radar ping in the hub, platinumbelt sound, highlight sweep (owner) |
 | touch | standard hub-owned pad; portrait top/under, landscape sides, desktop none (owner) |
 | presence | ghosts only, non-physical, nearest-20 sample (owner + design) |
@@ -404,6 +539,14 @@ compose. Game index.html shims are part of each game's sources.
 | planet size | half size (r 70-100); fast-travel target orbits HELD at the old low orbit (old r + 80 = 220-280) via `b.lowOrbit` — supersedes the 2x-scale ruling (owner, 2026-11-30 tuning) |
 | planet wells | `mu = 100·r²` — player orbits at 1/4 speed while planets keep the 24 h UTC clock; soft wells the RCS can capture inside (owner, 2026-11-30 tuning) |
 | docking rule | planets prompt+dock on CAPTURE (bound inside the SOI); the station stays kinetic — matched + close (owner, 2026-11-30) |
+| embed contract v1 | one stamped `sv-embed.js` per game: layout (largest aspect box minus measured HUD — converges on real overflow, no hand constants), pause (loop + scenes + EVERY registered AudioContext — Phaser's manager is gesture-locked), sv:ready/sv:fatal handshake (fatal requires the game to MARK the element — a loading label is not an error), svScore, svPad bridge; dev servers share tools/routes.mjs (devserver via serve.sh runs it under `node --watch`; restart kills stale routing — the 8.9 h stale process was "only phix loads"); hub: frame focus on open+resume, LOADING/RUNNING/PAUSED/FAILED badge + 15 s watchdog, parked chip with ESC-again-to-END (pause/arm/end/menu = keyboard-only; fixed-sleep asserts batch under load — poll states, never sleep) (owner, 2026-12-01) |
+| dev overlay routing + pause clarity | the hub's game routes (/lunp/ /cola/ /pdef/ /phix/) are aliased by EVERY local server through one table (`tools/routes.mjs` -> `games.mjs remoteOf`) — a naive static deploy/ root 404s the three games whose folder name differs from their hubPath, which is why "only phix loads" happened in dev. The pause shim suspends the game's RAW AudioContext (Phaser's manager is gesture-locked; iframe games may never unlock), so pause is audible: engine beds stop, and the hub shows ● RUNNING / ⏸ PAUSED plus a persistent parked-game chip with its own END. Phix drops its standalone 800px wrapper cap when embedded (`html.sv-embed`) — FIT keeps 4:3, nothing stretches (owner, 2026-12-01) |
+| arcade sizing (Platinum Belt) | the ship stays at its classic 12×7.5 (25×17 raster, density 2.65, ~350 mass); the half-size experiments were reverted — the smaller ship didn't play well. What permanently changed: ONE geometry table (`SHIP_PTS`/`SHIP_PIPS`/`RCS_PORTS` in bodies.ts) feeds both the physics raster and every ship visual (wireframe, pips, RCS ports, plume, whisker), and simtrace gates wireframe-vs-raster agreement (±1 px — suite fails on divergence), so the visual/hitbox split that made two shrinks invisible cannot recur. Asteroids +1.5× (35–46 / 22–31) on the 4:3 field (owner, 2026-12-03) |
+| hub restructure nits (phase 2) | the menu is a SUBWAY MAP: planets in orbital order, satellites branching beneath their planet, the belt as a dashed stop between planets 4 and 5; the play field is a DISC — wrap = antipode (radial, velocity untouched; wrapDelta is plain subtraction); the orbit preview renders per-SOI (uniform frame rides the body — a circle reads as a circle; mixed-frame transfers draw the true world line) and phase-locks to apoapsis so captured previews never crawl; the sun is a screen-space roiling gradient-sprite mass (no vector lines) with ghost-chain lens flare, chromatic fringing and star dimming; the belt runs 260 rocks + 500 dust motes; satellites sit at moon-outer/station-inner inside planet 3's SOI; PLANETS AND MOONS NO LONGER DOCK — capture plays the game — and MATCH SPEED is restricted to bodies sharing your SOI, excluding the SOI's origin body; REFIT STATION renamed CUSTOMIZATION STATION (id `customization`) (owner, 2026-12-03) |
+| system restructure (phase 2) | eight planets at 1/2/3/4/6/8/12/24 h periods (R_max 22000), inner rocky / outer gaseous; SOIs solved so no two ever intersect (adjacent-only constraint, K7 sweeps 24 h); PERILUNE is a MOON of planet 3 (nested SOI — bodyPos composes parents now); PLATINUM BELT is the asteroid BELT between planets 4 and 5, not a planet — fast travel aims at a per-trip virtual point on the annulus (beltTarget), arrival = matched to the local Kepler drift, and belt play holds the ship at local circular speed; REGOLITH/HIVESTRIKE are COMING SOON; two massless stations (REFIT on P3, NUMERO on P4); spawn = random planet-3 orbit at 690 with the refit station in view and the moon's SOI excluded; ghost planets named ???? with seeded random colors; visual comet (Kepler ellipse, anti-sun tail ∝ 1/d); the sun is a harsh unstable lens flare whose swamp factor dims the stars (owner, 2026-12-03) |
+| restructure follow-through | EVERY omega is DERIVED (`ω = √(μ_parent/r³)` — planets from μ_sun, satellites from their planet; identical to the 24 h-anchored period table by construction); satellites reordered moon-outer/station-inner and respaced — perilune 545/SOI 200 (landing coast measured ≤ 128), planet 3's SOI 785, planet 4's 370 sized to hold numero's whole dock band (K13 containment gate); the fast-travel AIM GATE measures lateral velocity against the LEAD insertion point (a fast-orbiting target's lead arc reads as phantom vtan against its current position — it tripped the go-around from full range and turned station trips into 38 s thruster crawls); DOCKING IS STATION-KEEPING — a docked ship's velocity is the local circular orbit at its own radius, not the station's linear speed (the docked prediction used to pump straight out of the parent's SOI); the station approach walk's maxDv stays below velocityServo's 80 px/s main-engine branch (past it the servo outputs a main burn whose RCS is zero — the walk thrusted nothing and drifted thousands of px); F7's matrix now covers both stations from four orbit starts incl. ghost4; K13/K14 encode containment + docked-park coast (owner, 2026-12-04) |
+| station art + tidal lock | customization station at HALF size (r 14 — art, dock and prompt bands all follow); its beehive lattice draws ON TOP of the truss with a lit fill (dark 30%-color read as holes behind the structure); numero is four thick-stroke doughnuts packed at 0.34r with the depth ramp FIXED — darken's keep is a multiplier toward black, so the old `i·0.26` ramp painted the front ring pure black on top (now `1 − i·0.26`: brightest/front-left on top, darkest/back-right behind); BOTH STATIONS + THE PLAYER are tidally locked: station art angle = orbital angle (one face to the planet; numero's row points radially), and a captured hands-off ship advances its nose by the orbit's own angular rate (tidalRate = (r×v)/|r|²) so its orientation stays fixed relative to the orbit — any input resumes normal control; K15 + scenecheck S17 encode it (owner, 2026-12-04) |
+| stations polish | CUSTOMIZATION + NUMERO (no "STATION" suffix); numero interaction docks + LAUNCHES the game window immediately (no panel — it has no customization features; openStation is customization-only); the old "PRESS ESC" station tooltip deleted (the control list + the menu own that); DOCKING IS RIGID — the ship pins to a recorded pixel in the station's LOCAL frame and rotates with the tidally-locked station (S18 asserts relative pixel + relative angle constant); the hub hull's barrel pips deleted (platinumbelt keeps its own) (owner, 2026-12-04) |
 | fast travel endgame (v3.1) | the brake releases nearly speed matched (V_MATCH 20) — or, past the insertion radius, hands to the thruster endgame the moment the dive is arrested (closing < 40, v > 80): **the nearest spot on the ring becomes the target** (overshoot re-target, kills the wrap race). The thruster walk (±260 px/s, hysteresis 28/14) is the deep-dive safety bound (260²/2·RCS ≈ 300 px of braking) — do not raise it without the matching D-term. The go-around latch runs arrests to completion (v ≤ 80 → thrusters, no aimed exit — the aimed/arrested toggle was a thrust race) and gates the slow-unaimed handoff so close-planet hops burn main from engagement. T_LEAD budgets BOTH spool integrals (up on brake re-ignition, down through the flip — unbudgeted, the brake bottomed inside planets). F4's manual-input probe is gravity-compensated (paired coast/thrust frames) (owner, 2026-12-01) |
 | planet visuals | true circles: gas bands share boundaries and clip rim-exact over a base disc; rocky limb ±1.5%, silhouette-stroked, craters on-disc (owner, 2026-11-30) |
 | overshoot fix | the flip is PREDICTED — `simulateBrake` flies the real brake forward (rotation, spool, gravity, SOI) and flips at the last safe moment with a turn-while-burning lead; the closed-form braking budget was incompatible with the rail-follower brake and dove every trip through the target (owner, 2026-11-30 handfly) |

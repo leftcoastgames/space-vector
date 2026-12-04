@@ -3,9 +3,44 @@
   "pass": true,
   "asserts": [
     {
-      "name": "K1 outermost planet period == 24 h",
+      "name": "K1 planet 1 period == 1 h",
       "pass": true,
-      "detail": "T=86400.000 s"
+      "detail": "T=1.0000 h"
+    },
+    {
+      "name": "K1 planet 2 period == 2 h",
+      "pass": true,
+      "detail": "T=2.0000 h"
+    },
+    {
+      "name": "K1 planet 3 period == 3 h",
+      "pass": true,
+      "detail": "T=3.0000 h"
+    },
+    {
+      "name": "K1 planet 4 period == 4 h",
+      "pass": true,
+      "detail": "T=4.0000 h"
+    },
+    {
+      "name": "K1 planet 5 period == 6 h",
+      "pass": true,
+      "detail": "T=6.0000 h"
+    },
+    {
+      "name": "K1 planet 6 period == 8 h",
+      "pass": true,
+      "detail": "T=8.0000 h"
+    },
+    {
+      "name": "K1 planet 7 period == 12 h",
+      "pass": true,
+      "detail": "T=12.0000 h"
+    },
+    {
+      "name": "K1 planet 8 period == 24 h",
+      "pass": true,
+      "detail": "T=24.0000 h"
     },
     {
       "name": "K1 planets stay on the 24 h clock",
@@ -13,9 +48,9 @@
       "detail": "DAY=86400 s"
     },
     {
-      "name": "K2 Kepler III: w^2 r^3 == mu_sun (all bodies)",
+      "name": "K2 Kepler III: w^2 r^3 == parent mu (all bodies)",
       "pass": true,
-      "detail": "worst rel err 2.51e-16"
+      "detail": "worst phix rel err 3.88e-16"
     },
     {
       "name": "K3 bodyPos deterministic",
@@ -23,84 +58,139 @@
       "detail": ""
     },
     {
-      "name": "K4 wrapPos folds back inside",
-      "pass": true,
-      "detail": "(-20999, 20999)"
-    },
-    {
-      "name": "K4 wrapDelta takes the short way",
-      "pass": true,
-      "detail": "dx=20"
-    },
-    {
-      "name": "K5 spawn orbit stable over 10 min",
-      "pass": true,
-      "detail": "drift 0.000%, r 2671..2671 (SOI dips allowed)"
-    },
-    {
-      "name": "K5 spawn rides the station orbit",
-      "pass": true,
-      "detail": "r0=2671"
-    },
-    {
-      "name": "K5 station visible at spawn (~300 px behind)",
-      "pass": true,
-      "detail": "separation 300 px"
-    },
-    {
-      "name": "K6 station is the innermost body",
-      "pass": true,
-      "detail": "r=2671 < perilune 3500"
-    },
-    {
-      "name": "K6 system auto-sized to 4 planets + station",
+      "name": "K4 radial wrap re-enters at the antipode",
       "pass": true,
       "detail": ""
     },
     {
-      "name": "K8 station is massless (mu = 0, soi = 0)",
-      "pass": true,
-      "detail": "mu=0, soi=0"
-    },
-    {
-      "name": "K7 prediction closes a capture orbit",
-      "pass": true,
-      "detail": "85 dots, closed=true"
-    },
-    {
-      "name": "K7 capture dots are SOI-tagged (planet-frame preview)",
-      "pass": true,
-      "detail": "85/85 tagged"
-    },
-    {
-      "name": "K7 capture stays inside the SOI",
+      "name": "K4 inside points pass through unchanged",
       "pass": true,
       "detail": ""
     },
     {
-      "name": "K7 prediction opens for an escape trajectory",
+      "name": "K4 wrapDelta is the plain solar delta",
       "pass": true,
-      "detail": "escape=true"
+      "detail": ""
     },
     {
-      "name": "K9 perilune half size / held orbit / quarter speed",
+      "name": "K5 spawn: planet-3 circular orbit, station in view, moon clear, stable 10 min",
       "pass": true,
-      "detail": "r=70, orbit=220, v=47.2 px/s (was 188.8)"
+      "detail": "k5: drift 0.03%, station 90, moon min 305"
     },
     {
-      "name": "K9 platinumbelt half size / held orbit / quarter speed",
+      "name": "K6 eight planets, R_MAX 22000",
       "pass": true,
-      "detail": "r=80, orbit=240, v=51.6 px/s (was 206.6)"
+      "detail": ""
     },
     {
-      "name": "K9 pointdefense half size / held orbit / quarter speed",
+      "name": "K6 four ghost planets named ????",
       "pass": true,
-      "detail": "r=90, orbit=260, v=55.8 px/s (was 223.3)"
+      "detail": ""
     },
     {
-      "name": "K9 phix half size / held orbit / quarter speed",
+      "name": "K6 inner four rocky, outer four gaseous",
       "pass": true,
-      "detail": "r=100, orbit=280, v=59.8 px/s (was 239.0)"
+      "detail": ""
+    },
+    {
+      "name": "K6 games land on the right worlds",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K6 the customization station orbits planet 3",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K6 the numero station orbits planet 4",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K6 the belt sits between planets 4 and 5, clear of both SOIs",
+      "pass": true,
+      "detail": "belt 7060-7800, P4 edge 7033, P5 edge 8131"
+    },
+    {
+      "name": "K7 no planet SOI intersects another (24 h sweep)",
+      "pass": true,
+      "detail": "min gap 8 px (pointdefense/regolith)"
+    },
+    {
+      "name": "K7 the moon nests inside planet 3",
+      "pass": true,
+      "detail": "P3 soi 785 vs moon edge 745"
+    },
+    {
+      "name": "K7 soiAt resolves the nested moon",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K8 customization is massless (mu = 0, soi = 0)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K8 numero is massless (mu = 0, soi = 0)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K9 ghost1 low orbit == 2r + 80",
+      "pass": true,
+      "detail": "r=60, orbit=200"
+    },
+    {
+      "name": "K9 ghost2 low orbit == 2r + 80",
+      "pass": true,
+      "detail": "r=65, orbit=210"
+    },
+    {
+      "name": "K9 pointdefense low orbit == 2r + 80",
+      "pass": true,
+      "detail": "r=70, orbit=220"
+    },
+    {
+      "name": "K9 regolith low orbit == 2r + 80",
+      "pass": true,
+      "detail": "r=60, orbit=200"
+    },
+    {
+      "name": "K9 phix low orbit == 2r + 80",
+      "pass": true,
+      "detail": "r=95, orbit=270"
+    },
+    {
+      "name": "K9 hivestrike low orbit == 2r + 80",
+      "pass": true,
+      "detail": "r=90, orbit=260"
+    },
+    {
+      "name": "K9 ghost3 low orbit == 2r + 80",
+      "pass": true,
+      "detail": "r=105, orbit=290"
+    },
+    {
+      "name": "K9 ghost4 low orbit == 2r + 80",
+      "pass": true,
+      "detail": "r=115, orbit=310"
+    },
+    {
+      "name": "K9 perilune low orbit == 2r + 80",
+      "pass": true,
+      "detail": "r=30, orbit=140"
+    },
+    {
+      "name": "K9 customization dock-target orbit",
+      "pass": true,
+      "detail": "orbit=74"
+    },
+    {
+      "name": "K9 numero dock-target orbit",
+      "pass": true,
+      "detail": "orbit=88"
     },
     {
       "name": "K10 bound orbit inside the SOI counts as captured",
@@ -110,7 +200,7 @@
     {
       "name": "K10 fast flyby inside the SOI is NOT captured",
       "pass": true,
-      "detail": "flyby energy 19015 (positive = unbound)"
+      "detail": "flyby energy 16992 (positive = unbound)"
     },
     {
       "name": "K10 outside the SOI is not captured",
@@ -118,17 +208,72 @@
       "detail": ""
     },
     {
-      "name": "K10 station never captures (massless)",
+      "name": "K10 riding the moon (composed frame) counts as captured",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K10b prediction closes a capture orbit",
+      "pass": true,
+      "detail": "75 dots, closed=true"
+    },
+    {
+      "name": "K11 beltTarget clamps into the annulus",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K11 beltSpeed is the local circular speed",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K11 inBelt bounds",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K11 comet sweeps a bounded Kepler ellipse with a bounded tail",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "K12 moon berth holds 60 s inside its SOI",
+      "pass": true,
+      "detail": "r 140..141 (want ~140), soi 200"
+    },
+    {
+      "name": "K13 customization dock band inside pointdefense's SOI",
+      "pass": true,
+      "detail": "band edge 294 vs soi 785"
+    },
+    {
+      "name": "K13 numero dock band inside regolith's SOI",
+      "pass": true,
+      "detail": "band edge 308 vs soi 370"
+    },
+    {
+      "name": "K14 docked-park coast stays a circle inside the SOI",
+      "pass": true,
+      "detail": "park r 308, max r 332 vs soi 370"
+    },
+    {
+      "name": "K15 tidal rate == orbital omega (both senses)",
+      "pass": true,
+      "detail": "cw 0.2141, ccw -0.2141, want +-0.2141 rad/s"
+    },
+    {
+      "name": "K15 tidal rate is 0 at body-relative rest",
       "pass": true,
       "detail": ""
     }
   ],
   "world": {
-    "bodies": 5,
-    "R_MAX": 14000,
-    "TORUS": 21000,
-    "MU_SUN": 14511.64,
-    "SPAWN_R": 2671
+    "bodies": 12,
+    "planets": 8,
+    "R_MAX": 22000,
+    "TORUS": 33000,
+    "MU_SUN": 56311.91
   },
   "generatedBy": "tools/hub-devkit/harness/orbitstest.mjs"
 }

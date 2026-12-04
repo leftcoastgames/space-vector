@@ -74,28 +74,33 @@ export const TUNE = {
 // Δv the stop algebra must budget or the brake bottoms deep)
 const T_LEAD = TUNE.T_TURN + 1 / TUNE.SPOOL_UP + 1 / TUNE.SPOOL_DOWN;
 
-export const N_PLANETS = 4;
+export const N_PLANETS = 8;
 export const DAY = 86400;              // the outermost planet's period, s
-export const R_MAX = 14000;            // outermost orbit radius, px
+export const R_MAX = 22000;            // outermost orbit radius, px
 export const TORUS = 1.5 * R_MAX;      // the map wraps at +/−TORUS
 // mu_sun chosen so planet N's prescribed UTC orbit is exactly a free orbit:
 export const MU_SUN = Math.pow(2 * Math.PI / DAY, 2) * Math.pow(R_MAX, 3);
-// the spawn rides the station's orbit (innermost), ~300 px behind the
-// station — a stable circular solar orbit, close enough that the station is
-// on screen at the normal camera zoom (no boot framing), one short hop away
-export const SPAWN_R = 2671;
 
-export type BodyKind = 'rocky' | 'gas' | 'station';
+export type BodyKind = 'rocky' | 'gas' | 'station' | 'belt';
 
-/** One gravitational body: a game planet or the Numero station. */
+// The asteroid belt's annulus (declared early: the belt's BODIES entry and
+// its helpers both read these). Sits in the 4h–6h Kepler gap (6668–8732)
+// with clearance from planet 4's SOI edge (6993) and planet 5's (8132).
+export const BELT_R0 = 7060;           // inner radius of the belt annulus, px
+export const BELT_R1 = 7800;           // outer radius
+export const BELT_MID = (BELT_R0 + BELT_R1) / 2;
+
+/** One gravitational body: a planet, the moon, a station, or the belt. */
 export interface BodyDef {
-    id: string;            // game dir name; 'station' for the station
+    id: string;            // game dir name; stations + the belt excepted
     name: string;          // display name
     dir: string;           // local dev path segment (devserver serves repo root)
-    hubPath: string | null; // live iframe path on the hub origin (null: station)
+    hubPath: string | null; // live iframe path on the hub origin (null: none)
+    bestKey: string | null; // localStorage key this game stores its high score under
     url: string | null;    // external link for non-embedded games (Numero)
     kind: BodyKind;
-    parent: string;        // SOI frame this body's motion is composed in ('sun' today)
+    parent: string;        // frame this body's motion is composed in ('sun',
+                           // or a planet for satellites — the moon, stations)
     r: number;             // visual radius, px
     lowOrbit: number;      // fast-travel target orbit RADIUS (from center), px
     soi: number;           // sphere of influence radius, px
@@ -105,75 +110,134 @@ export interface BodyDef {
     theta0: number;        // phase at t = 0 (Unix epoch)
     colors: [string, string];
     seed: number;
+    soon?: boolean;        // navigable, but not wired for play yet
 }
 
-// Kepler ratios: k_i = (N/i)^1.5, T_i = DAY/k_i, r_i = R_MAX/k_i^(2/3).
-function kOf(i: number): number {
-    return Math.pow(N_PLANETS / i, 1.5);
-}
+// Orbital periods in hours, inner to outer — the design's eight slots.
+const PERIODS_H = [1, 2, 3, 4, 6, 8, 12, 24];
+// SOI radii, solved so no planet's SOI ever intersects another's. The
+// constraint is adjacent-only (nested circular orbits make it transitive:
+// if SOI1+SOI2 < r2-r1 and SOI2+SOI3 < r3-r2 then SOI1+SOI3 < r3-r1). The
+// tightest gap is the 3h/4h pair (1163 px at conjunction): planet 3's SOI
+// holds the moon system (545+200+40) + the customization station, planet 4's
+// (370) holds numero's whole dock band (240+88=328) with margin.
+const SOIS = [1000, 430, 785, 370, 600, 700, 1400, 3000];
+const THETA0 = [0.3, 1.1, 2.0, 2.9, 3.8, 4.7, 5.6, 0.7];
 
-type PlanetSpec = Pick<BodyDef, 'id' | 'name' | 'dir' | 'hubPath' | 'url' | 'kind' | 'r' | 'colors' | 'seed'>;
+type PlanetSpec = Pick<BodyDef, 'id' | 'name' | 'dir' | 'hubPath' | 'bestKey' | 'url' | 'kind' | 'r' | 'colors' | 'seed' | 'soon'>;
+
+/** Seeded two-tone palette for the unclaimed ghost planets: hue walks the
+ * golden angle so the four differ; hex because Phaser parses hex strings. */
+function ghostColors(seed: number): [string, string] {
+    const h = (seed * 137.508) % 360;
+    const hex = (hh: number, s: number, l: number): string => {
+        const c = (1 - Math.abs(2 * l - 1)) * s;
+        const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
+        const m = l - c / 2;
+        let r = 0, g = 0, b = 0;
+        if (hh < 60) { r = c; g = x; } else if (hh < 120) { r = x; g = c; }
+        else if (hh < 180) { g = c; b = x; } else if (hh < 240) { g = x; b = c; }
+        else if (hh < 300) { r = x; b = c; } else { r = c; b = x; }
+        const to = (v: number): string => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+        return `#${to(r)}${to(g)}${to(b)}`;
+    };
+    return [hex(h, 0.85, 0.6), hex((h + 40) % 360, 0.8, 0.82)];
+}
 
 const PLANETS: PlanetSpec[] = [
-    { id: 'perilune',     name: 'PERILUNE',      dir: 'perilune',     hubPath: '/lunp/', url: null, kind: 'rocky', r: 70,
-      colors: ['#9fdcff', '#ffffff'], seed: 11 },
-    { id: 'platinumbelt', name: 'PLATINUM BELT', dir: 'platinumbelt', hubPath: '/cola/', url: null, kind: 'rocky', r: 80,
-      colors: ['#00ffcc', '#ff8800'], seed: 22 },
-    { id: 'pointdefense', name: 'POINT DEFENSE', dir: 'pointdefense', hubPath: '/pdef/', url: null, kind: 'gas', r: 90,
+    { id: 'ghost1', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 60, colors: ghostColors(101), seed: 101 },
+    { id: 'ghost2', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 65, colors: ghostColors(102), seed: 102 },
+    { id: 'pointdefense', name: 'POINT DEFENSE', dir: 'pointdefense', hubPath: '/pdef/', bestKey: 'pdHighScore', url: null, kind: 'rocky', r: 70,
       colors: ['#66ffff', '#ffff66'], seed: 33 },
-    { id: 'phix',         name: 'PHIX',          dir: 'phix',         hubPath: '/phix/', url: null, kind: 'gas', r: 100,
+    { id: 'regolith', name: 'REGOLITH', dir: 'regolith', hubPath: '/rego/', bestKey: null, url: null, kind: 'rocky', r: 60,
+      colors: ['#c9a86a', '#f2e3c1'], seed: 55, soon: true },
+    { id: 'phix', name: 'PHIX', dir: 'phix', hubPath: '/phix/', bestKey: 'phixHighScore', url: null, kind: 'gas', r: 95,
       colors: ['#ff00ff', '#ff5500'], seed: 44 },
+    { id: 'hivestrike', name: 'HIVESTRIKE', dir: 'hivestrike', hubPath: '/hist/', bestKey: null, url: null, kind: 'gas', r: 90,
+      colors: ['#d7ff5e', '#7fe0ff'], seed: 66, soon: true },
+    { id: 'ghost3', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 105, colors: ghostColors(103), seed: 103 },
+    { id: 'ghost4', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 115, colors: ghostColors(104), seed: 104 },
 ];
 
-const THETA0 = [0.3, 2.2, 4.1, 5.5];
-
-/** All bodies in orbital order (planets inner to outer, then the station). */
+/** All bodies: the eight planets inner to outer, then the satellites (the
+ * moon, both stations) and the belt entry (a place with game wiring, not a
+ * gravitational body). */
 export const BODIES: BodyDef[] = (() => {
     const out: BodyDef[] = [];
     PLANETS.forEach((p, idx) => {
-        const i = idx + 1;                       // 1 = innermost planet = newest
-        const k = kOf(i);
+        const hours = PERIODS_H[idx];
+        const orbitR = R_MAX * Math.pow(hours / 24, 2 / 3);
         out.push({
             ...p,
             parent: 'sun',
-            orbitR: R_MAX / Math.pow(k, 2 / 3),
-            omega: 2 * Math.PI * k / DAY,
+            orbitR,
+            // KEPLER-DERIVED: omega = sqrt(mu_sun / r^3). MU_SUN is anchored
+            // to the 24 h slot (line above), so this is numerically identical
+            // to 2*pi/(hours*3600) for every slot — but derived, so the
+            // kinematics can never drift from the gravity model.
+            omega: Math.sqrt(MU_SUN / (orbitR * orbitR * orbitR)),
             theta0: THETA0[idx],
-            soi: 900 + 200 * i,
-            // mu = 100 r^2: quarter of the old low-orbit speed (the planets
-            // keep their 24 h UTC clock; only the player's orbits slowed).
-            // Soft wells: gravity at the target orbit (~10-13 px/s^2) is an
-            // order below the RCS, so the thrusters-only capture can hold.
+            soi: SOIS[idx],
+            // mu = 100 r^2 — the soft-well convention: gravity at the target
+            // orbit is an order below the RCS, so thrusters-only capture holds
             mu: 100 * p.r * p.r,
-            // target orbit held at the pre-shrink low orbit (r + 80 when the
-            // planets were twice this size) — fast travel still aims where
-            // it always did, the planets just got smaller inside it
             lowOrbit: p.r * 2 + 80,
         });
     });
-    // the station: INNERMOST object — between the sun and perilune — and the
-    // spawn rides its orbit (see SPAWN_R / spawnPoint)
-    const stR = 2671;
+    const muOf = (id: string): number => out.find((q) => q.id === id)!.mu;
+    const satOmega = (mu: number, orbitR: number): number => Math.sqrt(mu / (orbitR * orbitR * orbitR));
+    // PERILUNE: a MOON of planet 3, riding the OUTER part of the planet's
+    // SOI (stations sit inside). Small and dense (200 r^2 — the well has to
+    // dominate planet 3's tides). Orbit 545 / SOI 200: the band (345-745)
+    // stays above planet 3's landing-ellipse pump (~306) and inside planet
+    // 3's SOI with margin; the moon's own landing orbits coast at <= 128
+    // (measured), well inside 200. Leads to the Perilune game.
     out.push({
-        id: 'station', name: 'STATION', dir: '', hubPath: null,
-        url: 'https://bj21.dunaway.io', kind: 'station', r: 80,
-        parent: 'sun',
-        colors: ['#34d399', '#ffffff'], seed: 7,
-        orbitR: stR,
-        omega: Math.sqrt(MU_SUN / (stR * stR * stR)),
-        theta0: 1.2,
-        soi: 0,   // massless: it orbits the sun, it is not planet-sized —
-        mu: 0,    // no gravity, no SOI; a kinetic dock target only
-        // its "target orbit" is the brake-to radius: the dock band + 20
-        lowOrbit: 80 + TUNE.ST_DOCK_DIST + 20,
+        id: 'perilune', name: 'PERILUNE', dir: 'perilune', hubPath: '/lunp/', bestKey: 'lpHighScore', url: null,
+        kind: 'rocky', r: 30, colors: ['#9fdcff', '#ffffff'], seed: 11,
+        parent: 'pointdefense', orbitR: 545, omega: satOmega(muOf('pointdefense'), 545), theta0: 2.4,
+        soi: 200, mu: 200 * 30 * 30, lowOrbit: 30 * 2 + 80,
+    });
+    // THE CUSTOMIZATION STATION: orbits planet 3 on the INNER part of the
+    // planet's SOI — below the moon's SOI band (345), so the spawn orbit
+    // (which rides this station) is never moon-captured. Massless.
+    out.push({
+        id: 'customization', name: 'CUSTOMIZATION', dir: '', hubPath: null, bestKey: null, url: null,
+        kind: 'station', r: 14, colors: ['#34d399', '#ffffff'], seed: 7,
+        parent: 'pointdefense', orbitR: 240, omega: satOmega(muOf('pointdefense'), 240), theta0: 1.2,
+        soi: 0, mu: 0, lowOrbit: 14 + TUNE.ST_DOCK_DIST + 20,
+    });
+    // THE NUMERO STATION: orbits planet 4 on the inner part of its SOI.
+    // Massless; hosts the Numero link.
+    out.push({
+        id: 'numero', name: 'NUMERO', dir: '', hubPath: null, bestKey: null,
+        url: 'https://bj21.dunaway.io', kind: 'station', r: 28, colors: ['#ffd76e', '#ffffff'], seed: 8,
+        parent: 'regolith', orbitR: 240, omega: satOmega(muOf('regolith'), 240), theta0: 4.0,
+        soi: 0, mu: 0, lowOrbit: 28 + TUNE.ST_DOCK_DIST + 20,
+    });
+    // THE ASTEROID BELT: between planets 4 and 5 — a PLACE, not a body. The
+    // entry carries the game wiring plus a guide radius for menu/minimap;
+    // fast travel aims at a per-trip virtual point on the annulus (beltTarget).
+    out.push({
+        id: 'platinumbelt', name: 'PLATINUM BELT', dir: 'platinumbelt', hubPath: '/cola/', bestKey: 'collisteroidsHighScore', url: null,
+        kind: 'belt', r: 0, colors: ['#00ffcc', '#ff8800'], seed: 22,
+        parent: 'sun', orbitR: BELT_MID, omega: Math.sqrt(MU_SUN / (BELT_MID * BELT_MID * BELT_MID)), theta0: 0,
+        soi: 0, mu: 0, lowOrbit: 0,
     });
     return out;
 })();
 
-/** Position of a body at time t (s since the Unix epoch). */
+/** Position of a body at time t (s since the Unix epoch). Satellites
+ * compose their parent's frame — the moon rides its planet, the stations
+ * ride theirs (chains are at most satellite <- planet <- sun). */
 export function bodyPos(b: BodyDef, t: number): { x: number; y: number } {
     const a = b.theta0 + b.omega * t;
-    return { x: Math.cos(a) * b.orbitR, y: Math.sin(a) * b.orbitR };
+    const x = Math.cos(a) * b.orbitR, y = Math.sin(a) * b.orbitR;
+    if (b.parent === 'sun') return { x, y };
+    const parent = BODIES.find((q) => q.id === b.parent);
+    if (!parent) return { x, y };
+    const pp = bodyPos(parent, t);
+    return { x: pp.x + x, y: pp.y + y };
 }
 
 /**
@@ -232,38 +296,104 @@ export function circularSpeed(r: number): number {
     return Math.sqrt(MU_SUN / r);
 }
 
+// ------------------------------------------------------ asteroid belt ---
+
+/** Inside the playable annulus? */
+export function inBelt(x: number, y: number): boolean {
+    const r = Math.hypot(x, y);
+    return r >= BELT_R0 && r <= BELT_R1;
+}
+
+/** Local circular (Kepler) speed at a solar radius — the belt rocks' speed. */
+export function beltSpeed(r: number): number {
+    return Math.sqrt(MU_SUN / r);
+}
+
+/** The nearest point of the belt "donut" to a ship position: same solar
+ * angle, radius clamped inside the annulus. Fast travel aims here (the
+ * point rides its own Kepler orbit once fixed at engagement). */
+export function beltTarget(x: number, y: number): { orbitR: number; theta0: number } {
+    const r = Math.hypot(x, y) || 1;
+    const rr = Math.max(BELT_R0 + 30, Math.min(BELT_R1 - 30, r));
+    return { orbitR: rr, theta0: Math.atan2(y, x) };
+}
+
+// -------------------------------------------------------------- comet ---
+
+// A wandering comet, purely visual: a Kepler ellipse swept honestly (mean
+// -> eccentric anomaly by Newton), drawn as a white ball with an anti-sun
+// tail that grows as it nears the sun. No SOI, no mu, no menu row.
+const COMET_A = 9000;
+const COMET_E = 0.82;
+const COMET_T = 2 * Math.PI * Math.sqrt((COMET_A * COMET_A * COMET_A) / MU_SUN);
+const COMET_M0 = 2.1;                  // mean anomaly at the epoch
+const COMET_W = 0.9;                   // periapsis bearing
+
+export function cometPos(t: number): { x: number; y: number; r: number; tail: number } {
+    let M = (COMET_M0 + (2 * Math.PI * t) / COMET_T) % (2 * Math.PI);
+    let E = M;
+    for (let i = 0; i < 4; i++) E -= (E - COMET_E * Math.sin(E) - M) / (1 - COMET_E * Math.cos(E));
+    const rr = COMET_A * (1 - COMET_E * Math.cos(E));
+    const th = 2 * Math.atan2(Math.sqrt(1 + COMET_E) * Math.sin(E / 2), Math.sqrt(1 - COMET_E) * Math.cos(E / 2)) + COMET_W;
+    return { x: Math.cos(th) * rr, y: Math.sin(th) * rr, r: rr, tail: Math.max(40, Math.min(700, 900000 / rr)) };
+}
+
 /**
- * The spawn point: the station's orbit, ~600 px behind the station in true
- * anomaly — a stable circular solar orbit (same radius, same omega), so the
- * separation holds forever and the station is on screen at boot.
+ * The spawn point: a random spot on the REFIT STATION's own orbit around
+ * planet 3 (radius 320, inside the moon's SOI band which starts at 340), so
+ * the orbit is permanently stable — the moon can never reach it — and the
+ * station itself is within ~450 px: on screen at rest zoom from frame one.
+ * The phase is randomized per boot within the in-view arc; the velocity is
+ * exact circular speed around the planet, so hands-off it holds forever.
  */
 export function spawnPoint(t: number): { x: number; y: number; vx: number; vy: number; angle: number } {
-    const st = BODIES.find((x) => x.id === 'station')!;
-    const a = st.theta0 + st.omega * t - 300 / st.orbitR;   // behind the station NOW
-    const v = circularSpeed(st.orbitR);
+    const p3 = BODIES.find((q) => q.id === 'pointdefense')!;
+    const st = BODIES.find((q) => q.id === 'customization')!;
+    const c = bodyPos(p3, t);
+    const cv = bodyVel(p3, t);
+    const sp = bodyPos(st, t);
+    const aSt = Math.atan2(sp.y - c.y, sp.x - c.x);
+    const ORBIT_R = st.orbitR;             // ride the station's orbit
+    const spread = (80 * Math.PI) / 180;   // the in-view arc around the station
+    const a = aSt + (Math.random() * 2 - 1) * spread;
+    const w = Math.sqrt(p3.mu / (ORBIT_R * ORBIT_R * ORBIT_R));
+    const v = w * ORBIT_R;
     return {
-        x: Math.cos(a) * st.orbitR,
-        y: Math.sin(a) * st.orbitR,
-        vx: -Math.sin(a) * v,
-        vy: Math.cos(a) * v,
+        x: c.x + Math.cos(a) * ORBIT_R,
+        y: c.y + Math.sin(a) * ORBIT_R,
+        vx: cv.x - Math.sin(a) * v,
+        vy: cv.y + Math.cos(a) * v,
         angle: a + Math.PI / 2,
     };
 }
 
-/** Wrap a coordinate pair onto the torus. */
+/** Wrap a coordinate pair onto the play disc: past the boundary radius the
+ * ship re-enters at the EXACT ANTIPODE — same radius, opposite side. The
+ * velocity is untouched, so an outward crossing becomes an inward entry on
+ * the far side: a smooth radial wrap (the disc is the map, its rim is the
+ * seam, and the minimap's border is exactly this circle). */
 export function wrapPos(x: number, y: number): { x: number; y: number } {
-    let nx = x, ny = y;
-    if (nx < -TORUS) nx += 2 * TORUS; else if (nx > TORUS) nx -= 2 * TORUS;
-    if (ny < -TORUS) ny += 2 * TORUS; else if (ny > TORUS) ny -= 2 * TORUS;
-    return { x: nx, y: ny };
+    if (x * x + y * y > TORUS * TORUS) return { x: -x, y: -y };
+    return { x, y };
 }
 
-/** Shortest wrapped delta from a to b (for the compass and the planner). */
+/** Signed angular rate (rad/s) of the ship's motion around `body` — the
+ * tidal-lock rate. A hands-off captured ship advances its nose by this each
+ * second, keeping its orientation fixed RELATIVE TO THE ORBIT (prograde stays
+ * prograde all the way around) — the same lock the stations render with. */
+export function tidalRate(s: ShipState, body: BodyDef, t: number): number {
+    const p = bodyPos(body, t), v = bodyVel(body, t);
+    const rx = s.x - p.x, ry = s.y - p.y;
+    const rvx = s.vx - v.x, rvy = s.vy - v.y;
+    const d2 = rx * rx + ry * ry;
+    return d2 > 1 ? (rx * rvy - ry * rvx) / d2 : 0;
+}
+
+/** Solar-frame delta between two points on the disc: plain subtraction —
+ * distances and bearings are true on the disc (fast travel flies the
+ * straight line through the middle; there is no per-axis seam to fold). */
 export function wrapDelta(ax: number, ay: number, bx: number, by: number): { x: number; y: number } {
-    let dx = bx - ax, dy = by - ay;
-    if (dx > TORUS) dx -= 2 * TORUS; else if (dx < -TORUS) dx += 2 * TORUS;
-    if (dy > TORUS) dy -= 2 * TORUS; else if (dy < -TORUS) dy += 2 * TORUS;
-    return { x: dx, y: dy };
+    return { x: bx - ax, y: by - ay };
 }
 
 // ---------------------------------------------------------------- ship ---
@@ -292,7 +422,7 @@ export function bodyById(id: string): BodyDef {
     return b;
 }
 
-function angDiff(target: number, cur: number): number {
+export function angDiff(target: number, cur: number): number {
     // O(1) wrap: spawn angles carry omega x Unix-epoch magnitude (~1.5e6
     // rad) — the old while-loop walk cost ~200 us PER CALL there, which was
     // the hub's real "slow autopilot" all along
@@ -312,8 +442,8 @@ function angDiff(target: number, cur: number): number {
  * leapfrog split (half kick, full drift, half kick): symmetric, so bound
  * orbits do not spiral. Torus wrap at the end.
  */
-export function stepShip(s: ShipState, input: InputFrame, dtRaw: number, t: number): void {
-    const dt = Math.min(dtRaw, TUNE.DT_MAX);
+export function stepShip(s: ShipState, input: InputFrame, dtRaw: number, t: number, maxDt: number = TUNE.DT_MAX): void {
+    const dt = Math.min(dtRaw, maxDt);
 
     // rotation: accel toward the stick, mild damping when hands-off
     if (input.rotIn !== 0) {
@@ -364,6 +494,22 @@ export function stepShip(s: ShipState, input: InputFrame, dtRaw: number, t: numb
                 const ab = d < soi.r ? (soi.mu * d) / (soi.r * soi.r * soi.r) : soi.mu / (d * d);
                 ax -= (dx / d) * ab;
                 ay -= (dy / d) * ab;
+            }
+            // SATELLITES: the parent's pull evaluated AT the satellite is the
+            // frame acceleration the patched frame is missing — the solar-frame
+            // integration drops it, and a landing orbit around a moon slings
+            // out within a single pass without it. Toward the parent: the moon
+            // falls that way, and the ship in the moon's frame falls with it.
+            if (soi.parent !== 'sun') {
+                const parent = BODIES.find((q) => q.id === soi.parent);
+                if (parent) {
+                    const pp = bodyPos(parent, t);
+                    const fx = pp.x - p.x, fy = pp.y - p.y;
+                    const fd = Math.hypot(fx, fy) || 1;
+                    const af = parent.mu / (fd * fd);
+                    ax += (fx / fd) * af;
+                    ay += (fy / fd) * af;
+                }
             }
         }
         return { x: ax, y: ay };
@@ -456,6 +602,11 @@ export interface Autopilot {
                          // engages it runs to completion (v <= 80 or aimed);
                          // atFloor alone would exit it mid-deceleration and
                          // the ship would cycle without ever finishing
+    virtual: { orbitR: number; theta0: number } | null;
+                         // BELT: the per-trip insertion point on the annulus
+                         // (the ship's angle at engagement, radius clamped
+                         // inside), riding its own Kepler orbit. The step
+                         // resolves it into a massless stand-in body.
 }
 
 const NO_INPUT: InputFrame = { rcs: { x: 0, y: 0 }, rotIn: 0, main: false };
@@ -470,6 +621,26 @@ function steer(s: ShipState, want: number): InputFrame {
         rotIn: Math.max(-1, Math.min(1, 4 * err - 2.2 * s.av)),
         main: Math.abs(err) < 0.3,
     };
+}
+
+/** Lateral (cross-track) speed relative to the LEAD insertion point — the
+ * same point burnSteer aims at. The aim gate must measure against this, not
+ * the body's current position: a fast-orbiting target's lead arc itself reads
+ * as lateral velocity otherwise (a 38 s station orbit sweeps ~95 deg in a
+ * 10 s lead — ~70 px/s of phantom vtan at transfer speed), tripping the
+ * go-around from full range and turning the trip into a thruster crawl. */
+function leadVtan(s: ShipState, b: BodyDef, tvx: number, tvy: number, t: number, eta: number): number {
+    const lead = Math.min(eta * 0.5, 12);
+    const pf = bodyPos(b, t + lead);
+    const sx = s.x - pf.x, sy = s.y - pf.y;
+    const sd = Math.hypot(sx, sy) || 1;
+    const ix = pf.x + (sx / sd) * b.lowOrbit;
+    const iy = pf.y + (sy / sd) * b.lowOrbit;
+    const wx = ix - s.x, wy = iy - s.y;
+    const wd = Math.hypot(wx, wy) || 1;
+    const tx = wx / wd, ty = wy / wd;
+    const rvx = s.vx - tvx, rvy = s.vy - tvy;
+    return Math.abs(rvx * (-ty) + rvy * tx);
 }
 
 /** Nose angle for the burn: at the insertion point's near-future position —
@@ -547,7 +718,12 @@ function burnSteer(s: ShipState, b: BodyDef, tvx: number, tvy: number, t: number
  */
 export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number): InputFrame {
     if (!ap.active) return NO_INPUT;
-    const b = bodyById(ap.targetId);
+    const base = bodyById(ap.targetId);
+    // BELT: fly to the per-trip virtual point — the same wiring aimed at a
+    // massless stand-in sitting at the engagement-time nearest annulus point
+    const b: BodyDef = ap.virtual
+        ? { ...base, orbitR: ap.virtual.orbitR, theta0: ap.virtual.theta0, r: 0, soi: 0, mu: 0, lowOrbit: 0, kind: 'belt' }
+        : base;
     const arrive = b.lowOrbit;
     const tv = bodyVel(b, t);
     const p = bodyPos(b, t);
@@ -557,10 +733,9 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
     const rvx = s.vx - tv.x, rvy = s.vy - tv.y;      // relative velocity
     const v2 = Math.max(rvx * rvx + rvy * rvy, 1e-6);
     const v = Math.sqrt(v2);                         // relative speed
-    const vtan = rvx * (-uy) + rvy * ux;             // tangential about the body
     const closing = -(rvx * ux + rvy * uy);          // inward speed (+ closing)
     const h = d - arrive;                            // height above insertion
-    const safeDive = b.kind === 'station'
+    const safeDive = b.kind === 'station' || b.kind === 'belt'
         ? 30                                             // no well to dive into
         : Math.max(30, arrive - b.r - TUNE.SAFE_DIVE_PAD);
     const tx = -uy, ty = ux;                         // prograde (CCW) tangent
@@ -572,16 +747,25 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
 
     // THE STOP PATH (energy form): the path length a full-retro brake needs
     // to shed v_rel down to V_MATCH, including the kinetic energy gained
-    // falling into the well — shared by the flip test and the coast guard
+    // falling into the well — shared by the flip test and the coast guard.
+    // arrive can be 0 (the belt's virtual point): no well, no mu term.
     const stopPath = (v2 - TUNE.V_MATCH * TUNE.V_MATCH) / (2 * TUNE.MAIN_ACC)
-        + b.mu * (1 / arrive - 1 / d) / TUNE.MAIN_ACC;
+        + (arrive > 0 ? b.mu * (1 / arrive - 1 / d) : 0) / TUNE.MAIN_ACC;
 
     // engaged at the doorstep and slow (fast travel to the body you are
     // orbiting, or a short hop): skip the ceremony, let the thrusters work
     const doorstep = b.kind === 'station'
         ? h < 2.5 * arrive && v < 60
         : h < 100 && v < 80;
-    if (ap.phase === 'burn' && doorstep) { ap.phase = 'circularize'; return NO_INPUT; }
+    if (ap.phase === 'burn' && doorstep) {
+        ap.phase = 'circularize';
+        ap.hold = true;      // pre-engage the radial walk: the doorstep can be
+                             // only ~20 px off the ring (the spawn rides the
+                             // station's orbit), below the latch's 28 px/s
+                             // engage threshold — without this the walk never
+                             // opens and the ship coasts its doorstep forever
+        return NO_INPUT;
+    }
 
 
     if (ap.phase === 'burn') {
@@ -599,7 +783,12 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
         // lateral, <= 40 px/s) counts as aimed too: the thrusters null that
         // during the arrival regardless of geometry — a ratio test alone is
         // scale-invariant and would never open for it.
-        const aimed = Math.abs(vtan) * d <= 2.5 * arrive * v || Math.abs(vtan) <= 40;
+        // The gate measures against the LEAD insertion point (leadVtan) —
+        // see that helper. The burn steers the velocity onto that same point,
+        // so the gate and the steering share one frame.
+        const vtanLead = b.kind === 'belt' ? 0 : leadVtan(s, b, tv.x, tv.y, t, ap.eta);
+        const aimed = b.kind === 'belt' ? true
+            : vtanLead * d <= 2.5 * arrive * v || vtanLead <= 40;
         // GO-AROUND: out of room but not aimed — a retro brake from here
         // would wrap in low and slow (braking bleeds exactly the angular
         // momentum holding the ship out, and the path digs inside the body).
@@ -749,22 +938,53 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
     // the landing orbit is start-independent). The station is massless: the
     // same servo walks the ship, matched, into its dock band. maxDv keeps
     // the servo in its thruster band — the main engine never fires here.
+    // The done window scales with the target's circular speed: a small well
+    // (the moon, vt ~37) must land TIGHTLY or the arrival ellipse pumps out
+    // of the SOI; a giant's well can afford the flat 10 px/s.
     if (b.kind === 'station') {
-        if (d <= b.r + TUNE.ST_DOCK_DIST + 20 && v < 5) {
+        // done: inside the walk's natural settle envelope (it aims at the
+        // dock ring, hands off below minDv, and coasts the last few px/s)
+        if (d <= b.r + TUNE.ST_DOCK_DIST + 45 && v < 12) {
             ap.active = false;                       // parked, matched, dockable
             return NO_INPUT;
         }
-        const inward = Math.max(-60, Math.min(40, d - b.r - 15));
-        const inp = velocityServo(s, tv.x - ux * inward, tv.y - uy * inward, { maxDv: 70, minDv: 12 });
+        // walk to the DOCK band edge (not r+15): settles the ship just
+        // outside the dock radius at ~zero speed, where the done check fires.
+        // The approach speed scales down with distance so the ship decelerates
+        // INTO the ring instead of overshooting through the station's visual —
+        // and scales UP when far: a legitimate go-around arrest can park the
+        // ship thousands of px out, and the flat 40 px/s crawl turned those
+        // trips into multi-minute ordeals (far field closes at up to 130).
+        const walkCap = Math.min(130, 40 + Math.max(0, d - b.r - TUNE.ST_DOCK_DIST - 400) * 0.06);
+        const inward = Math.max(-60, Math.min(walkCap, d - b.r - TUNE.ST_DOCK_DIST));
+        // maxDv MUST stay below velocityServo's 80 px/s main-engine branch:
+        // the walk force-disables the main (no main after the brake), and the
+        // servo's above-80 output is a nose rotation + main burn — whose rcs
+        // is zero. A maxDv past 80 made the far walk thrust NOTHING while the
+        // ship drifted thousands of px behind its orbiting target.
+        const maxDv = Math.max(12, Math.min(79, (d - b.r) * 1.2));
+        const inp = velocityServo(s, tv.x - ux * inward, tv.y - uy * inward, { maxDv, minDv: 12 });
+        return { rcs: inp.rcs, rotIn: slewPro(), main: false };
+    }
+    if (b.kind === 'belt') {
+        // THE BELT: arrived when at the point and nearly matched to its
+        // (Kepler) drift — there is no orbit to circularize
+        if (d <= 80 && v < 15) {
+            ap.active = false;
+            return NO_INPUT;
+        }
+        const inward = Math.max(-40, Math.min(40, d - 20));
+        const inp = velocityServo(s, tv.x - ux * inward, tv.y - uy * inward, { maxDv: 40, minDv: 8 });
         return { rcs: inp.rcs, rotIn: slewPro(), main: false };
     }
     const vt = Math.sqrt(b.mu / Math.max(d, b.r));
+    const vtTol = Math.max(3, Math.min(9, vt * 0.08));   // small wells land tightly
     const vrNow = rvx * ux + rvy * uy;
     const vtNow = rvx * tx + rvy * ty;
     if (Math.abs(d - arrive) < 15
-        && Math.abs(vtNow - vt) < 10
-        && Math.abs(vrNow) < 10
-        && Math.hypot(vtNow - vt, vrNow) < 15) {
+        && Math.abs(vtNow - vt) < vtTol
+        && Math.abs(vrNow) < vtTol
+        && Math.hypot(vtNow - vt, vrNow) < vtTol * 1.5) {
         ap.active = false;                           // near-circular orbit —
         return NO_INPUT;                             // good enough, coast it
     }
@@ -826,7 +1046,9 @@ export function predictPath(s: ShipState, t: number, maxSec = 240): PredPath {
     let haveRef = false;
     for (let i = 0; i < steps; i++) {
         const ti = t + i * 0.2;
-        stepShip(sim, NOIN, 0.2, ti);
+        stepShip(sim, NOIN, 0.2, ti, 0.2);     // the predictor's clamp matches its
+        // step so dynamics and ephemeris share ONE clock — at the live DT_MAX
+        // the bodies raced 4x ahead of the ship and every preview breathed
         acc += Math.hypot(sim.x - prevX, sim.y - prevY);
         prevX = sim.x;
         prevY = sim.y;
@@ -869,6 +1091,19 @@ export function predictPath(s: ShipState, t: number, maxSec = 240): PredPath {
             escape = true;
             break;
         }
+    }
+    // PHASE-LOCK: a closed (captured) prediction re-anchors its dot chain to
+    // the orbit's apoapsis — the farthest dot from its body — so the chain is
+    // fixed to the ORBIT instead of the ship. Without this, every 0.15 s
+    // replan re-phases the pattern at the ship and the dots visibly crawl
+    // around a perfectly stable circular orbit.
+    if (closed && pts.length > 4 && pts[0].soi !== null) {
+        let best = 0, bestR = -1;
+        for (let i = 0; i < pts.length; i++) {
+            const r = Math.hypot(pts[i].rx, pts[i].ry);
+            if (r > bestR) { bestR = r; best = i; }
+        }
+        if (best > 0) pts.unshift(...pts.splice(best));
     }
     return { pts, closed, escape };
 }

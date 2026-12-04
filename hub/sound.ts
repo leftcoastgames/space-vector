@@ -11,6 +11,11 @@ export class HubSound {
     rcsGain: GainNode | null = null;
     dead = false;
 
+    duck(on: boolean): void {
+        if (!this.master) return;
+        this.master.gain.value = on ? 0.12 : 0.8;
+    }
+
     resume(): void {
         if (this.dead) return;
         if (this.ctx && this.ctx.state === 'closed') {

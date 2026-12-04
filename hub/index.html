@@ -46,12 +46,26 @@
               padding: 18px; box-sizing: border-box; }
   #hub-menu.open { transform: translateX(0); }
   #hub-menu h2 { font-size: 14px; letter-spacing: 3px; color: #00ffcc; margin: 0 0 14px; }
-  .hub-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid #14202c;
-             border-radius: 6px; margin-bottom: 6px; cursor: pointer; font-size: 13px; }
+  #menu-items { position: relative; padding-left: 30px; }
+  #menu-items::before { content: ''; position: absolute; left: 9px; top: 10px; bottom: 10px;
+             width: 2px; background: #2a3c50; }
+  .hub-row { position: relative; display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 8px;
+             border: 1px solid #14202c; border-radius: 6px; margin-bottom: 6px; cursor: pointer; font-size: 13px; }
   .hub-row:hover { border-color: #2a4a66; }
   .hub-row.sel { border-color: #00ffcc; background: rgba(0, 255, 204, 0.06); }
   .hub-row.here .hub-name::after { content: " · DOCKED"; color: #7dffb0; }
-  .hub-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .hub-row .hub-dot { position: absolute; left: -27px; top: 50%; transform: translateY(-50%);
+             width: 11px; height: 11px; border-radius: 50%; flex: none;
+             border: 1px solid #050a10; box-shadow: 0 0 6px rgba(0, 0, 0, 0.65); }
+  .hub-row.sat { margin-left: 26px; }
+  .hub-row.sat::before { content: ''; position: absolute; left: -21px; top: 50%; width: 21px; height: 2px;
+             background: #2a3c50; }
+  .hub-row.sat .hub-dot { width: 8px; height: 8px; left: -30px; }
+  .hub-row.belt .hub-dot { border-radius: 3px;
+             background: repeating-linear-gradient(45deg, #00ffcc 0 3px, transparent 3px 6px) !important;
+             border-color: #00ffcc; }
+  .hub-row.soon { opacity: 0.55; }
+  .hub-row.soon .hub-name::after { content: " — COMING SOON"; color: #7a9bbd; font-size: 11px; }
   .hub-name { color: #c9d1d9; }
   .hub-meta { margin-left: auto; color: #7a9bbd; font-size: 12px; }
   #menu-actions { display: flex; gap: 8px; margin-top: 14px; }
@@ -59,9 +73,24 @@
              font-family: inherit; font-size: 13px; letter-spacing: 1px; padding: 10px; border-radius: 6px; cursor: pointer; }
   #menu-fast.ready { color: #00ffcc; border-color: #00ffcc; }
   #menu-fast.ready:hover { background: #00ffcc; color: #050a10; }
-  #hub-pad { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15;
-             justify-content: center; gap: 18px; padding: 10px 10px 16px; }
+  /* hub flight pad — the same spec as the games' contract pad: portrait =
+     bottom band (joystick zone left, buttons right); landscape = sides
+     (buttons right column, joystick zone left half). 1% inset everywhere. */
+  #hub-pad { display: none; position: fixed; left: 0; right: 0; bottom: 1%;
+             z-index: 15; justify-content: flex-end; gap: 18px;
+             padding: 10px calc(1% + 10px) 10px 10px; }
   body.coarse #hub-pad { display: flex; }
+  body.sv-landscape #hub-pad { left: auto; right: 1%; bottom: auto; top: 50%;
+             transform: translateY(-50%); flex-direction: column;
+             padding: 10px calc(1% + 10px); }
+  #hub-joy-hint { position: fixed; z-index: 14; pointer-events: none;
+                  border: 2px dashed rgba(0, 255, 204, 0.18); border-radius: 12px;
+                  display: none; }
+  body.coarse #hub-joy-hint { display: block; }
+  body.coarse.sv-landscape #hub-joy-hint { left: 1%; top: 15%; bottom: 15%;
+                  width: 42%; height: auto; }
+  body.coarse:not(.sv-landscape) #hub-joy-hint { left: 1%; bottom: 1%;
+                  width: 45%; height: 34%; }
   .tbtn { background: #111; color: #00ffcc; border: 1px solid #00ffcc; border-radius: 8px;
           font-family: inherit; font-size: 14px; letter-spacing: 1px; padding: 14px 20px;
           user-select: none; -webkit-user-select: none; touch-action: manipulation; }
@@ -87,6 +116,36 @@
   #hub-station button.act.numero { color: #ffd76e; border-color: #ffd76e; }
   #hub-station button.act.numero:hover { background: #ffd76e; color: #050a10; }
   #fatal { display: none; position: fixed; inset: 0; background: #050a10; z-index: 99; padding: 48px; }
+  #hub-overlay { display: none; position: fixed; inset: 0; z-index: 35; background: #050a10;
+                 flex-direction: column; }
+  #hub-overlay.open { display: flex; }
+  #hub-overlay-bar { height: 36px; display: flex; align-items: center; justify-content: space-between;
+                     padding: 0 14px; background: #0a141e; border-bottom: 1px solid #1c2c3c; }
+  #hub-overlay-title { font-size: 12px; letter-spacing: 2px; color: #00ffcc; }
+  #hub-overlay-state { font-size: 12px; letter-spacing: 2px; }
+  #hub-overlay-state.running { color: #7dffb0; }
+  #hub-overlay-state.loading { color: #7a9bbd; }
+  #hub-overlay-state.paused { color: #ffb347; }
+  #hub-overlay-state.failed { color: #ff6b6b; }
+  #hub-overlay-end { background: #0a141e; color: #7a9bbd; border: 1px solid #1c2c3c; font-family: inherit;
+                     font-size: 12px; letter-spacing: 1px; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+  #hub-overlay-end:hover { color: #ff6b6b; border-color: #ff6b6b; }
+  /* persistent parked-game chip: shown over the HUB while a game is paused
+     (the overlay itself is hidden) — always tells you what is parked, how to
+     resume it, and offers END without flying back */
+  #hub-paused { display: none; position: fixed; top: 12px; right: 12px; z-index: 22;
+                align-items: center; gap: 10px; background: rgba(26,20,8,.92);
+                border: 1px solid #7a5a20; border-radius: 6px; padding: 8px 12px;
+                font-size: 13px; letter-spacing: 1px; color: #ffb347; }
+  #hub-paused.show { display: flex; }
+  #hub-paused b { color: #ffd28a; }
+  #hub-paused span { color: #c9d1d9; font-size: 12px; }
+  #hub-paused.confirm { border-color: #8a3030; color: #ff6b6b; }
+  #hub-paused.confirm b { color: #ff9b9b; }
+  #hub-paused-end { background: #1a1408; color: #ffb347; border: 1px solid #7a5a20; font-family: inherit;
+                    font-size: 12px; letter-spacing: 1px; padding: 4px 10px; border-radius: 5px; cursor: pointer; }
+  #hub-paused-end:hover { color: #ff6b6b; border-color: #ff6b6b; }
+  #hub-frame { flex: 1; width: 100%; border: 0; background: #050a10; }
   #fatal.show { display: block; }
   #fatal h1 { font-size: 16px; color: #ff3333; letter-spacing: 2px; }
   #fatal a { color: #00ffcc; display: block; margin: 8px 0; font-size: 14px; text-decoration: none; }
@@ -115,6 +174,7 @@
   </div>
 </div>
 
+<div id="hub-joy-hint"></div>
 <div id="hub-pad">
   <button class="tbtn" id="btn-eng">ENG</button>
   <button class="tbtn" id="btn-fire">FIRE</button>
@@ -123,7 +183,7 @@
 </div>
 
 <div id="hub-station">
-  <h2>THE STATION</h2>
+  <h2 id="st-title">CUSTOMIZATION</h2>
   <label>CALLSIGN</label>
   <input id="st-name" maxlength="24" autocomplete="off">
   <label>SHIP COLOR</label>
@@ -132,6 +192,33 @@
   <button class="act" id="st-close">BACK TO FLIGHT</button>
 </div>
 
+<div id="hub-overlay">
+  <div id="hub-overlay-bar">
+    <span id="hub-overlay-title">GAME</span>
+    <span id="hub-overlay-state" class="running">● RUNNING</span>
+    <button id="hub-overlay-end" title="end the game and return to flight">END — BACK TO FLIGHT</button>
+  </div>
+  <iframe id="hub-frame" src="about:blank"></iframe>
+</div>
+<div id="hub-paused">
+  <span>⏸ <b id="hub-paused-name">GAME</b> PAUSED</span>
+  <span id="hub-paused-hint">FIRE ON THE PLANET TO RESUME</span>
+  <button id="hub-paused-end" title="end the parked game and clear this">END</button>
+</div>
+<script>
+  // touch-mode classes for the flight pad (same rule as the games' contract):
+  // coarse pointer + orientation. The joystick zone indicator shows where
+  // drags steer (left half in landscape, bottom band in portrait).
+  var svIsCoarse = function () { return window.matchMedia('(pointer: coarse)').matches; };
+  var svApplyMode = function () {
+    document.body.classList.toggle('coarse', svIsCoarse());
+    var land = svIsCoarse() && window.innerWidth >= window.innerHeight;
+    document.body.classList.toggle('sv-landscape', land);
+    document.body.classList.toggle('sv-portrait', svIsCoarse() && !land);
+  };
+  svApplyMode();
+  window.addEventListener('resize', svApplyMode);
+</script>
 <div id="fatal">
   <h1>SOLAR SYSTEM UNAVAILABLE</h1>
   <p style="color:#7a9bbd;font-size:13px">The star map could not start. The games are all still here:</p>

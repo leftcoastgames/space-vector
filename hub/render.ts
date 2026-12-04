@@ -6,7 +6,8 @@
 // 2D-canvas overlay so the camera's zoom can never warp it.
 
 import {
-    BODIES, type BodyDef, type PredDot, bodyById, bodyPos, TORUS,
+    BODIES, MU_SUN, BELT_R0, BELT_R1, type BodyDef, type PredDot, bodyById,
+    bodyPos, TORUS, cometPos,
 } from './system.js';
 
 /** Hash-based value noise: deterministic [0,1) for any seed/index. */
@@ -125,17 +126,13 @@ export function drawOrbits(gfx: Phaser.GameObjects.Graphics): void {
     for (const b of BODIES) gfx.strokeCircle(0, 0, b.orbitR);
 }
 
-/** The sun: a flickering phosphor star at the origin. */
-export function drawSun(gfx: Phaser.GameObjects.Graphics, t: number): void {
-    const f = 0.85 + 0.15 * Math.sin(t * 2.3) * Math.sin(t * 1.17 + 1.3);
-    gfx.fillStyle(0xffd76e, 0.95 * f);
-    gfx.fillCircle(0, 0, 88 * (0.97 + 0.03 * f));
-    gfx.fillStyle(0xffffcc, 0.8);
-    gfx.fillCircle(0, 0, 46);
-    gfx.lineStyle(2, 0xffd76e, 0.22);
-    gfx.strokeCircle(0, 0, 128 + 10 * Math.sin(t * 0.9));
-    gfx.lineStyle(1, 0xffd76e, 0.10);
-    gfx.strokeCircle(0, 0, 176 + 16 * Math.sin(t * 0.6 + 2));
+/** How strongly the sun swamps the camera for a view: 1 with the sun near
+ * the view center, fading to 0 past the frame — drives the starfield dim. */
+export function sunSwamp(view: Phaser.Geom.Rectangle): number {
+    const d = Math.hypot(view.centerX, view.centerY);   // the sun sits at the origin
+    const half = Math.hypot(view.width, view.height) / 2;
+    const k = Math.max(0, Math.min(1, 1 - d / (half * 1.15)));
+    return k * k * k;
 }
 
 function drawRocky(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number, g: RockyGeom): void {
@@ -250,29 +247,194 @@ function drawGas(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: n
     gfx.strokeCircle(cx, cy, r);
 }
 
-function drawStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number): void {
+function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number): void {
     const accent = colorNum(b.colors[1]);
-    const rot = t * 0.05;
-    gfx.lineStyle(2.5, colorNum(b.colors[0]), 1);
-    gfx.strokeCircle(cx, cy, b.r);
-    gfx.strokeCircle(cx, cy, b.r * 0.3);
-    gfx.lineStyle(1.5, accent, 0.9);
-    for (let i = 0; i < 6; i++) {
-        const a = rot + (i / 6) * Math.PI * 2;
+    const dark = darken(colorNum(b.colors[0]), 0.3);
+    const r = b.r;
+    // TIDAL LOCK: the art rotates with the station's orbit — one face (the
+    // dock eye) stays pointed at the parent planet, exactly like a real
+    // station keeping its orientation relative to its orbit.
+    const rot = b.theta0 + b.omega * t + Math.PI * 1.5;
+    const at = (lx: number, ly: number): { x: number; y: number } => ({
+        x: cx + Math.cos(rot) * lx - Math.sin(rot) * ly,
+        y: cy + Math.sin(rot) * lx + Math.cos(rot) * ly,
+    });
+    // ISS-PROPORTIONED ARRAY (reference: International_Space_Station_top_view):
+    // a long central truss, two pairs of TALL outer panel wings (2x2 grid of
+    // tall rectangles each), two pairs of shorter 3-COLUMN inner wings, and a
+    // VERTICAL module stack through the middle with a crossbar on top.
+    const ink = colorNum(b.colors[0]);
+    const panel = (lx: number, ly: number, w: number, h: number): void => {
+        const q = [
+            at(lx - w, ly - h), at(lx + w, ly - h),
+            at(lx + w, ly + h), at(lx - w, ly + h),
+        ];
+        gfx.fillStyle(dark, 1);
+        gfx.fillPoints(q as unknown as Phaser.Math.Vector2[], true);
+        gfx.lineStyle(1.5, accent, 0.9);
+        gfx.strokePoints(q as unknown as Phaser.Math.Vector2[], true, false);
+    };
+    // outer wings: 2 tall panels per quadrant (a 2-column pair, split by the
+    // reference's center gap), PUSHED OUT so the outer edge lands flush with
+    // the truss ends — the arrays bound the central structure, not the other
+    // way round
+    for (const sx of [-1, 1]) {
+        for (const c of [1.79, 2.84]) {         // pair columns, same spacing
+            for (const sy of [-1, 1]) {
+                panel(sx * c * r, sy * 1.12 * r, 0.26 * r, 0.78 * r);
+            }
+        }
+    }
+    // inner wings -> HEXAGON LATTICE: a 7-cell honeycomb flower each side of
+    // the core — the "solar powered beehive". Defined here, drawn AFTER the
+    // truss below (the lattice sits in front of the rails, not behind them).
+    const hexPts: Array<[number, number]> = [];
+    for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        hexPts.push([Math.cos(a), Math.sin(a)]);
+    }
+    const hexFill = darken(ink, 0.55);          // lit cells, not page-ink holes
+    const hex = (hcx: number, hcy: number, hr: number): void => {
+        const q = hexPts.map(([hx, hy]) => at(hcx + hx * hr, hcy + hy * hr));
+        gfx.fillStyle(hexFill, 1);
+        gfx.fillPoints(q as unknown as Phaser.Math.Vector2[], true);
+        gfx.lineStyle(1.2, accent, 0.8);
+        gfx.strokePoints(q as unknown as Phaser.Math.Vector2[], true, false);
+    };
+    // the truss: two rails with cross-gussets, full span
+    gfx.lineStyle(1.5, ink, 1);
+    for (const ry of [-0.09, 0.09]) {
+        const a0 = at(-3.1 * r, ry * r);
+        const a1 = at(3.1 * r, ry * r);
         gfx.beginPath();
-        gfx.moveTo(cx + Math.cos(a) * b.r * 0.3, cy + Math.sin(a) * b.r * 0.3);
-        gfx.lineTo(cx + Math.cos(a) * b.r, cy + Math.sin(a) * b.r);
+        gfx.moveTo(a0.x, a0.y);
+        gfx.lineTo(a1.x, a1.y);
         gfx.strokePath();
     }
-    // the docking bay: a bright notch on the rim
+    gfx.lineStyle(1, accent, 0.5);
+    for (const gx of [-2.8, -1.6, 1.6, 2.8]) {
+        const g0 = at(gx * r, -0.09 * r);
+        const g1 = at(gx * r, 0.09 * r);
+        gfx.beginPath();
+        gfx.moveTo(g0.x, g0.y);
+        gfx.lineTo(g1.x, g1.y);
+        gfx.strokePath();
+    }
+    // the beehive flowers, drawn ON TOP of the truss (front structure)
+    for (const sx of [-1, 1]) {
+        const hc = sx * 1.02 * r;               // flower center, on the truss
+        const cell = 0.2 * r;
+        hex(hc, 0, cell);                       // center cell
+        for (let k = 0; k < 6; k++) {           // six cells around it
+            const a = (k / 6) * Math.PI * 2;
+            hex(hc + Math.cos(a) * cell * 1.74, Math.sin(a) * cell * 1.74, cell * 0.96);
+        }
+    }
+    // the central stack: a MIXED-SHAPE cluster through the middle — crossbar,
+    // hex core (the beehive's heart), one circle module, a small keel rect —
+    // with the dock eye on the hex's top vertex
+    const cross = [
+        at(-0.55 * r, -0.62 * r), at(0.55 * r, -0.62 * r),
+        at(0.55 * r, -0.44 * r), at(-0.55 * r, -0.44 * r),
+    ];
+    gfx.fillStyle(dark, 1);
+    gfx.fillPoints(cross as unknown as Phaser.Math.Vector2[], true);
+    gfx.lineStyle(1.5, accent, 0.9);
+    gfx.strokePoints(cross as unknown as Phaser.Math.Vector2[], true, false);
+    // hex core: the main mass, echoing the lattice wings
+    {
+        const q = hexPts.map(([hx, hy]) => at(hx * 0.34 * r, hy * 0.34 * r));
+        gfx.fillStyle(dark, 1);
+        gfx.fillPoints(q as unknown as Phaser.Math.Vector2[], true);
+        gfx.lineStyle(2, accent, 1);
+        gfx.strokePoints(q as unknown as Phaser.Math.Vector2[], true, false);
+    }
+    // a circle module offset along the stack + a small keel rect below
+    {
+        const p = at(0.22 * r, 0.16 * r);
+        gfx.fillStyle(darken(ink, 0.45), 1);
+        gfx.fillCircle(p.x, p.y, 0.18 * r);
+        gfx.lineStyle(1.5, accent, 0.85);
+        gfx.strokeCircle(p.x, p.y, 0.18 * r);
+    }
+    {
+        const kw = 0.34 * r, kh = 0.4 * r;
+        const keel = [
+            at(-kw / 2, 0.3 * r - kh / 2), at(kw / 2, 0.3 * r - kh / 2),
+            at(kw / 2, 0.3 * r + kh / 2), at(-kw / 2, 0.3 * r + kh / 2),
+        ];
+        gfx.fillStyle(dark, 1);
+        gfx.fillPoints(keel as unknown as Phaser.Math.Vector2[], true);
+        gfx.lineStyle(1.5, accent, 0.8);
+        gfx.strokePoints(keel as unknown as Phaser.Math.Vector2[], true, false);
+    }
+    // greeble dots across the hex core
+    gfx.fillStyle(accent, 0.8);
+    for (const [gx, gy] of [[-0.1, -0.05], [0.02, 0.08], [0.12, -0.12]]) {
+        const p = at(gx * r, gy * r);
+        gfx.fillCircle(p.x, p.y, 1.5);
+    }
+    // the dock eye: on the hex core's top vertex — attached
+    const eye = at(0, -0.34 * r);
     gfx.fillStyle(accent, 1);
-    const ba = rot + Math.PI / 2;
-    gfx.fillCircle(cx + Math.cos(ba) * b.r, cy + Math.sin(ba) * b.r, 5);
+    gfx.fillCircle(eye.x, eye.y, r * 0.1);
+    gfx.lineStyle(1, accent, 0.5);
+    gfx.strokeCircle(eye.x, eye.y, r * 0.16);
 }
 
-/** Draw one body at its UTC position; returns that position. */
+function drawNumeroStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number): void {
+    const accent = colorNum(b.colors[1]);
+    const r = b.r;
+    // FOUR THICK DOUGHNUTS in a row receding OUTWARD (the front/left ring
+    // brightest, each behind a clearly darker step, drawn back to front —
+    // front ring on top). Each ring is ONE THICK STROKE (band weight without
+    // ink punching, so nothing erases its neighbours) with counter-rotating
+    // tick dots riding the band. NOTHING else — no central body: the rings
+    // ARE the station. TIDAL LOCK: the whole row rotates with the orbit so
+    // the front ring faces the parent planet.
+    const N = 4;
+    const ink = 0x050a10;
+    const lock = b.theta0 + b.omega * t;
+    gfx.save();
+    gfx.translateCanvas(cx, cy);
+    gfx.rotateCanvas(lock);
+    for (let i = N - 1; i >= 0; i--) {
+        const px = i * r * 0.34;
+        // keep = 1 at the front (full accent, on top) falling to 0.22 at the
+        // back — darken's second arg is a MULTIPLIER toward black, so 0 was
+        // painting the front ring pure black (inverted ramp)
+        const col = darken(accent, 1 - i * 0.26);
+        const rot = (i % 2 ? -1 : 1) * t * (0.4 + i * 0.1);
+        const rMid = r * 0.85;                   // band centerline
+        const band = r * 0.3;                    // band thickness
+        gfx.lineStyle(band, col, 1);
+        gfx.strokeCircle(px, 0, rMid);
+        // counter-rotating tick dots on the band's centerline
+        gfx.fillStyle(ink, 0.9);
+        for (let k = 0; k < 8; k++) {
+            const a = rot + (k / 8) * Math.PI * 2;
+            gfx.fillCircle(px + Math.cos(a) * rMid, Math.sin(a) * rMid, 1.6);
+        }
+        // crisp outer edge line
+        gfx.lineStyle(1, col, 0.7);
+        gfx.strokeCircle(px, 0, rMid + band * 0.5);
+    }
+    // the only marker: a small dock dot at the front ring's hub
+    gfx.fillStyle(accent, 1);
+    gfx.fillCircle(0, 0, 2.5);
+    gfx.restore();
+}
+
+function drawStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number): void {
+    if (b.id === 'numero') drawNumeroStation(gfx, b, cx, cy, t);
+    else drawCustomStation(gfx, b, cx, cy, t);
+}
+
+/** Draw one body at its UTC position; returns that position. The belt is a
+ * place, not a drawable body — its rocks render separately (drawBelt). */
 export function drawBody(gfx: Phaser.GameObjects.Graphics, b: BodyDef, t: number, highlight: number): { x: number; y: number } {
     const p = bodyPos(b, t);
+    if (b.kind === 'belt') return p;
     if (b.kind === 'station') drawStation(gfx, b, p.x, p.y, t);
     else if (b.kind === 'gas') drawGas(gfx, b, p.x, p.y, t, geomFor(b) as GasGeom);
     else drawRocky(gfx, b, p.x, p.y, t, geomFor(b) as RockyGeom);
@@ -373,6 +535,13 @@ export function drawMinimapDOM(
     ctx.fill();
     ctx.strokeStyle = 'rgba(90, 130, 170, 0.5)';
     ctx.stroke();
+    // the belt: a faint annulus band between planets 4 and 5
+    ctx.strokeStyle = 'rgba(0, 255, 204, 0.30)';
+    ctx.lineWidth = Math.max(1, (BELT_R1 - BELT_R0) * scale);
+    ctx.beginPath();
+    ctx.arc(cx, cy, ((BELT_R0 + BELT_R1) / 2) * scale, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1;
     // orbits
     ctx.strokeStyle = 'rgba(42, 60, 80, 0.7)';
     for (const b of BODIES) {
@@ -387,11 +556,12 @@ export function drawMinimapDOM(
     ctx.fill();
     // bodies
     for (const b of BODIES) {
+        if (b.kind === 'belt') continue;                 // drawn as the band above
         const p = bodyPos(b, t);
         const px = cx + p.x * scale, py = cy + p.y * scale;
         ctx.fillStyle = b.colors[1];
         ctx.beginPath();
-        ctx.arc(px, py, b.id === 'station' ? 2.5 : 3.5, 0, Math.PI * 2);
+        ctx.arc(px, py, b.kind === 'station' ? 2.5 : 3.5, 0, Math.PI * 2);
         ctx.fill();
         if (b.id === targetId) {
             ctx.strokeStyle = '#ffffff';
@@ -443,10 +613,12 @@ export function drawStarfield(
     zoom: number,
     vx: number,
     vy: number,
+    dim = 0,
 ): void {
     const CELL = 900;
     const PER = 7;
     const z = Math.max(zoom, 0.15);
+    const glow = 1 - 0.85 * dim;           // the sun swamps the stars
     const speed = Math.hypot(vx, vy);
     // streaks: screen-space length ~2.2% of the speed, applied in world
     // units (divided by zoom), zero below ~300 px/s where motion reads fine
@@ -466,13 +638,13 @@ export function drawStarfield(
                 const rad = (1 + Math.round(hash(cx * 2.1 + cy * 3.3 + i * 4.2))) / z;
                 if (streak > 3) {
                     const len = streak * (0.45 + 0.55 * hx);
-                    gfx.lineStyle(Math.max(1.2, 1.6 / z), 0xbfd8ff, Math.min(0.95, tw + 0.2));
+                    gfx.lineStyle(Math.max(1.2, 1.6 / z), 0xbfd8ff, Math.min(0.95, (tw + 0.2) * glow));
                     gfx.beginPath();
                     gfx.moveTo(sx, sy);
                     gfx.lineTo(sx - dirX * len, sy - dirY * len);
                     gfx.strokePath();
                 } else {
-                    gfx.fillStyle(0xbfd8ff, Math.min(0.9, tw));
+                    gfx.fillStyle(0xbfd8ff, Math.min(0.9, tw * glow));
                     gfx.fillCircle(sx, sy, rad);
                 }
             }
@@ -480,13 +652,86 @@ export function drawStarfield(
     }
 }
 
+// ------------------------------------------------------ asteroid belt ---
+
+/** The belt's visual rocks and dust: Platinum Belt's jagged outlines and
+ * particle motes with no physics — each on its own Kepler orbit at its own
+ * radius inside the annulus. Deterministic per index; culled to the view. */
+const BELT_ROCKS = 260;
+const BELT_DUST = 500;
+export function drawBelt(gfx: Phaser.GameObjects.Graphics, view: Phaser.Geom.Rectangle, t: number): void {
+    const pad = 60;
+    const vx0 = view.x - pad, vy0 = view.y - pad;
+    const vx1 = view.x + view.width + pad, vy1 = view.y + view.height + pad;
+    // rocks: jagged outlines, 10-26 px
+    gfx.lineStyle(1.2, 0x9fb3c8, 0.55);
+    for (let i = 0; i < BELT_ROCKS; i++) {
+        const rr = BELT_R0 + 20 + hash(i * 13.37) * (BELT_R1 - BELT_R0 - 40);
+        const om = Math.sqrt(MU_SUN / (rr * rr * rr));
+        const ang = hash(i * 7.77) * Math.PI * 2 + om * t;
+        const x = Math.cos(ang) * rr, y = Math.sin(ang) * rr;
+        if (x < vx0 || x > vx1 || y < vy0 || y > vy1) continue;
+        const n = 7 + Math.floor(hash(i * 3.1) * 4);       // 7-10 vertices
+        const rad = 10 + hash(i * 5.19) * 16;              // 10-26 px
+        const pts: Phaser.Types.Math.Vector2Like[] = [];
+        for (let k = 0; k < n; k++) {
+            const ka = (k / n) * Math.PI * 2 + hash(i * 11.3 + k) * 0.5;
+            const kr = rad * (0.68 + hash(i * 17.9 + k * 2.3) * 0.45);
+            pts.push({ x: x + Math.cos(ka) * kr, y: y + Math.sin(ka) * kr });
+        }
+        gfx.strokePoints(pts as unknown as Phaser.Math.Vector2[], true, false);
+    }
+    // dust: PBelt-style particle motes filling the gaps between rocks
+    for (let i = 0; i < BELT_DUST; i++) {
+        const rr = BELT_R0 + 8 + hash(i * 19.7) * (BELT_R1 - BELT_R0 - 16);
+        const om = Math.sqrt(MU_SUN / (rr * rr * rr));
+        const ang = hash(i * 23.3) * Math.PI * 2 + om * t;
+        const x = Math.cos(ang) * rr, y = Math.sin(ang) * rr;
+        if (x < vx0 || x > vx1 || y < vy0 || y > vy1) continue;
+        const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * (0.8 + hash(i * 3.7) * 1.4) + i * 1.9));
+        gfx.fillStyle(0xcfe8ff, 0.5 * tw);
+        gfx.fillCircle(x, y, 0.6 + hash(i * 9.1) * 0.9);
+    }
+}
+
+// -------------------------------------------------------------- comet ---
+
+/** The comet: a white ball with an anti-sunward tail that grows as it
+ * nears the sun (purely visual — no SOI, no menu row, no minimap blip). */
+export function drawComet(gfx: Phaser.GameObjects.Graphics, t: number): void {
+    const c = cometPos(t);
+    const d = Math.hypot(c.x, c.y) || 1;
+    const ux = c.x / d, uy = c.y / d;          // anti-sunward unit
+    // main tail: a tapering streak straight away from the sun
+    gfx.lineStyle(3, 0xdfeeff, 0.5);
+    gfx.beginPath();
+    gfx.moveTo(c.x, c.y);
+    gfx.lineTo(c.x + ux * c.tail, c.y + uy * c.tail);
+    gfx.strokePath();
+    // two dimmer side-streams for texture
+    gfx.lineStyle(1.5, 0xffffff, 0.3);
+    gfx.beginPath();
+    gfx.moveTo(c.x, c.y);
+    gfx.lineTo(c.x + ux * c.tail * 0.7 - uy * c.tail * 0.16, c.y + uy * c.tail * 0.7 + ux * c.tail * 0.16);
+    gfx.strokePath();
+    gfx.beginPath();
+    gfx.moveTo(c.x, c.y);
+    gfx.lineTo(c.x + ux * c.tail * 0.7 + uy * c.tail * 0.16, c.y + uy * c.tail * 0.7 - ux * c.tail * 0.16);
+    gfx.strokePath();
+    // the head: white ball + soft coma
+    gfx.fillStyle(0xdfeeff, 0.35);
+    gfx.fillCircle(c.x, c.y, 13);
+    gfx.fillStyle(0xffffff, 1);
+    gfx.fillCircle(c.x, c.y, 7);
+}
+
 // -------------------------------------------- platinumbelt ship kit ---
 // The hull, the barrel pips, the four RCS ports and the engine plume are
-// platinumbelt's, verbatim — same geometry, same discrete 80 ms flicker,
-// same colors. The hub ship is a cola ship with nowhere to go but places.
+// platinumbelt's ship, verbatim (bodies.js SHIP_PTS is the canonical table)
+// — same geometry, same discrete 80 ms flicker, same colors. The hub ship
+// is a cola ship with nowhere to go but places.
 
 const SHIP_PTS = [[12, 0], [-9, -7.5], [-6.75, -3.75], [-6.75, 3.75], [-9, 7.5]];
-const SHIP_PIPS = [[9, 1], [9, -1]];
 const RCS_PORTS = [
     [7, -2.25, 0.707, -0.707],    // nose-starboard, exhaust up-right
     [-7.5, -6.5, -0.707, -0.707], // upper wingtip, exhaust up-left
@@ -527,13 +772,6 @@ export function drawHull(gfx: Phaser.GameObjects.Graphics, x: number, y: number,
     for (let i = 0; i < pts.length; i++) {
         const a = pts[i], b = pts[(i + 1) % pts.length];
         gfx.lineBetween(a.x, a.y, b.x, b.y);
-    }
-    if (!ghost) {
-        gfx.fillStyle(0xaaffcc, 1);
-        for (const p of SHIP_PIPS) {
-            const w = toWorld(p);
-            gfx.fillRect(w.x - 1, w.y - 1, 2, 2);
-        }
     }
 }
 
@@ -587,32 +825,29 @@ export function drawTargetBrackets(gfx: Phaser.GameObjects.Graphics, x: number, 
  * reads as a closed ellipse riding along with the planet. */
 export function drawPrediction(gfx: Phaser.GameObjects.Graphics, pts: PredDot[], closed: boolean, t: number): void {
     const n = pts.length;
+    // KERBAL RULE: a path that lives entirely in ONE SOI renders in that
+    // SOI's frame — riding the body — so a circular orbit draws as a circle
+    // and the primary's own motion is ignored. A path crossing SOI
+    // boundaries renders as its true future world line (per-dot frames
+    // sliding with different moving bodies was the warp).
+    const uniform = n > 0 && pts.every((p) => p.soi === pts[0].soi) && pts[0].soi !== null;
+    const anchor = uniform ? bodyPos(bodyById(pts[0].soi!), t) : null;
+    const at = (d: PredDot): { x: number; y: number } =>
+        anchor ? { x: anchor.x + d.rx, y: anchor.y + d.ry } : { x: d.x, y: d.y };
     for (let i = 0; i < n; i++) {
         const d = pts[i];
-        let x = d.x, y = d.y;
-        if (d.soi) {
-            // this leg lives in the body's frame: draw it relative to where
-            // the body is NOW, so the capture rides along with the planet
-            const bp = bodyPos(bodyById(d.soi), t);
-            x = bp.x + d.rx;
-            y = bp.y + d.ry;
-        }
+        const p = at(d);
         const fade = 0.9 - (i / n) * 0.55;
         const tw = 0.55 + 0.45 * Math.abs(Math.sin(t0() * 3 + i * 1.7));
         gfx.fillStyle(0xff8800, fade * tw);
-        gfx.fillCircle(x, y, 1.5);
+        gfx.fillCircle(p.x, p.y, 1.5);
     }
     if (closed && n) {
-        const last = pts[n - 1];
-        let x = last.x, y = last.y;
-        if (last.soi) {
-            const bp = bodyPos(bodyById(last.soi), t);
-            x = bp.x + last.rx;
-            y = bp.y + last.ry;
-        }
+        const last = at(pts[n - 1]);
         gfx.lineStyle(1, 0x00ffcc, 0.5);
-        gfx.strokeCircle(x, y, 8);
+        gfx.strokeCircle(last.x, last.y, 8);
     }
+    void t;
 }
 
 function t0(): number {

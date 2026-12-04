@@ -6,19 +6,27 @@
 
 import {
     BODIES, TUNE, TORUS, wrapDelta, type Autopilot, type BodyDef, bodyById, bodyPos, bodyVel,
-    isCaptured, predictPath, spawnPoint, soiAt, stepShip, autopilotStep,
+    isCaptured, predictPath, spawnPoint, soiAt, stepShip, autopilotStep, tidalRate, angDiff,
     velocityServo, type InputFrame, type PredPath, type ShipState,
+    inBelt, beltSpeed, beltTarget,
 } from './system.js';
 import {
-    drawBody, drawEngineFlame, drawGravityWell, drawHull, drawMinimapDOM,
+    drawBody, drawBelt, drawComet, drawEngineFlame, drawGravityWell, drawHull, drawMinimapDOM,
     drawOrbits, drawPing, drawPrediction, drawRcsPlumes, drawSoiDash,
-    drawStarfield, drawSun, drawTargetBrackets, drawTrail, makeLabels,
-    rcsPortsFor, type RcsRecord,
+    drawStarfield, drawTargetBrackets, drawTrail, makeLabels,
+    rcsPortsFor, sunSwamp, type RcsRecord,
 } from './render.js';
 import { HubInput } from './input.js';
 import { HubSound } from './sound.js';
 import { SHIP_COLORS, nameAt, randomName } from './names.js';
 import type { DebugState } from './page.js';
+
+/** Temporary ESC-chain diagnostics (phase-2 overlay debugging). */
+function escLog(msg: string): void {
+    const w = window as unknown as { __escLog?: string[] };
+    (w.__escLog = w.__escLog ?? []).push(`${Math.round(performance.now())}ms ${msg}`);
+}
+
 
 /** A synthetic ship (?ghosts=N): flies the same autopilot code path. */
 interface Ghost {
@@ -43,7 +51,7 @@ interface Ping {
 type Target = { kind: 'body'; id: string } | { kind: 'ghost'; index: number };
 
 function makeAp(targetId: string): Autopilot {
-    return { targetId, active: true, phase: 'burn', eta: 0, hdg: null, tPhase: 0, hold: false, goAround: false };
+    return { targetId, active: true, phase: 'burn', eta: 0, hdg: null, tPhase: 0, hold: false, goAround: false, virtual: null };
 }
 
 function makeGhost(i: number, t: number): Ghost {
@@ -77,7 +85,8 @@ class HubScene extends Phaser.Scene {
     declare matching: { kind: 'body' | 'ghost'; id: string; index: number } | null;
     declare target: Target | null;
     declare dockedTo: string | null;
-    declare dockOffset: { x: number; y: number };
+    declare dockLocal: { x: number; y: number };
+    declare dockRelAngle: number;
     declare ping: Ping;
     declare bodyHighlight: Map<string, number>;
     declare ghosts: Ghost[];
@@ -115,7 +124,8 @@ class HubScene extends Phaser.Scene {
         this.matching = null;
         this.target = null;
         this.dockedTo = null;
-        this.dockOffset = { x: 0, y: 0 };
+        this.dockLocal = { x: 0, y: 0 };
+        this.dockRelAngle = 0;
         this.ping = { active: false, x: 0, y: 0, r: 0 };
         this.bodyHighlight = new Map();
         this.menuOpen = false;
@@ -187,9 +197,10 @@ class HubScene extends Phaser.Scene {
                 if (dist < 12 / scale && dist < bestD) { best = i; bestD = dist; }
             });
             if (best >= 0) {
-                this.menuSel = best;
+                const body = BODIES[best];
+                this.menuSel = this.menuBodies.findIndex((x) => x.id === body.id);
                 this.selectBody();
-                this.toast(`TARGET — ${BODIES[best].name}`);
+                this.toast(`TARGET — ${body.name}`);
             }
         });
 
@@ -205,6 +216,11 @@ class HubScene extends Phaser.Scene {
             audio(): string {
                 return scene.snd.ctx ? scene.snd.ctx.state : 'none';
             },
+            board(id: string): string {
+                const b = scene.boards.get(id);
+                if (!b) return '';
+                return [b.daily.visible ? b.daily.text : '', b.you.visible ? b.you.text : ''].filter(Boolean).join('\n');
+            },
             state(): DebugState {
                 const t = Date.now() / 1000;
                 const soi = soiAt(scene.ship.x, scene.ship.y, t);
@@ -214,7 +230,7 @@ class HubScene extends Phaser.Scene {
                     : null;
                 const station = scene.stationHintData(t);
                 const cam = scene.cameras.main as Phaser.Cameras.Scene2D.Camera;
-                const stp = bodyPos(bodyById('station'), t);
+                const stp = bodyPos(bodyById('customization'), t);
                 return {
                     x: scene.ship.x,
                     y: scene.ship.y,
@@ -232,21 +248,84 @@ class HubScene extends Phaser.Scene {
                     stationOnScreen: cam.worldView.contains(stp.x, stp.y),
                     autopilot: !!(scene.ap && scene.ap.active),
                     apPhase: scene.ap ? scene.ap.phase : null,
+                    overlayGame: scene.overlayGame ? scene.overlayGame.id : null,
+                    overlayPaused: scene.overlayPaused,
                 };
             },
         };
+        // game overlay: ESC captured on BOTH windows (a focused iframe
+        // swallows the parent's keydown) pauses + hides; the game never sees
+        // it. sv:score from a game updates its YOU label in the menu.
+        const overlayEsc = (e: KeyboardEvent): void => {
+            escLog(`esc paused=${this.overlayPaused} armed=${this.endArmT > 0}`);
+            if (this.overlayGame && e.key === 'Escape') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                if (this.overlayPaused) this.armEnd();
+                else this.hideOverlay();
+            }
+        };
+        window.addEventListener('keydown', overlayEsc, true);
+        const frame = this.overlayFrame();
+        frame?.addEventListener('load', (): void => {
+            try {
+                frame.contentWindow?.removeEventListener('keydown', overlayEsc, true);
+                frame.contentWindow?.addEventListener('keydown', overlayEsc, true);
+            } catch (e) { /* same-origin always fine */ }
+        });
+        frame?.contentWindow?.addEventListener('keydown', overlayEsc, true);
+        document.getElementById('hub-overlay-end')?.addEventListener('click', (): void => this.endGame());
+        document.getElementById('hub-paused-end')?.addEventListener('click', (): void => this.endGame());
+        window.addEventListener('message', (e: MessageEvent): void => {
+            if (e.origin !== location.origin || !e.data || typeof e.data.type !== 'string') return;
+            const f = this.overlayFrame();
+            if (f && e.source && e.source !== f.contentWindow) return;   // our game frame only
+            const type = e.data.type as string;
+            if (type === 'sv:ready') { this.onGameReady(); return; }
+            if (type === 'sv:fatal') { this.onGameFatal(String(e.data.message || 'unknown error')); return; }
+            if (type !== 'sv:score') return;
+            const g = this.overlayGame;
+            if (!g || !g.bestKey || typeof e.data.score !== 'number' || !Number.isFinite(e.data.score)) return;
+            const score = Math.round(e.data.score);
+            try { localStorage.setItem(g.bestKey, String(score)); } catch (err) { /* storage off */ }
+            this.recordScore(g, score);
+            this.refreshMenu();
+            this.toast(`SCORE POSTED — ${g.name}`);
+        });
+        this.buildFlare();                     // the lens-flare ghost kit (screen space)
         window.solarBooted = true;
     }
 
     // ------------------------------------------------------ DOM menu ---
 
+    private menuBodies: BodyDef[] = [];
+
     private buildMenu(): void {
         const list = document.getElementById('menu-items');
         if (!list) return;
         this.menuItems = [];
-        BODIES.forEach((b, i) => {
+        // SUBWAY-MAP ORDER: planets inner to outer, each planet's satellites
+        // branching directly beneath it, the belt slotted between planets 4
+        // and 5 — the menu reads like the system map.
+        this.menuBodies = [];
+        let beltPlaced = false;
+        for (const b of BODIES) {
+            if (b.parent !== 'sun' || b.kind === 'belt') continue;   // placed with their parent
+            this.menuBodies.push(b);
+            for (const s of BODIES) {
+                if (s.parent === b.id) this.menuBodies.push(s);      // the moon + this planet's station
+            }
+            if (b.id === 'regolith' && !beltPlaced) {                // the belt: between planets 4 and 5
+                this.menuBodies.push(BODIES.find((x) => x.kind === 'belt')!);
+                beltPlaced = true;
+            }
+        }
+        this.menuBodies.forEach((b, i) => {
             const row = document.createElement('div');
-            row.className = 'hub-row';
+            row.className = 'hub-row'
+                + (b.parent !== 'sun' ? ' sat' : '')      // satellites branch off their planet
+                + (b.kind === 'belt' ? ' belt' : '')      // the belt: a dashed stop
+                + (b.soon ? ' soon' : '');                // coming soon
             row.innerHTML =
                 `<span class="hub-dot" style="background:${b.colors[1]}"></span>` +
                 `<span class="hub-name">${b.name}</span>` +
@@ -263,6 +342,9 @@ class HubScene extends Phaser.Scene {
     }
 
     private toggleMenu(): void {
+        (window as unknown as { __escLog?: string[] }).__escLog = (window as unknown as { __escLog?: string[] }).__escLog || [];
+        escLog(`toggle paused=${this.overlayPaused} armed=${this.endArmT > 0}`);
+        if (this.overlayGame && this.overlayPaused) { this.armEnd(); return; }   // ESC chain: pause → arm → end
         this.menuOpen = !this.menuOpen;
         if (this.menuOpen) this.menuUsed = true;   // the station hint's job is done
         const el = document.getElementById('hub-menu');
@@ -273,7 +355,7 @@ class HubScene extends Phaser.Scene {
     private refreshMenu(): void {
         const t = Date.now() / 1000;
         this.menuItems.forEach((row, i) => {
-            const b = BODIES[i];
+            const b = this.menuBodies[i];
             const meta = document.getElementById(`hub-meta-${b.id}`);
             const p = bodyPos(b, t);
             const d = wrapDelta(this.ship.x, this.ship.y, p.x, p.y);
@@ -286,7 +368,7 @@ class HubScene extends Phaser.Scene {
     }
 
     private selectBody(): void {
-        const b = BODIES[this.menuSel];
+        const b = this.menuBodies[this.menuSel];
         this.selectedId = b.id;
         this.target = { kind: 'body', id: b.id };
         this._glyphTarget = true;
@@ -295,9 +377,195 @@ class HubScene extends Phaser.Scene {
         this.refreshMenu();
     }
 
+    private overlayGame: BodyDef | null = null;
+    private overlayPaused = false;
+    private endArmT = 0;                 // ESC-again-to-END confirm window
+    private bootTimer = 0;               // 15 s game-boot watchdog
+    private overlayBooted: string | null = null;
+    private boards = new Map<string, { daily: Phaser.GameObjects.Text; you: Phaser.GameObjects.Text }>(); // flank boards
+
+    private overlayFrame(): HTMLIFrameElement | null {
+        return document.getElementById('hub-frame') as HTMLIFrameElement | null;
+    }
+
+    private postToGame(type: string): void {
+        const f = this.overlayFrame();
+        if (!f || !this.overlayGame) return;
+        try { f.contentWindow?.postMessage({ type }, location.origin); } catch (e) { /* cross-origin guard */ }
+    }
+
+    /** The overlay bar badge + the parked-game chip: the pause state is always visible. */
+    private setOverlayState(state: 'loading' | 'running' | 'paused' | 'failed'): void {
+        const badge = document.getElementById('hub-overlay-state');
+        const text = { loading: '⏳ LOADING…', running: '● RUNNING', paused: '⏸ PAUSED', failed: '✕ FAILED TO LOAD' }[state];
+        if (badge) {
+            badge.textContent = text;
+            badge.classList.toggle('loading', state === 'loading');
+            badge.classList.toggle('running', state === 'running');
+            badge.classList.toggle('paused', state === 'paused');
+            badge.classList.toggle('failed', state === 'failed');
+        }
+        const chip = document.getElementById('hub-paused');
+        const name = document.getElementById('hub-paused-name');
+        if (name && this.overlayGame) name.textContent = this.overlayGame.name;
+        chip?.classList.toggle('show', state === 'paused' && !!this.overlayGame);
+    }
+
+    /** Keyboard focus into the game frame (contract: no click needed after open/resume). */
+    private focusGame(): void {
+        const f = this.overlayFrame();
+        if (!f) return;
+        try { f.contentWindow?.focus(); } catch (e) { /* same-origin always fine */ }
+        f.focus();
+    }
+
+    private onGameReady(): void {
+        if (!this.overlayGame) return;
+        this.overlayBooted = this.overlayGame.id;
+        window.clearTimeout(this.bootTimer);
+        if (!this.overlayPaused) this.setOverlayState('running');
+    }
+
+    private onGameFatal(message: string): void {
+        if (!this.overlayGame) return;
+        window.clearTimeout(this.bootTimer);
+        this.setOverlayState('failed');
+        this.toast(`GAME ERROR — ${message.slice(0, 48)}`);
+    }
+
+    /** ESC while a game is parked: first press arms, second press (4 s) ends it. */
+    private armEnd(): void {
+        (window as unknown as { __escLog?: string[] }).__escLog = (window as unknown as { __escLog?: string[] }).__escLog || [];
+        escLog(`arm endArmT=${this.endArmT > 0}`);
+        if (this.endArmT > 0 && Date.now() - this.endArmT < 4000) {
+            const name = this.overlayGame?.name ?? 'GAME';
+            this.endGame();
+            this.toast(`GAME ENDED — ${name}`);
+            return;
+        }
+        this.endArmT = Date.now();
+        document.getElementById('hub-paused')?.classList.add('confirm');
+        const hint = document.getElementById('hub-paused-hint');
+        if (hint) hint.textContent = 'ESC AGAIN TO END THE GAME';
+        window.setTimeout((): void => {
+            if (this.endArmT > 0 && Date.now() - this.endArmT >= 3900) this.disarmEnd();
+        }, 4100);
+    }
+
+    private disarmEnd(): void {
+        this.endArmT = 0;
+        document.getElementById('hub-paused')?.classList.remove('confirm');
+        const hint = document.getElementById('hub-paused-hint');
+        if (hint) hint.textContent = 'FIRE ON THE PLANET TO RESUME';
+    }
+
+    /** Top-10 personal history per game (DAILY/YOU board's YOU column). */
+    private scoreList(b: BodyDef): number[] {
+        if (!b.bestKey) return [];
+        try {
+            const raw = localStorage.getItem('solar.scores.' + b.id);
+            if (raw) {
+                const arr = JSON.parse(raw) as unknown;
+                if (Array.isArray(arr)) return arr.map(Number).filter((n) => Number.isFinite(n)).slice(0, 10);
+            }
+        } catch (e) { /* storage off */ }
+        const best = this.bestFor(b);
+        return best > 0 ? [best] : [];
+    }
+
+    private recordScore(b: BodyDef, score: number): void {
+        try {
+            const list = this.scoreList(b);
+            list.push(score);
+            list.sort((a, c) => c - a);
+            localStorage.setItem('solar.scores.' + b.id, JSON.stringify(list.slice(0, 10)));
+        } catch (e) { /* storage off */ }
+    }
+
+    /** Daily bests: served by hubd in phase 3 — empty until then. */
+    private dailyLines(_b: BodyDef): string[] {
+        return [];
+    }
+
+    /** Personal bests: existing scores only — no ranks, no placeholders. */
+    private personalLines(b: BodyDef): string[] {
+        return this.scoreList(b).map((n) => n.toLocaleString('en-US'));
+    }
+
+    private openGame(b: BodyDef): void {
+        if (!b.hubPath) return;
+        this.ap = null;                       // opening a game ends any autopilot
+        this.overlayGame = b;
+        this.input2.setInputLocked(true);     // the hub's own flight idles underneath
+        this.snd.duck(true);
+        const f = this.overlayFrame();
+        if (!f) return;
+        const bar = document.getElementById('hub-overlay-title');
+        if (bar) bar.textContent = b.name;
+        this.setOverlayState('running');
+        const url = new URL(f.src, location.origin);
+        if (url.pathname !== b.hubPath) {     // fresh boot: LOADING until sv:ready
+            f.src = b.hubPath;
+            this.overlayBooted = null;
+            this.setOverlayState('loading');
+            window.clearTimeout(this.bootTimer);
+            this.bootTimer = window.setTimeout((): void => {
+                if (this.overlayGame === b && !this.overlayPaused && this.overlayBooted !== b.id) {
+                    this.setOverlayState('failed');
+                }
+            }, 15000);
+        } else {
+            this.setOverlayState('running');  // same game resumes in place
+        }
+        f.addEventListener('load', (): void => {
+            try { f.contentWindow?.focus(); } catch (e) { /* same-origin always fine */ }
+            f.focus();
+        }, { once: true });
+        document.getElementById('hub-overlay')?.classList.add('open');
+        this.postToGame('sv:resume');         // no-op on a fresh boot
+        this.toast(`PLAYING — ${b.name}`);
+    }
+
+    private hideOverlay(): void {
+        if (!this.overlayGame) return;
+        this.postToGame('sv:pause');
+        document.getElementById('hub-overlay')?.classList.remove('open');
+        if (this.menuOpen) this.toggleMenu();   // Phaser's ESC may have opened it first
+        this.overlayPaused = true;
+        this.setOverlayState('paused');
+        this.snd.duck(false);
+        this.input2.setInputLocked(false);
+        window.focus();                       // flight keys answer the same frame
+        this.toast(`PAUSED — ${this.overlayGame.name} — FIRE TO RESUME`);
+    }
+
+    private endGame(): void {
+        if (!this.overlayGame) return;
+        this.postToGame('sv:pause');
+        this.overlayPaused = false;
+        this.overlayGame = null;
+        this.overlayBooted = null;
+        window.clearTimeout(this.bootTimer);
+        this.disarmEnd();
+        this.setOverlayState('paused');   // chip hidden: no game
+        this.snd.duck(false);
+        this.input2.setInputLocked(false);
+        const f = this.overlayFrame();
+        if (f) f.src = 'about:blank';         // teardown: a later FIRE boots fresh
+        document.getElementById('hub-overlay')?.classList.remove('open');
+        window.focus();
+        this.toast('GAME ENDED');
+    }
+
+    private bestFor(b: BodyDef): number {
+        if (!b.bestKey) return 0;
+        try { return parseInt(localStorage.getItem(b.bestKey) || '0', 10) || 0; } catch (e) { return 0; }
+    }
+
     private startFastTravel(): void {
-        const b = BODIES[this.menuSel];
+        const b = this.menuBodies[this.menuSel];
         this.ap = makeAp(b.id);
+        if (b.kind === 'belt') this.ap.virtual = beltTarget(this.ship.x, this.ship.y);
         this.matching = null;
         this.dockedTo = null;
         this.selectedId = b.id;
@@ -306,16 +574,31 @@ class HubScene extends Phaser.Scene {
     }
 
     private startMatch(): void {
-        if (this.target) {
-            this.matching = this.target.kind === 'body'
-                ? { kind: 'body', id: this.target.id, index: -1 }
-                : { kind: 'ghost', id: '', index: this.target.index };
-            this.ap = null;
-            this.dockedTo = null;
-            this.toast(`MATCH SPEED — ${this.targetName()}`);
-        } else {
-            this.toast('NO TARGET — CLICK A PLANET OR SHIP');
+        if (!this.target) { this.toast('NO TARGET — CLICK A PLANET OR SHIP'); return; }
+        // MATCH SPEED is a LOCAL rendezvous tool: the target must share your
+        // SOI, and the SOI's origin body itself is excluded (killing your own
+        // orbit's frame is not a maneuver).
+        const t = Date.now() / 1000;
+        const soi = soiAt(this.ship.x, this.ship.y, t);
+        if (this.target.kind === 'body') {
+            const b = bodyById(this.target.id);
+            const op = soi ? bodyPos(soi, t) : null;
+            const inSoi = (x: BodyDef): boolean => {
+                if (!soi || !op) return false;
+                const p = bodyPos(x, t);
+                return Math.hypot(p.x - op.x, p.y - op.y) < soi.soi;
+            };
+            if (b.kind === 'belt' || b.id === (soi ? soi.id : '') || !inSoi(b)) {
+                this.toast(soi ? `MATCH SPEED — ${b.name} IS NOT IN THIS SOI` : 'MATCH SPEED — NO SHARED SOI');
+                return;
+            }
         }
+        this.matching = this.target.kind === 'body'
+            ? { kind: 'body', id: this.target.id, index: -1 }
+            : { kind: 'ghost', id: '', index: this.target.index };
+        this.ap = null;
+        this.dockedTo = null;
+        this.toast(`MATCH SPEED — ${this.targetName()}`);
     }
 
     private targetName(): string {
@@ -449,6 +732,8 @@ class HubScene extends Phaser.Scene {
         this.input2.setInputLocked(true);
         const el = document.getElementById('hub-station');
         if (el) el.classList.add('open');
+        const title = document.getElementById('st-title');
+        if (title) title.textContent = 'CUSTOMIZATION';
     }
 
     private closeStation(): void {
@@ -458,13 +743,21 @@ class HubScene extends Phaser.Scene {
         if (el) el.classList.remove('open');
     }
 
-    /** Dock at `b` in place: lock the current offset, drop every controller,
-     * chime. Shared by the T dock and opening the station panel. */
+    /** Dock at `b` in place: record the dock in the STATION'S LOCAL FRAME —
+     * pixel + relative nose angle — drop every controller, chime. While
+     * docked the ship rides that pixel and rotates with the station (the
+     * update loop replays the local dock through the station's tidal-lock
+     * angle). Shared by the T dock and opening the customization panel. */
     private dockAt(b: BodyDef): void {
         if (this.dockedTo === b.id) return;
-        const p = bodyPos(b, Date.now() / 1000);
+        const t = Date.now() / 1000;
+        const p = bodyPos(b, t);
+        const A = b.theta0 + b.omega * t;        // the station's tidal-lock angle
+        const ca = Math.cos(-A), sa = Math.sin(-A);
+        const wx = this.ship.x - p.x, wy = this.ship.y - p.y;
+        this.dockLocal = { x: wx * ca - wy * sa, y: wx * sa + wy * ca };
+        this.dockRelAngle = angDiff(this.ship.angle, A);
         this.dockedTo = b.id;
-        this.dockOffset = { x: this.ship.x - p.x, y: this.ship.y - p.y };
         this.ap = null;
         this.matching = null;
         this.snd.resume();
@@ -476,9 +769,36 @@ class HubScene extends Phaser.Scene {
         if (this.stationOpen) { this.closeStation(); return; }
         const b = this.dockedTo ? bodyById(this.dockedTo) : this.promptBody;
         if (!b) return;
-        if (b.id === 'station') {
-            this.dockAt(b);          // opening the panel docks you to the station
+        if (b.kind === 'station') {
+            this.dockAt(b);                      // interacting docks you
+            if (b.id === 'numero') {
+                // numero has no customization — the interaction IS the game
+                // link: dock and launch the window in the same gesture
+                this.toast('NUMERO — OPENING');
+                if (b.url) window.open(b.url, '_blank', 'noopener');
+                return;
+            }
             this.openStation();
+            return;
+        }
+        if (b.soon) {
+            this.toast(`${b.name} — COMING SOON`);
+            return;
+        }
+        if (b.hubPath) {
+            if (this.overlayGame && this.overlayPaused) {
+                document.getElementById('hub-overlay')?.classList.add('open');
+                this.overlayPaused = false;
+                this.setOverlayState(this.overlayBooted === b.id ? 'running' : 'loading');
+                this.disarmEnd();
+                this.input2.setInputLocked(true);
+                this.snd.duck(true);
+                this.postToGame('sv:resume');
+                this.focusGame();                   // contract: no click to retake control
+                this.toast(`RESUMED — ${b.name}`);
+                return;
+            }
+            this.openGame(b);
             return;
         }
         if (b.url) {
@@ -490,10 +810,10 @@ class HubScene extends Phaser.Scene {
         }
     }
 
-    /** Station tutorial hint state: shows near the station until the player
-     * has opened the fast-travel menu once (session flag). */
+    /** Station tutorial hint state: shows near the customization station until
+     * the player has opened the fast-travel menu once (session flag). */
     stationHintData(t: number): { hint: boolean; glyphs: number; dist: number } {
-        const st = bodyById('station');
+        const st = bodyById('customization');
         const p = bodyPos(st, t);
         const dist = Math.hypot(this.ship.x - p.x, this.ship.y - p.y);
         return {
@@ -501,6 +821,257 @@ class HubScene extends Phaser.Scene {
             glyphs: this.ctlLines.filter((l) => !l.gone).length,
             dist,
         };
+    }
+
+    private flareGhosts: Phaser.GameObjects.Image[] = [];
+    private flareStreak: Phaser.GameObjects.Image | null = null;
+    private sunLayers: Phaser.GameObjects.Image[] = [];
+
+    /** The lens-flare asset kit: soft radial glow, ring ghost, anamorphic
+     * streak — real gradient textures, drawn additively in screen space. */
+    private buildFlare(): void {
+        const mk = (key: string, w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void): void => {
+            if (this.textures.exists(key)) this.textures.remove(key);
+            const tex = this.textures.createCanvas(key, w, h);
+            if (!tex) return;
+            paint(tex.getContext());
+            tex.refresh();
+        };
+        mk('flare-soft', 256, 256, (ctx) => {
+            const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+            g.addColorStop(0, 'rgba(255,255,255,1)');
+            g.addColorStop(0.22, 'rgba(255,246,220,0.6)');
+            g.addColorStop(0.55, 'rgba(255,216,150,0.2)');
+            g.addColorStop(1, 'rgba(255,216,150,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 256, 256);
+        });
+        mk('flare-ring', 256, 256, (ctx) => {
+            const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+            g.addColorStop(0.58, 'rgba(255,255,255,0)');
+            g.addColorStop(0.72, 'rgba(255,255,255,0.9)');
+            g.addColorStop(0.84, 'rgba(255,255,255,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 256, 256);
+        });
+        mk('flare-streak', 512, 96, (ctx) => {
+            const h = ctx.createLinearGradient(0, 0, 512, 0);
+            h.addColorStop(0, 'rgba(255,240,200,0)');
+            h.addColorStop(0.5, 'rgba(255,240,200,0.95)');
+            h.addColorStop(1, 'rgba(255,240,200,0)');
+            ctx.fillStyle = h;
+            ctx.fillRect(0, 0, 512, 96);
+            ctx.globalCompositeOperation = 'destination-in';
+            const v = ctx.createLinearGradient(0, 0, 0, 96);
+            v.addColorStop(0, 'rgba(0,0,0,0)');
+            v.addColorStop(0.5, 'rgba(0,0,0,1)');
+            v.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = v;
+            ctx.fillRect(0, 0, 512, 96);
+        });
+        // the sun's own kit: boiling plasma, blinding point, coronal tongue
+        mk('sun-hot', 256, 256, (ctx) => {
+            const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+            g.addColorStop(0, 'rgba(255,255,255,1)');
+            g.addColorStop(0.16, 'rgba(255,255,240,0.95)');
+            g.addColorStop(0.3, 'rgba(255,220,150,0.4)');
+            g.addColorStop(0.5, 'rgba(255,180,80,0.1)');
+            g.addColorStop(1, 'rgba(255,180,80,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 256, 256);
+        });
+        mk('sun-plasma', 256, 256, (ctx) => {
+            const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+            g.addColorStop(0, 'rgba(255,244,204,0.95)');
+            g.addColorStop(0.45, 'rgba(255,184,96,0.55)');
+            g.addColorStop(1, 'rgba(255,140,60,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 256, 256);
+        });
+        mk('sun-tongue', 128, 384, (ctx) => {
+            // teardrop flame: bright base at the bottom edge, fading tip
+            const g = ctx.createRadialGradient(64, 384, 0, 64, 384, 372);
+            g.addColorStop(0, 'rgba(255,250,224,0.95)');
+            g.addColorStop(0.35, 'rgba(255,196,110,0.5)');
+            g.addColorStop(0.7, 'rgba(255,150,70,0.16)');
+            g.addColorStop(1, 'rgba(255,150,70,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 128, 384);
+            ctx.globalCompositeOperation = 'destination-in';
+            const v = ctx.createLinearGradient(0, 0, 0, 384);
+            v.addColorStop(0, 'rgba(0,0,0,0)');
+            v.addColorStop(0.35, 'rgba(0,0,0,0.5)');
+            v.addColorStop(1, 'rgba(0,0,0,1)');
+            ctx.fillStyle = v;
+            ctx.fillRect(0, 0, 128, 384);
+            const hh = ctx.createLinearGradient(0, 0, 128, 0);
+            hh.addColorStop(0, 'rgba(0,0,0,0)');
+            hh.addColorStop(0.5, 'rgba(0,0,0,1)');
+            hh.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = hh;
+            ctx.fillRect(0, 0, 128, 384);
+        });
+        for (let i = 0; i < 7; i++) {
+            this.flareGhosts.push(this.add.image(0, 0, 'flare-soft')
+                .setBlendMode(Phaser.BlendModes.ADD).setScrollFactor(0)
+                .setDepth(950).setVisible(false));
+        }
+        this.flareStreak = this.add.image(0, 0, 'flare-streak')
+            .setBlendMode(Phaser.BlendModes.ADD).setScrollFactor(0)
+            .setDepth(951).setVisible(false);
+        // the sun: 6 boiling plasma blobs, 1 blinding point, 1 hard rim,
+        // 6 coronal tongues, 2 chromatic fringes, 1 full-frame sensor wash
+        const addSun = (key: string): Phaser.GameObjects.Image =>
+            this.add.image(0, 0, key).setBlendMode(Phaser.BlendModes.ADD)
+                .setScrollFactor(0).setDepth(945).setVisible(false);
+        for (let i = 0; i < 6; i++) this.sunLayers.push(addSun('sun-plasma'));
+        this.sunLayers.push(addSun('sun-hot'));
+        const rim = addSun('flare-ring');
+        rim.setDepth(944);
+        this.sunLayers.push(rim);
+        for (let i = 0; i < 6; i++) {
+            const img = addSun('sun-tongue');
+            img.setOrigin(0.5, 1);
+            this.sunLayers.push(img);
+        }
+        const chromaR = addSun('sun-hot'); chromaR.setTint(0xff7070); this.sunLayers.push(chromaR);
+        const chromaC = addSun('sun-hot'); chromaC.setTint(0x70e0ff); this.sunLayers.push(chromaC);
+        const wash = addSun('flare-soft'); wash.setDepth(940); this.sunLayers.push(wash);
+    }
+
+    /** The sun: a roiling mass of additive gradient sprites — boiling plasma
+     * blobs, coronal tongues licking outward, a blinding point, a hard rim,
+     * chromatic fringing and the full-frame sensor wash. No vector lines.
+     * scrollFactor 0 removes camera SCROLL but not camera ZOOM — every
+     * position and scale here is mapped through the inverse zoom transform
+     * (about the screen center, the zoom pivot) so the composition lands in
+     * true screen space at any zoom. */
+    private drawSunPass(t: number, cam: Phaser.Cameras.Scene2D.Camera): void {
+        const z = cam.zoom;
+        const W = this.scale.width, H = this.scale.height;
+        const sx = -cam.scrollX * z, sy = -cam.scrollY * z;   // world origin -> screen
+        const comp = (x: number, y: number): { x: number; y: number } => ({
+            x: x / z,
+            y: y / z,
+        });
+        const on = sx > -W && sx < W * 2 && sy > -H && sy < H * 2;
+        const vis = sunSwamp(cam.worldView);
+        const R = 88 * z;                              // world radius -> screen
+        const L = this.sunLayers;
+        const n = (i: number, sp: number, ph: number): number =>
+            Math.sin(t * sp + i * 2.4 + ph) * Math.sin(t * sp * 0.53 + i * 1.71);
+        const set = (i: number, fn: (img: Phaser.GameObjects.Image) => void): void => {
+            const img = L[i];
+            if (!img) return;
+            if (!on || vis < 0.02) { img.setVisible(false); return; }
+            img.setVisible(true);
+            fn(img);
+        };
+        // 0-5: boiling plasma blobs, each on its own noise channel
+        for (let i = 0; i < 6; i++) {
+            set(i, (img) => {
+                const p = comp(sx + n(i, 2.2, i * 1.3) * R * 0.3, sy + n(i, 1.9, i * 2.7) * R * 0.3);
+                img.setTint(i % 2 ? 0xffd890 : 0xfff0c8)
+                    .setPosition(p.x, p.y)
+                    .setScale(R * (0.9 + 0.35 * n(i, 3.1, i * 5)) / 256 / z)
+                    .setAlpha(0.55 + 0.2 * n(i, 4.3, i * 7));
+            });
+        }
+        // 6: the blinding point
+        set(6, (img) => {
+            const p = comp(sx, sy);
+            img.setTint(0xffffff).setPosition(p.x, p.y)
+                .setScale(R * (2.1 + 0.5 * n(6, 3.7, 0)) / 256 / z)
+                .setAlpha(0.95);
+        });
+        // 7: the hard rim
+        set(7, (img) => {
+            const p = comp(sx, sy);
+            img.setTint(0xffd76e).setPosition(p.x, p.y)
+                .setScale(R * 2.6 / 256 / z)
+                .setAlpha(0.5 + 0.25 * n(7, 2.9, 1));
+        });
+        // 8-13: coronal tongues — base at the rim, flickering outward
+        for (let i = 0; i < 6; i++) {
+            set(8 + i, (img) => {
+                const a = (i / 6) * Math.PI * 2 + t * 0.06;
+                const len = R * (0.9 + 1.3 * (0.5 + 0.5 * Math.sin(t * (1.1 + i * 0.31) + i * 2.2)));
+                const p = comp(sx + Math.cos(a) * R * 0.92, sy + Math.sin(a) * R * 0.92);
+                img.setTint(i % 2 ? 0xffc068 : 0xffe6a8)
+                    .setRotation(a + Math.PI / 2)
+                    .setPosition(p.x, p.y)
+                    .setScale(R * (0.34 + 0.2 * Math.sin(t * 0.8 + i)) / 128 / z, len / 384 / z)
+                    .setAlpha(0.34 + 0.22 * Math.sin(t * (2.2 + i * 0.4) + i));
+            });
+        }
+        // 14-15: chromatic fringing — the optics can't keep the colors together
+        set(14, (img) => {
+            const p = comp(sx + 3 + 2 * n(14, 5.3, 2), sy + n(14, 4.1, 5));
+            img.setTint(0xff7070).setPosition(p.x, p.y)
+                .setScale(R * 1.9 / 256 / z).setAlpha(0.3 * Math.min(1, vis * 1.4));
+        });
+        set(15, (img) => {
+            const p = comp(sx - 3 - 2 * n(15, 4.7, 3), sy - n(15, 5.1, 1));
+            img.setTint(0x70e0ff).setPosition(p.x, p.y)
+                .setScale(R * 1.9 / 256 / z).setAlpha(0.3 * Math.min(1, vis * 1.4));
+        });
+        // 16: the full-frame sensor wash
+        set(16, (img) => {
+            const p = comp(W / 2, H / 2);
+            img.setTint(0xfff3cf)
+                .setPosition(p.x, p.y).setScale(Math.max(W, H) * 2 / 256 / z)
+                .setAlpha(0.34 * vis);
+        });
+    }
+
+    /** The flare pass: project the sun to screen space and run a ghost chain
+     * along the sun-center axis — soft discs and chromatic rings at fixed
+     * fractions, an anamorphic streak across the sun, all breathing on the
+     * same noise channels as the vector sun, alpha driven by how much the
+     * sun swamps the camera. */
+    private drawFlare(t: number): void {
+        const cam = this.cameras.main as Phaser.Cameras.Scene2D.Camera;
+        const z = cam.zoom;
+        const W = this.scale.width, H = this.scale.height;
+        const sx = -cam.scrollX * z, sy = -cam.scrollY * z;   // world origin on screen
+        const comp = (x: number, y: number): { x: number; y: number } => ({
+            x: x / z,
+            y: y / z,
+        });
+        const on = sx > -W * 0.9 && sx < W * 1.9 && sy > -H * 0.9 && sy < H * 1.9;
+        const vis = sunSwamp(cam.worldView);
+        const ax = sx - W / 2, ay = sy - H / 2;
+        const GHOSTS: Array<{ k: number; key: string; scale: number; tint: number; alpha: number }> = [
+            { k: 0, key: 'flare-soft', scale: 2.6, tint: 0xffffff, alpha: 0.9 },
+            { k: -0.35, key: 'flare-ring', scale: 0.55, tint: 0x9fe8ff, alpha: 0.3 },
+            { k: 0.3, key: 'flare-soft', scale: 0.35, tint: 0xffd2a0, alpha: 0.35 },
+            { k: 0.55, key: 'flare-ring', scale: 0.95, tint: 0xcdb4ff, alpha: 0.28 },
+            { k: 0.85, key: 'flare-soft', scale: 0.62, tint: 0xa0ffe0, alpha: 0.26 },
+            { k: 1.2, key: 'flare-ring', scale: 1.5, tint: 0xffe0b0, alpha: 0.22 },
+            { k: 1.5, key: 'flare-soft', scale: 1.15, tint: 0xfff2c8, alpha: 0.2 },
+        ];
+        this.flareGhosts.forEach((img, i) => {
+            const gh = GHOSTS[i];
+            if (!gh || !on || vis < 0.02) { img.setVisible(false); return; }
+            const wob = Math.sin(t * (1.3 + i * 0.53) + i * 2.1);
+            // the chain runs FROM THE SUN through the screen center: k=0 sits
+            // exactly on the sun, k=1 on the center, beyond = past it
+            const p = comp(sx - ax * gh.k, sy - ay * gh.k);
+            img.setTexture(gh.key).setTint(gh.tint).setVisible(true)
+                .setPosition(p.x, p.y)
+                .setScale(gh.scale * (1 + 0.06 * wob) / z)
+                .setAlpha(gh.alpha * Math.min(1, vis * 1.2) * (0.8 + 0.2 * wob));
+        });
+        const st = this.flareStreak;
+        if (st) {
+            if (!on || vis < 0.02) st.setVisible(false);
+            else {
+                const p = comp(sx, sy);
+                st.setVisible(true).setPosition(p.x, p.y)
+                    .setScale((0.9 + 0.5 * Math.sin(t * 1.7)) * Math.min(2.2, 0.6 + vis * 2) / z, 1 / z)
+                    .setAlpha(0.22 + 0.2 * Math.sin(t * 2.9) * Math.sin(t * 1.31));
+            }
+        }
     }
 
     // ------------------------------------------------------- update ---
@@ -561,9 +1132,18 @@ class HubScene extends Phaser.Scene {
             if (b.kind === 'station') {
                 if (d < b.r + TUNE.ST_PROMPT_ALT && relv < TUNE.ST_PROMPT_SPEED) this.promptBody = b;
                 if (d < b.r + TUNE.ST_DOCK_DIST && relv < TUNE.ST_DOCK_SPEED) dockCandidate = b;
+            } else if (b.kind === 'belt') {
+                // the belt prompt: inside the annulus at low relative velocity
+                // to the local rocks' Kepler drift
+                if (inBelt(this.ship.x, this.ship.y)) {
+                    const r = Math.hypot(this.ship.x, this.ship.y) || 1;
+                    const w = beltSpeed(r);
+                    const wx = (-this.ship.y / r) * w, wy = (this.ship.x / r) * w;
+                    if (Math.hypot(this.ship.vx - wx, this.ship.vy - wy) < 40) this.promptBody = b;
+                }
             } else if (isCaptured(b, this.ship.x, this.ship.y, this.ship.vx, this.ship.vy, t)) {
-                this.promptBody = b;
-                dockCandidate = b;
+                this.promptBody = b;               // capture = the play prompt;
+                                                   // planets and moons no longer dock
             }
         }
 
@@ -591,15 +1171,38 @@ class HubScene extends Phaser.Scene {
             }
         }
 
-        // docked: ride the body at the dock offset; thrust undocks
+        // docked: RIGID lock — ride the recorded pixel in the station's local
+        // frame and rotate with the station; thrust undocks
         if (this.dockedTo) {
             const b = bodyById(this.dockedTo);
             const p = bodyPos(b, t);
             const v = bodyVel(b, t);
-            this.ship.x = p.x + this.dockOffset.x;
-            this.ship.y = p.y + this.dockOffset.y;
-            this.ship.vx = v.x;
-            this.ship.vy = v.y;
+            const A = b.theta0 + b.omega * t;    // the station's tidal-lock angle
+            const ca = Math.cos(A), sa = Math.sin(A);
+            this.ship.x = p.x + this.dockLocal.x * ca - this.dockLocal.y * sa;
+            this.ship.y = p.y + this.dockLocal.x * sa + this.dockLocal.y * ca;
+            this.ship.angle = A + this.dockRelAngle;
+            // Station-keeping: the docked ship's velocity is the LOCAL
+            // CIRCULAR orbit at its own radius around the parent body (same
+            // orbital sense as the docked body), not the body's linear
+            // velocity. A dock is a parking orbit, not a rigid weld — the
+            // docked ship sits at a different radius than the body, so the
+            // body's speed is the wrong circular speed for it and the
+            // predicted path pumps straight out of the parent's SOI. Undock
+            // continues on the clean circle.
+            const par = bodyById(b.parent);
+            if (par && par.mu > 0) {
+                const pp = bodyPos(par, t);
+                const dx = this.ship.x - pp.x, dy = this.ship.y - pp.y;
+                const dd = Math.hypot(dx, dy) || 1;
+                const vc = Math.sqrt(par.mu / dd);
+                const sgn = b.omega >= 0 ? 1 : -1;
+                this.ship.vx = (-dy / dd) * vc * sgn;
+                this.ship.vy = (dx / dd) * vc * sgn;
+            } else {
+                this.ship.vx = v.x;
+                this.ship.vy = v.y;
+            }
             this.ship.spool = Math.max(0, this.ship.spool - TUNE.SPOOL_DOWN * dt);
             if (frame.main || Math.hypot(frame.rcs.x, frame.rcs.y) > 0.3) {
                 this.dockedTo = null;
@@ -619,11 +1222,30 @@ class HubScene extends Phaser.Scene {
                 stepShip(this.ship, frame, dt, t);
                 if (!this.ap.active) {
                     const b = bodyById(this.ap.targetId);
-                    this.toast(b.kind === 'station' ? 'ARRIVED — STATION' : `ORBIT — ${b.name}`);
+                    this.toast(b.kind === 'belt' ? 'ARRIVED — PLATINUM BELT'
+                        : b.kind === 'station' ? 'ARRIVED — STATION' : `ORBIT — ${b.name}`);
                 }
             }
         } else {
             stepShip(this.ship, frame, dt, t);
+            // TIDAL LOCK: captured and completely hands-off — the nose
+            // advances with the orbit, so its orientation stays fixed
+            // RELATIVE TO THE ORBIT (prograde stays prograde all the way
+            // around; the same lock the stations render with). Any input
+            // resumes normal control instantly.
+            if (handsOff) {
+                const soi = soiAt(this.ship.x, this.ship.y, t);
+                if (soi) this.ship.angle += tidalRate(this.ship, soi, t) * dt;
+            }
+        }
+
+        // BELT PLAY: while a belt round is open the ship rides the local
+        // Kepler speed — matched to the rocks, it never drifts out
+        if (this.overlayGame && this.overlayGame.kind === 'belt' && !this.overlayPaused && inBelt(this.ship.x, this.ship.y)) {
+            const r = Math.hypot(this.ship.x, this.ship.y) || 1;
+            const w = beltSpeed(r);
+            this.ship.vx = (-this.ship.y / r) * w;
+            this.ship.vy = (this.ship.x / r) * w;
         }
 
         // fire / ping edges
@@ -679,6 +1301,7 @@ class HubScene extends Phaser.Scene {
                     g.idleT = 0;
                     const next = BODIES[Math.floor(Math.random() * BODIES.length)];
                     g.ap = makeAp(next.id);
+                    if (next.kind === 'belt') g.ap.virtual = beltTarget(g.ship.x, g.ship.y);
                 }
             }
             const gi = autopilotStep(g.ship, g.ap, t, dt);
@@ -717,8 +1340,10 @@ class HubScene extends Phaser.Scene {
         const wantZoom = Math.max(0.3, Math.min(0.7, 0.7 - speed / 2600));
         cam.setZoom(cam.zoom + (wantZoom - cam.zoom) * 0.04);
 
-        drawStarfield(g, cam.worldView, t, cam.zoom, this.ship.vx, this.ship.vy);
-        drawSun(g, t);
+        drawStarfield(g, cam.worldView, t, cam.zoom, this.ship.vx, this.ship.vy, sunSwamp(cam.worldView));
+        drawBelt(g, cam.worldView, t);
+        drawComet(g, t);
+        this.drawSunPass(t, cam);
 
         // SOI boundaries near the ship or its predicted path
         const soiNear = new Set<string>();
@@ -749,16 +1374,40 @@ class HubScene extends Phaser.Scene {
             const lab = this.labels[i];
             lab.name.setPosition(p.x, p.y + b.r + 12).setScale(1 / z).setVisible(vis);
             const detail = far < 4 * b.soi;
-            let sub = this.dockedTo === b.id ? 'DOCKED' : '';
-            if (b.id === 'station' && !this.menuUsed && far < 1200) {
-                sub = 'PRESS ESC — FAST TRAVEL MENU';
-            }
-            lab.sub.setPosition(p.x, p.y + b.r + 12 + 15 / z).setScale(1 / z).setVisible(vis && detail || (b.id === 'station' && sub !== ''));
+            const sub = this.dockedTo === b.id ? 'DOCKED' : '';
+            lab.sub.setPosition(p.x, p.y + b.r + 12 + 15 / z).setScale(1 / z).setVisible(vis && detail || (b.kind === 'station' && sub !== ''));
             lab.sub.setText(sub);
             if (this.promptBody === b || this.dockedTo === b.id) {
                 promptName = b.name;
                 g.lineStyle(1.5, 0xffffff, 0.5 + 0.3 * Math.sin(t * 5));
                 g.strokeCircle(p.x, p.y, b.r + 14 + 3 * Math.sin(t * 5));
+            }
+            // score boards FLANK the SELECTED planet: daily bests left, personal
+            // bests right. Depth -1: drawn UNDER the ship and every object.
+            if (b.hubPath && this.selectedId === b.id) {
+                let pair = this.boards.get(b.id);
+                if (!pair) {
+                    const mk = (align: number): Phaser.GameObjects.Text => this.add.text(0, 0, '', {
+                        fontFamily: 'Courier New', fontSize: '12px', color: '#c9d1d9',
+                        backgroundColor: 'rgba(5, 10, 16, 0.78)', padding: { x: 10, y: 8 }, lineSpacing: 3,
+                    }).setOrigin(align, 0.5).setDepth(-1);
+                    pair = { daily: mk(1), you: mk(0) };
+                    this.boards.set(b.id, pair);
+                }
+                const off = (b.r / z) + 34 / z;   // constant screen gap from the rim
+                const daily = this.dailyLines(b);
+                const you = this.personalLines(b);
+                pair.daily.setText(daily.length ? ['DAILY', ...daily].join('\n') : '');
+                pair.daily.setPosition(p.x - off, p.y - (b.r * 0.2) / z);
+                pair.daily.setScale(1 / z);
+                pair.daily.setVisible(vis && daily.length > 0);
+                pair.you.setText(you.length ? ['YOU', ...you].join('\n') : '');
+                pair.you.setPosition(p.x + off, p.y - (b.r * 0.2) / z);
+                pair.you.setScale(1 / z);
+                pair.you.setVisible(vis && you.length > 0);
+            } else {
+                const gone = this.boards.get(b.id);
+                if (gone) { gone.daily.setVisible(false); gone.you.setVisible(false); }
             }
         });
 
@@ -798,7 +1447,7 @@ class HubScene extends Phaser.Scene {
         // DOM overlays
         const prompt = document.getElementById('hub-prompt');
         if (prompt) {
-            const show = (this.promptBody || this.dockedTo) && !this.stationOpen;
+            const show = (this.promptBody || this.dockedTo) && !this.stationOpen && !(this.overlayGame && !this.overlayPaused);
             prompt.classList.toggle('show', !!show);
             if (show) prompt.textContent = `SPACE / TAP — ${promptName || ''}`;
         }
@@ -818,6 +1467,7 @@ class HubScene extends Phaser.Scene {
 
         this.snd.setEngine(this.ship.spool);
         this.snd.setRcs(this.rcsFired.length > 0);
+        this.drawFlare(t);
     }
 }
 

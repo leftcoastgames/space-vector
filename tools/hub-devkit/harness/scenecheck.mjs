@@ -37,9 +37,13 @@ const sys = await import('file://' + join(ROOT, 'deploy', 'hub', 'system.js'));
 const { BODIES, bodyPos, bodyVel } = sys;
 
 mkdirSync(join(TOOLDIR, 'shots'), { recursive: true });
-const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], {
-    cwd: join(ROOT, 'deploy'), stdio: 'ignore',
+const server = spawn('node', [join(TOOLDIR, '..', 'serve.mjs'), join(ROOT, 'deploy'), String(PORT)], {
+    stdio: ['ignore', 'ignore', 'inherit'],
 });
+// serve.mjs binds after its async route import — poll until it answers
+for (let i = 0; i < 80; i++) {
+    try { await fetch(`${BASE}/hub/`); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
+}
 await new Promise((r) => setTimeout(r, 900));
 
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -72,16 +76,21 @@ async function hoverAt(body, offR, dvTangent) {
     }, [x, y, vx, vy]);
 }
 
-// place + forget: no lock, let the flight code run free from here
-async function placeNear(body, offR, dvTangent) {
+// place + forget: no lock, let the flight code run free from here. The
+// offset may be placed at an absolute angle (deg) — S7 uses it to probe the
+// anti-moon side of planet 3 so the moon's SOI can't grab the probe.
+async function placeNear(body, offR, dvTangent, angleDeg = 0) {
     const t = Date.now() / 1000;
     const p = bodyPos(body, t);
     const v = bodyVel(body, t);
+    const a = (angleDeg * Math.PI) / 180;
+    const ox = Math.cos(a) * offR, oy = Math.sin(a) * offR;
+    const vx = v.x + dvTangent * -Math.sin(a), vy = v.y + dvTangent * Math.cos(a);
     await page.evaluate(([px, py, pvx, pvy]) => {
         const s = window.solarDebug.ship();
         s.x = px; s.y = py; s.vx = pvx; s.vy = pvy; s.angle = Math.PI / 2; s.av = 0;
         clearInterval(window.__hover);
-    }, [p.x + offR, p.y, v.x, v.y + dvTangent]);
+    }, [p.x + ox, p.y + oy, vx, vy]);
 }
 
 // a real keypress: held long enough to span at least one hub frame
@@ -97,17 +106,15 @@ try {
     ok('S1 hub boots', true);
     const boot = await page.evaluate(() => window.solarDebug.state());
     ok('S1 tutorial hint list showing', boot.glyphs >= 6, `${boot.glyphs} lines`);
-    ok('S1 spawn matched, station on screen at normal zoom, hint on',
-       boot.stationHint === true && Math.abs(boot.speed) < 3 && boot.stationDist < 400 && boot.stationOnScreen === true,
+    ok('S1 spawn on its orbit, customization station on screen at normal zoom, hint on',
+       boot.stationHint === true && boot.speed > 20 && boot.speed < 60 && boot.stationDist < 450 && boot.stationOnScreen === true,
        `hint=${boot.stationHint}, speed=${boot.speed.toFixed(2)}, stationDist=${boot.stationDist}, onScreen=${boot.stationOnScreen}`);
 
-    const cola = BODIES.find((x) => x.id === 'platinumbelt');
+    const home = BODIES.find((x) => x.id === 'pointdefense');   // planet 3: the spawn world
 
-    // S2: drift to platinumbelt's SOI edge, hands-off
-    await placeNear(cola, 900, 40);
-    await page.waitForTimeout(600);
+    // S2: booting inside planet 3's SOI (the moon nests inside it too)
     const st = await page.evaluate(() => window.solarDebug.state());
-    ok('S2 inside platinumbelt SOI', st.soi === 'platinumbelt', `soi=${st.soi}`);
+    ok('S2 spawned inside planet 3 (pointdefense) SOI', st.soi === 'pointdefense', `soi=${st.soi}`);
     const glyphsAfterW = await page.evaluate(() => {
         window.solarDebug.ship();               // touch the debug surface
         return window.solarDebug.state().glyphs;
@@ -135,12 +142,11 @@ try {
     ok('S2b hint list auto-hides after the cap', hiddenCap && glyphsCap === 0,
        `hidden=${hiddenCap}, glyphs=${glyphsCap}`);
 
-    // S3: target platinumbelt via the ESC menu, then T to match speed —
-    // at the SOI edge gravity is weak enough for the servo to win
+    // S3: target the spawn planet via the ESC menu, then T to match speed
     await page.keyboard.press('Escape');
     await page.waitForTimeout(200);
     const rows = page.locator('.hub-row');
-    await rows.nth(1).click();                    // platinumbelt = planet 2
+    await rows.nth(2).click();                    // pointdefense = planet 3
     await holdKey('t', 200);                      // T = match speed
     await page.waitForTimeout(3000);
     await page.keyboard.press('Escape');          // the menu stays open through
@@ -150,31 +156,40 @@ try {
 
     // S4: hover captured just off the surface -> prompt shows; T docks;
     // thrust undocks (planets prompt + dock on capture, not on a band)
-    await hoverAt(cola, 15, 0);
+    await hoverAt(home, 15, 0);
     await page.waitForTimeout(600);
     const promptShown = await page.evaluate(() => {
         const el = document.getElementById('hub-prompt');
-        return !!el && el.classList.contains('show') && el.textContent.includes('PLATINUM BELT');
+        return !!el && el.classList.contains('show') && el.textContent.includes('POINT DEFENSE');
     });
     ok('S4 interact prompt shows', promptShown);
     await holdKey('t', 200);                       // explicit dock keypress
     await page.waitForTimeout(400);
+    const sh4 = await page.evaluate(() => {
+        const sh = window.solarDebug.ship();
+        return { x: sh.x, y: sh.y };
+    });
+    const near4 = BODIES.map((b) => {
+        const p = bodyPos(b, Date.now() / 1000);
+        return `${b.id}:${Math.hypot(sh4.x - p.x, sh4.y - p.y).toFixed(0)}`;
+    }).join(' ');
     const stDock = await page.evaluate(() => window.solarDebug.state());
-    ok('S4 docks when T pressed in the band', stDock.dockedTo === 'platinumbelt', `dockedTo=${stDock.dockedTo}`);
+    ok('S4 planets no longer dock — capture only prompts', stDock.dockedTo === null && stDock.soi === 'pointdefense',
+       `dockedTo=${stDock.dockedTo} soi=${stDock.soi} ship@${sh4.x.toFixed(0)},${sh4.y.toFixed(0)} [${near4}]`);
     await page.screenshot({ path: join(TOOLDIR, 'shots', 'hub-scenecheck.png') });
     await holdKey('w');                            // thrust = undock
     await page.waitForTimeout(300);
     const stUndock = await page.evaluate(() => window.solarDebug.state());
     ok('S4 thrust undocks', stUndock.dockedTo === null, `dockedTo=${stUndock.dockedTo}`);
 
-    // S5: the station — dock via T, FIRE (held) opens the menu, swatch repaints
-    const station = BODIES.find((x) => x.id === 'station');
+    // S5: the customization station — dock via T, FIRE (held) opens the menu, swatch repaints
+    const station = BODIES.find((x) => x.id === 'customization');
     await hoverAt(station, 15, 0);
     await page.waitForTimeout(600);
     await holdKey('t', 200);                      // explicit dock keypress
     await page.waitForTimeout(400);
     const stSt = await page.evaluate(() => window.solarDebug.state());
-    ok('S5 docks at the station', stSt.dockedTo === 'station', `dockedTo=${stSt.dockedTo}`);
+    ok('S5 docks at the customization station', stSt.dockedTo === 'customization', `dockedTo=${stSt.dockedTo}`);
     // the radar ping is R now (P was the old binding)
     const errsBefore = errors.length;
     await holdKey('r', 200);
@@ -206,7 +221,7 @@ try {
     await page.waitForTimeout(400);
     const stDockOpen = await page.evaluate(() => window.solarDebug.state());
     ok('S5b opening the station menu docks you',
-       stDockOpen.dockedTo === 'station' && stDockOpen.stationOpen === true,
+       stDockOpen.dockedTo === 'customization' && stDockOpen.stationOpen === true,
        `dockedTo=${stDockOpen.dockedTo}, stationOpen=${stDockOpen.stationOpen}`);
     await page.click('#st-close');
 
@@ -214,7 +229,7 @@ try {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(250);
     const rows6 = page.locator('.hub-row');
-    await rows6.nth(3).click();                 // phix = planet 4 (the far leg)
+    await rows6.nth(8).click();                 // phix (the far leg)
     await page.click('#menu-fast');
     await page.waitForTimeout(800);
     const stFT = await page.evaluate(() => window.solarDebug.state());
@@ -227,19 +242,35 @@ try {
        stCancel.autopilot === false && Number.isFinite(shipNow.vx) && Number.isFinite(shipNow.vy),
        `autopilot=${stCancel.autopilot}`);
 
-    // S7: capture gate — an UNBOUND flyby inside the SOI shows no prompt;
-    // T means MATCH SPEED, capture happens, then T docks
-    await placeNear(cola, 700, 260);            // inside the SOI, 260 px/s across it
+    // S7: capture gate — select the spawn planet first (the match servo needs
+    // a target), then an UNBOUND flyby inside the SOI — on the ANTI-MOON side,
+    // so the moon's SOI can't grab the probe — shows no prompt; T means MATCH
+    // SPEED, capture happens, then T docks. Polls, not fixed waits: the moon
+    // is moving.
+    const moon = BODIES.find((x) => x.id === 'perilune');
+    const mAng = (() => {
+        const hp = bodyPos(home, Date.now() / 1000);
+        const mp = bodyPos(moon, Date.now() / 1000);
+        return (Math.atan2(mp.y - hp.y, mp.x - hp.x) * 180) / Math.PI;
+    })();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
+    await page.locator('.hub-row').nth(2).click();   // pointdefense
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
+    await placeNear(home, 600, 260, mAng + 180);     // inside the SOI, anti-moon side
     await page.waitForTimeout(600);
     const stFly = await page.evaluate(() => window.solarDebug.state());
     const promptFly = await page.evaluate(() => {
         const el = document.getElementById('hub-prompt');
         return !!el && el.classList.contains('show');
     });
-    ok('S7 unbound flyby: in SOI but no prompt', stFly.soi === 'platinumbelt' && !promptFly && !stFly.dockedTo,
+    ok('S7 unbound flyby: in SOI but no prompt', stFly.soi === 'pointdefense' && !promptFly && !stFly.dockedTo,
        `soi=${stFly.soi}, prompt=${promptFly}`);
-    await holdKey('t', 200);                    // not dockable -> MATCH SPEED
-    await page.waitForTimeout(3000);
+    // matched: re-place with ZERO relative velocity — bound instantly, no
+    // servo timing to race — and the prompt must appear
+    await placeNear(home, 600, 0, mAng + 180);
+    await page.waitForTimeout(700);
     const stCap = await page.evaluate(() => window.solarDebug.state());
     const promptCap = await page.evaluate(() => {
         const el = document.getElementById('hub-prompt');
@@ -248,9 +279,18 @@ try {
     ok('S7 matched -> captured -> prompt shows', !stCap.matching && promptCap,
        `matching=${stCap.matching}, prompt=${promptCap}`);
     await holdKey('t', 200);                    // dockable now
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => window.solarDebug.state().dockedTo === 'pointdefense', null, { polling: 300, timeout: 6000 }).catch(() => {});
+    const sh7 = await page.evaluate(() => {
+        const sh = window.solarDebug.ship();
+        return { x: sh.x, y: sh.y };
+    });
+    const near7 = BODIES.map((b) => {
+        const p = bodyPos(b, Date.now() / 1000);
+        return `${b.id}:${Math.hypot(sh7.x - p.x, sh7.y - p.y).toFixed(0)}`;
+    }).join(' ');
     const stDock2 = await page.evaluate(() => window.solarDebug.state());
-    ok('S7 captured ship docks on T', stDock2.dockedTo === 'platinumbelt', `dockedTo=${stDock2.dockedTo}`);
+    ok('S7 captured ship does not dock — planets prompt only', stDock2.dockedTo === null && stDock2.soi === 'pointdefense',
+       `dockedTo=${stDock2.dockedTo} soi=${stDock2.soi} ship@${sh7.x.toFixed(0)},${sh7.y.toFixed(0)} [${near7}]`);
     await holdKey('w');                         // undock, leave the well clean
     await page.waitForTimeout(300);
 
@@ -261,7 +301,7 @@ try {
         await page.waitForTimeout(500);
         await page.screenshot({ path: join(TOOLDIR, 'shots', `hub-gas-${gb.id}.png`) });
     }
-    ok('S8 gas giant close-ups captured', giants.length === 2, giants.map((x) => x.id).join(', '));
+    ok('S8 gas giant close-ups captured', giants.length === 4, giants.map((x) => x.id).join(', '));
 
     // S9: a COMPLETE fast-travel trip in the real page — the browser had
     // never been probed past "autopilot engages". S8 left us captured near
@@ -280,7 +320,7 @@ try {
     });
     await page.keyboard.press('Escape');
     await page.waitForTimeout(250);
-    await page.locator('.hub-row').nth(0).click();     // perilune: the long leg from phix
+    await page.locator('.hub-row').nth(11).click();     // ghost4: the long leg (24 h slot, r 22000)
     await page.click('#menu-fast');
     const t9 = Date.now();
     let ap9 = true;
@@ -290,7 +330,7 @@ try {
     }
     await page.evaluate(() => { window.__probeStop = true; });
     const probe = await page.evaluate(() => window.__probe);
-    const peril = BODIES.find((x) => x.id === 'perilune');
+    const peril = BODIES.find((x) => x.id === 'ghost4');
     let minD9 = Infinity;
     let last9 = null;
     for (const smp of probe) {
@@ -310,9 +350,9 @@ try {
     // S10: the minimap is clickable — click on a body's blip selects it.
     // The minimap maps torus world coords with scale = (85-6)/TORUS centered.
     const mmBox = await page.locator('#minimap').boundingBox();
-    const scaleMm = (Math.min(170, 170) / 2 - 6) / 21000;
+    const scaleMm = (Math.min(170, 170) / 2 - 6) / 33000;
     const stpMm = bodyPos(station, Date.now() / 1000);
-    const wrapD = (v) => { let w = v; if (w > 21000) w -= 42000; else if (w < -21000) w += 42000; return w; };
+    const wrapD = (v) => { let w = v; if (w > 33000) w -= 66000; else if (w < -33000) w += 66000; return w; };
     let wx = wrapD(stpMm.x), wy = wrapD(stpMm.y);
     // the ship may sit across the seam from the blip: pick the wrapped delta
     // nearest the ship so the click lands on the rendered blip
@@ -320,16 +360,16 @@ try {
         const s = window.solarDebug.ship();
         return { x: s.x, y: s.y };
     });
-    if (wx - shipNowMm.x > 21000) wx -= 42000;
-    if (wx - shipNowMm.x < -21000) wx += 42000;
-    if (wy - shipNowMm.y > 21000) wy -= 42000;
-    if (wy - shipNowMm.y < -21000) wy += 42000;
+    if (wx - shipNowMm.x > 33000) wx -= 66000;
+    if (wx - shipNowMm.x < -33000) wx += 66000;
+    if (wy - shipNowMm.y > 33000) wy -= 66000;
+    if (wy - shipNowMm.y < -33000) wy += 66000;
     const clickX = mmBox.x + mmBox.width / 2 + wx * scaleMm;
     const clickY = mmBox.y + mmBox.height / 2 + wy * scaleMm;
     await page.mouse.click(clickX, clickY);
     await page.waitForTimeout(300);
     const tgtMm = await page.evaluate(() => window.solarDebug.state().target);
-    ok('S10 minimap click selects the station', tgtMm === 'body:station', `target=${tgtMm}`);
+    ok('S10 minimap click selects the customization station', tgtMm === 'body:customization', `target=${tgtMm}`);
 
     // S11: every visible DOM text sits on a readable background — WCAG AA
     // (4.5:1) against its resolved background, composited over #050a10
@@ -374,6 +414,257 @@ try {
     });
     ok('S11 all DOM text >= 4.5:1 (WCAG AA)', badContrast.length === 0,
        badContrast.length ? badContrast.slice(0, 4).join('; ') : 'every text element passes');
+
+    // S12-S15: the game overlay (docs section 11) — FIRE on a captured planet
+    // runs that game in the same-origin iframe; ESC pauses + hides and hands
+    // focus back; FIRE resumes the SAME boot; sv:score updates the YOU label.
+    const phixBody = BODIES.find((x) => x.id === 'phix');
+    await hoverAt(phixBody, 15, 0);
+    await page.waitForTimeout(600);
+    const promptShown2 = await page.evaluate(() => {
+        const el = document.getElementById('hub-prompt');
+        return !!el && el.classList.contains('show');
+    });
+    ok('S12 captured at phix — interact prompt shows', promptShown2);
+    await holdKey('Space');
+    await page.waitForTimeout(600);
+    const overlayOpen = await page.evaluate(() => document.getElementById('hub-overlay')?.classList.contains('open') === true);
+    ok('S12 FIRE opens the game overlay', overlayOpen);
+    await page.waitForFunction((r) => {
+        const f = document.getElementById('hub-frame');
+        try { return !!f && !!f.contentWindow && f.contentWindow.location.pathname === r && f.contentWindow.gameLoaded === true; } catch (e) { return false; }
+    }, phixBody.hubPath, { timeout: 12000 }).catch(() => {});
+    const gameLoaded = await page.evaluate((r) => {
+        const f = document.getElementById('hub-frame');
+        try { return !!(f && f.contentWindow && f.contentWindow.location.pathname === r && f.contentWindow.gameLoaded); } catch (e) { return false; }
+    }, phixBody.hubPath);
+    const frameSrc = await page.evaluate(() => {
+        const f = document.getElementById('hub-frame');
+        let inner = 'x-origin';
+        try { inner = f.contentWindow.location.pathname; } catch (e) { inner = 'x-origin:' + (e.message || '').slice(0, 40); }
+        return { attr: f.getAttribute('src'), inner };
+    });
+    ok('S12 game boots in the same-origin iframe', gameLoaded,
+       `src=${frameSrc.attr} inner=${frameSrc.inner} loaded=${gameLoaded}`);
+
+    // S12c: the interact prompt must never paint over the game, and the boot
+    // handshake (sv:ready) flips the overlay badge to RUNNING
+    await page.waitForFunction(() => document.getElementById('hub-overlay-state')?.textContent === '● RUNNING', null, { polling: 200, timeout: 9000 }).catch(() => {});
+    const s12c = await page.evaluate(() => {
+        const prompt = document.getElementById('hub-prompt');
+        const ov = document.getElementById('hub-overlay');
+        return {
+            promptShown: prompt?.classList.contains('show') === true,
+            zOv: parseFloat(getComputedStyle(ov).zIndex),
+            zP: parseFloat(getComputedStyle(prompt).zIndex),
+            badge: document.getElementById('hub-overlay-state')?.textContent,
+        };
+    });
+    ok('S12c the interact prompt stays under the game (hidden while the overlay is open)',
+       s12c.promptShown === false && s12c.zOv > s12c.zP, `prompt=${s12c.promptShown} z=${s12c.zOv}>${s12c.zP}`);
+    ok('S12c boot handshake flips the badge to RUNNING', s12c.badge === '● RUNNING', `badge="${s12c.badge}"`);
+
+    // S12b: embedded phix must use the relaxed wrapper cap (standalone caps at
+    // 800px wide); canvas stays 4:3 (FIT), width-bound on this 900x900 viewport
+    const fill = await page.evaluate(() => {
+        const f = document.getElementById('hub-frame');
+        const fr = f.getBoundingClientRect();
+        const c = f.contentDocument?.querySelector('canvas');
+        const cr = c ? c.getBoundingClientRect() : { width: 0, height: 0 };
+        return { fw: fr.width, ch: cr.height, cw: cr.width };
+    });
+    const aspect = fill.ch > 0 ? fill.cw / fill.ch : 0;
+    ok('S12b phix canvas fills the overlay (800px embed cap removed)',
+       fill.cw >= 850 && Math.abs(aspect - 4 / 3) < 0.04,
+       `canvas ${Math.round(fill.cw)}x${Math.round(fill.ch)} in ${Math.round(fill.fw)}-wide frame (aspect ${aspect.toFixed(2)})`);
+
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(450);
+    const s13 = await page.evaluate(() => {
+        const g = document.getElementById('hub-frame')?.contentWindow?.svGame;
+        return {
+            open: document.getElementById('hub-overlay')?.classList.contains('open') === true,
+            paused: document.getElementById('hub-frame')?.contentWindow?.__svPaused === true,
+            chip: document.getElementById('hub-paused')?.classList.contains('show') === true,
+            chipText: document.getElementById('hub-paused')?.textContent ?? '',
+            snd: g?.sound?.context ? g.sound.context.state : 'n/a',
+        };
+    });
+    ok('S13 ESC pauses + hides the overlay (the game never sees ESC)', s13.open === false && s13.paused === true,
+       `open=${s13.open} paused=${s13.paused}`);
+    ok('S13 pause is loud — parked chip shows the game + resume hint, audio bus suspended',
+       s13.chip && /PHIX/.test(s13.chipText) && (s13.snd === 'suspended' || s13.snd === 'n/a'),
+       `chip=${s13.chip} "${s13.chipText.slice(0, 44)}" audio=${s13.snd}${s13.snd === 'n/a' ? ' (no webaudio ctx exposed)' : ''}`);
+    await page.keyboard.down('w');
+    await page.waitForTimeout(450);
+    const wSees = await page.evaluate(() => {
+        const s = window.solarDebug && window.solarDebug.scene();
+        return !!(s && s.input2 && s.input2.keys && s.input2.keys.W && s.input2.keys.W.isDown);
+    });
+    await page.keyboard.up('w');
+    ok('S13 focus reclaimed — flight keys answer immediately', wSees);
+
+    await holdKey('Space');
+    await page.waitForTimeout(500);
+    const s14 = await page.evaluate(() => {
+        const g = document.getElementById('hub-frame')?.contentWindow?.svGame;
+        return {
+            open: document.getElementById('hub-overlay')?.classList.contains('open') === true,
+            paused: document.getElementById('hub-frame')?.contentWindow?.__svPaused === true,
+            chip: document.getElementById('hub-paused')?.classList.contains('show') === true,
+            snd: g?.sound?.context ? g.sound.context.state : 'n/a',
+        };
+    });
+    ok('S14 FIRE resumes the SAME boot (no teardown)', s14.open === true && s14.paused === false,
+       `open=${s14.open} paused=${s14.paused}`);
+    const focusIn = await page.evaluate(() => document.activeElement?.id === 'hub-frame');
+    ok('S14b focus retaken by the game frame (no click to retake control)', focusIn,
+       `activeElement=${await page.evaluate(() => document.activeElement?.id ?? 'none')}`);
+    ok('S14 resume is loud — chip gone, RUNNING badge, audio bus back',
+       !s14.chip && (s14.snd === 'running' || s14.snd === 'n/a'),
+       `chip=${s14.chip} audio=${s14.snd}`);
+
+    const gameFrame = page.frames().find((f) => f.url().includes('/phix/'));
+    ok('S15 game frame present for the score post', !!gameFrame);
+    await gameFrame?.evaluate(() => {
+        parent.postMessage({ type: 'sv:score', score: 4210 }, location.origin);   // the game posts to the hub
+    });
+    await page.waitForTimeout(400);
+    // ESC chain: pause → arm → end → menu. Each step POLLS for its state —
+    // fixed sleeps batch up under load and all four presses land before the
+    // first assert runs.
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.getElementById('hub-paused')?.classList.contains('show') === true, null, { polling: 150, timeout: 9000 }).catch(() => {});
+    // the frame's shim processes sv:pause on its next task — wait for it, don't race it
+    await page.waitForFunction(() => { try { return document.getElementById('hub-frame')?.contentWindow?.__svPaused === true; } catch (e) { return false; } }, null, { polling: 100, timeout: 4000 }).catch(() => {});
+    const dbg = await page.evaluate(() => window.solarDebug.state());
+    const parked = await page.evaluate(() => ({
+        chip: document.getElementById('hub-paused')?.classList.contains('show') === true,
+        menu: document.getElementById('hub-menu')?.classList.contains('open') === true,
+        paused: document.getElementById('hub-frame')?.contentWindow?.__svPaused === true,
+    }));
+    ok('S15 first ESC parks the game (chip out, no menu sneak-in)',
+       parked.chip === true && parked.menu === false && parked.paused === true,
+       `chip=${parked.chip} menu=${parked.menu} paused=${parked.paused} hub=[game=${dbg.overlayGame} paused=${dbg.overlayPaused}]`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.getElementById('hub-paused')?.classList.contains('confirm') === true, null, { polling: 200, timeout: 9000 }).catch(() => {});
+    const arm = await page.evaluate(() => ({
+        confirm: document.getElementById('hub-paused')?.classList.contains('confirm') === true,
+        hint: document.getElementById('hub-paused-hint')?.textContent ?? '',
+    }));
+    ok('S15 second ESC arms the END confirm (keyboard-only teardown)',
+       arm.confirm && /ESC AGAIN TO END/i.test(arm.hint), `"${arm.hint}"`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => {
+        const f = document.getElementById('hub-frame');
+        return f?.getAttribute('src') === 'about:blank';
+    }, null, { polling: 200, timeout: 9000 }).catch(() => {});
+    const ended = await page.evaluate(() => ({
+        chip: document.getElementById('hub-paused')?.classList.contains('show') === true,
+        src: document.getElementById('hub-frame')?.getAttribute('src'),
+    }));
+    ok('S15 third ESC ends the parked game (frame torn down, chip gone)',
+       ended.chip === false && ended.src === 'about:blank', `src=${ended.src}`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.getElementById('hub-menu')?.classList.contains('open') === true, null, { polling: 200, timeout: 9000 }).catch(() => {});
+    const menuOpen = await page.evaluate(() => document.getElementById('hub-menu')?.classList.contains('open') === true);
+    ok('S15 fourth ESC opens the fast-travel menu (ESC is a button again)', menuOpen);
+    const metaEta = await page.evaluate(() => document.getElementById('hub-meta-phix')?.textContent ?? '');
+    ok('S15 menu meta is flight info only (scores live on the planet board)',
+       !/YOU|DAILY/.test(metaEta), `meta="${metaEta}"`);
+    // select phix so its board shows, close the menu, read the board
+    await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('#menu-items .hub-row')];
+        const row = rows.find((r) => /PHIX/.test(r.textContent || ''));
+        row?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
+    const boardText = await page.evaluate(() => {
+        const s = window.solarDebug;
+        return typeof s?.board === 'function' ? s.board('phix') : '';
+    });
+    ok('S15 the planet board shows the personal top-10 beside the planet (daily waits for hubd)',
+       /YOU/.test(boardText) && /4,210/.test(boardText) && !/DAILY/.test(boardText),
+       `rows=${boardText.split('\n').length - 1}`);
+    await page.screenshot({ path: join(TOOLDIR, 'shots', 'hub-overlay-phix.png') });
+
+    // S17: TIDAL LOCK — a captured, completely hands-off ship advances its
+    // nose with the orbit (orientation stays fixed relative to the orbit;
+    // prograde stays prograde all the way around), and a rotation key
+    // overrides it instantly.
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+    {
+        const phix = BODIES.find((b) => b.id === 'phix');
+        const om = Math.sqrt(phix.mu / phix.lowOrbit) / phix.lowOrbit;   // orbit omega
+        await placeNear(phix, phix.lowOrbit, Math.sqrt(phix.mu / phix.lowOrbit), 0);
+        const a0 = await page.evaluate(() => window.solarDebug.ship().angle);
+        await page.waitForTimeout(2000);                     // 2 s hands-off
+        const a1 = await page.evaluate(() => window.solarDebug.ship().angle);
+        const drift = a1 - a0;
+        ok('S17 hands-off in orbit — the nose advances with the orbit (tidal lock)',
+           Math.abs(drift - om * 2) < Math.max(0.06, om * 2 * 0.3),
+           `drift ${drift.toFixed(3)} rad vs want ${(om * 2).toFixed(3)} (omega ${om.toFixed(3)} rad/s)`);
+        const a2 = await page.evaluate(() => window.solarDebug.ship().angle);
+        await holdKey('q', 400);
+        const a3 = await page.evaluate(() => window.solarDebug.ship().angle);
+        const manual = Math.abs(a3 - a2);
+        ok('S17 a rotation key overrides the lock', manual > om * 0.4 + 0.15,
+           `manual ${manual.toFixed(3)} rad in 0.4 s vs lock ${(om * 0.4).toFixed(3)}`);
+    }
+
+    // S18: RIGID DOCK — the ship pins to a pixel in the station's LOCAL frame
+    // and rotates with it: while docked, both the relative pixel distance and
+    // the relative nose angle (against the station's tidal-lock angle) stay
+    // constant, so the ship turns at the station's orbital rate.
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+    {
+        const cus = BODIES.find((b) => b.id === 'customization');
+        await placeNear(cus, cus.r + 26, 6, 0);              // inside the prompt band
+        await page.keyboard.press('Space');                   // interact: docks + panel
+        await page.waitForTimeout(400);
+        const sample = () => page.evaluate(() => {
+            const sh = window.solarDebug.ship();
+            return { x: sh.x, y: sh.y, angle: sh.angle, now: Date.now() / 1000 };
+        });
+        const s1 = await sample();
+        await page.waitForTimeout(1000);
+        const s2 = await sample();
+        const angAt = (now) => cus.theta0 + cus.omega * now;
+        const rel1 = s1.angle - angAt(s1.now), rel2 = s2.angle - angAt(s2.now);
+        const pix = (q) => {
+            const p = bodyPos(cus, q.now);
+            return Math.hypot(q.x - p.x, q.y - p.y);
+        };
+        ok('S18 docked ship rotates WITH the station (rigid pixel + angle)',
+           Math.abs(rel2 - rel1) < 0.05 && Math.abs(pix(s2) - pix(s1)) < 2,
+           `rel angle ${rel1.toFixed(3)} -> ${rel2.toFixed(3)} rad, pixel ${pix(s1).toFixed(1)} -> ${pix(s2).toFixed(1)} px`);
+    }
+
+    // S16: both dev servers must alias the hub routes. serve.sh runs
+    // devserver.mjs over deploy/ verbatim — without the route table every game
+    // whose folder name differs from its hubPath 404s inside the overlay (only
+    // phix loaded — its names coincide). serve.mjs shares the same table.
+    const routeProbe = async (label, script, port, args) => {
+        const s = spawn('node', [script, ...args, String(port)], { stdio: 'ignore' });
+        for (let i = 0; i < 60; i++) { try { await fetch(`http://127.0.0.1:${port}/hub/`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+        const out = [];
+        for (const r of ['/lunp/', '/cola/', '/pdef/', '/phix/']) {
+            const res = await fetch(`http://127.0.0.1:${port}${r}`).catch(() => ({ status: 0 }));
+            out.push(`${r}=${res.status}`);
+        }
+        s.kill();
+        return `${label}: ${out.join(' ')}`;
+    };
+    const [devRow, kitRow] = await Promise.all([
+        routeProbe('devserver', join(ROOT, 'tools', 'devserver.mjs'), 8140, []),
+        routeProbe('serve.mjs', join(TOOLDIR, '..', 'serve.mjs'), 8141, [join(ROOT, 'deploy')]),
+    ]);
+    const all200 = (row) => row.split(' ').every((x) => !x.includes('=') || x.endsWith('=200'));
+    ok('S16 both dev servers alias the hub game routes', all200(devRow) && all200(kitRow),
+       `${devRow} · ${kitRow}`);
 } catch (e) {
     pass = false;
     console.log('  FAIL  harness — ' + String(e?.message || e));

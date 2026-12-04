@@ -21,7 +21,9 @@ export interface DebugState {
     autopilot: boolean;
     apPhase: 'burn' | 'flip' | 'brake' | 'zero' | 'circularize' | null;
     stationOnScreen: boolean;
-}
+
+    overlayGame: string | null;
+    overlayPaused: boolean;}
 
 /** The debug handle installed by the hub scene once the ship exists. */
 export interface SolarDebug {
@@ -29,6 +31,7 @@ export interface SolarDebug {
     state(): DebugState;
     ship(): ShipState;
     audio(): string;
+    board(id: string): string;
 }
 
 declare global {
