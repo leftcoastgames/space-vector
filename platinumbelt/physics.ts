@@ -171,8 +171,8 @@ function _stepBodies(scene: CollisteroidsScene, dt: number): void {
         // the ship's torus is the visible screen itself
         if (b.x < b.wrapMin) b.x += b.period;
         else if (b.x > b.wrapMax) b.x -= b.period;
-        if (b.y < b.wrapMin) b.y += b.period;
-        else if (b.y > b.wrapMax) b.y -= b.period;
+        if (b.y < b.wrapMinY) b.y += b.periodY;
+        else if (b.y > b.wrapMaxY) b.y -= b.periodY;
         if (b.flash > 0) b.flash -= dt;
         if (b.revealT > 0) b.revealT -= dt;
         if (b.massDirty) b.recompute();
@@ -191,8 +191,8 @@ function frameOffset(S: RigidBody, L: RigidBody): FrameOff {
     const dx = L.x - S.x, dy = L.y - S.y;
     if (dx > S.period / 2) ox = S.period;
     else if (dx < -S.period / 2) ox = -S.period;
-    if (dy > S.period / 2) oy = S.period;
-    else if (dy < -S.period / 2) oy = -S.period;
+    if (dy > S.periodY / 2) oy = S.periodY;
+    else if (dy < -S.periodY / 2) oy = -S.periodY;
     return { ox, oy };
 }
 

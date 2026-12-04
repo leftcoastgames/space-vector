@@ -49,7 +49,14 @@ export class Road {
     declare gfx: Phaser.GameObjects.Graphics;
     declare glassGfx: Phaser.GameObjects.Graphics;
 
+    private baseY: number;    // nominal surface y — LOW on screen except ramps
+    private viewH: number;    // solid fill down to here
+
     constructor(scene: PeriluneScene) {
+        this.viewH = scene.H;
+        this.baseY = Math.round(this.viewH * 0.87);
+        // 87% down the view (470 at the old 540; 626 at 720) — the 4:3 band
+        // above it is open sky the enemies own
         this.scene = scene;
         this.originCol = -256;             // world x of ring index 0 (never changes)
         this.genX = this.originCol;        // columns generated up to here
@@ -157,7 +164,7 @@ export class Road {
              + Math.sin(x * 0.093 + s * 4.4) * 1.3
              + Math.sin(x * 0.157 + s * 5.2) * 0.7)
             + ((h1 - Math.floor(h1)) * 2 - 1) * 0.7;
-        let base = ROAD_BASE + noise * nk;
+        let base = this.baseY + noise * nk;
         let z = this.zoneInfo(x);
         let ramp = 0;
         if (covering) {
@@ -168,7 +175,7 @@ export class Road {
         // Landing zone / on-ramp: suppress craters and hills immediately
         // after a ramp zone — the ground stays low for clean landings
         if (covering || this.zoneRamp.get(Math.floor(x / 700) - 1) === true) {
-            return Phaser.Math.Clamp(base, 295, ROAD_BOTTOM - 10);
+            return Phaser.Math.Clamp(base, this.viewH * 0.55, this.viewH - 10);
         }
         if (z.fz < 0.55) {
             // Ancient crater, long since slumped smooth
@@ -177,7 +184,7 @@ export class Road {
         } else if (z.fz < 0.7) {
             base -= Math.sin((z.zx / 700) * Math.PI) * 30;
         }
-        return Phaser.Math.Clamp(base, 295, ROAD_BOTTOM - 10);
+        return Phaser.Math.Clamp(base, this.viewH * 0.55, this.viewH - 10);
     }
 
     surfaceY(wx: number): number {
@@ -250,10 +257,10 @@ export class Road {
             let dy2 = r * r - dx * dx;
             if (dy2 <= 0) continue;
             let dy = Math.sqrt(dy2);
-            if (cy - dy >= ROAD_BOTTOM) continue;   // blast entirely below the floor
+            if (cy - dy >= this.viewH) continue;   // blast entirely below the floor
             let blastBot = cy + dy;
             let i = this.idx(x);
-            if (this.h[i] < blastBot && this.h[i] < ROAD_BOTTOM - 5) {
+            if (this.h[i] < blastBot && this.h[i] < this.viewH - 5) {
                 let nh = Math.min(Math.max(this.h[i], blastBot), ROAD_BOTTOM - 5);
                 if (nh > this.h[i] + 0.5) {
                     this.h[i] = nh;

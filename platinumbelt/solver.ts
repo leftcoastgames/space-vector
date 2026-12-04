@@ -11,7 +11,7 @@
 
 import { BULLET } from './bullets.js';
 import { TUNE, selectRupture } from './physics.js';
-import { PGM_VAL, WORLD } from './bodies.js';
+import { PGM_VAL, WORLD, WORLD_Y } from './bodies.js';
 import { PING, FAULT_REVEAL } from './ping.js';
 import { PERF_ON, perfTime } from './perf.js';
 import type { RigidBody, Vec, Fault } from './bodies.js';
@@ -19,7 +19,7 @@ import type { CollisteroidsScene } from './collisteroids.js';
 
 const DOT_SPACING = 14;
 const DOT_COLOR = 0xff8800;
-const MARCH_CAP = WORLD;  // one wrap: only what's ahead of the nose. Nothing
+const MARCH_CAP = WORLD;  // one x-wrap: only what's ahead of the nose. Nothing
                           // within a screen of travel → null → solver hidden.
 const CACHE_SEC = 0.1;    // PD-style prediction cache window
 
@@ -93,7 +93,7 @@ interface Prediction {
 function futurePose(b: RigidBody, t: number): Pose {
     let px = b.x + b.vx * t, py = b.y + b.vy * t;
     px -= Math.floor(px / WORLD) * WORLD;
-    py -= Math.floor(py / WORLD) * WORLD;
+    py -= Math.floor(py / WORLD_Y) * WORLD_Y;
     return { px, py, pang: b.angle + b.av * t };
 }
 
@@ -104,14 +104,14 @@ const _pose: Pose = { px: 0, py: 0, pang: 0 };
 function futurePoseInto(b: RigidBody, t: number, out: Pose): Pose {
     let px = b.x + b.vx * t, py = b.y + b.vy * t;
     px -= Math.floor(px / WORLD) * WORLD;
-    py -= Math.floor(py / WORLD) * WORLD;
+    py -= Math.floor(py / WORLD_Y) * WORLD_Y;
     out.px = px; out.py = py; out.pang = b.angle + b.av * t;
     return out;
 }
 
 function minImage(dx: number, dy: number): [number, number] {
     dx -= Math.round(dx / WORLD) * WORLD;
-    dy -= Math.round(dy / WORLD) * WORLD;
+    dy -= Math.round(dy / WORLD_Y) * WORLD_Y;
     return [dx, dy];
 }
 
@@ -165,7 +165,7 @@ function vImpulse(vb: VBody, ix: number, iy: number, wx: number, wy: number, p: 
 function advancePose(p: Pose, vb: VBody, t: number): Pose {
     let px = p.px + vb.vx * t, py = p.py + vb.vy * t, pang = p.pang + vb.av * t;
     px -= Math.floor(px / WORLD) * WORLD;
-    py -= Math.floor(py / WORLD) * WORLD;
+    py -= Math.floor(py / WORLD_Y) * WORLD_Y;
     return { px, py, pang };
 }
 
@@ -180,7 +180,7 @@ function l2wPose(vb: VBody, lx: number, ly: number, p: Pose): Vec {
 function wrapOff(x: number, y: number): [number, number][] {
     const o: [number, number][] = [[0, 0]];
     if (x < 24) o.push([WORLD, 0]); else if (x > WORLD - 24) o.push([-WORLD, 0]);
-    if (y < 24) o.push([0, WORLD]); else if (y > WORLD - 24) o.push([0, -WORLD]);
+    if (y < 24) o.push([0, WORLD_Y]); else if (y > WORLD_Y - 24) o.push([0, -WORLD_Y]);
     return o;
 }
 function segWrapped(gfx: Phaser.GameObjects.Graphics, x1: number, y1: number, x2: number, y2: number): void {
@@ -257,7 +257,7 @@ function _computePrediction(scene: CollisteroidsScene, fx: number, fy: number): 
     for (let step = 0; step < MARCH_CAP; step++) {
         x += fx; y += fy; dist++;
         if (x < 0) x += WORLD; else if (x >= WORLD) x -= WORLD;
-        if (y < 0) y += WORLD; else if (y >= WORLD) y -= WORLD;
+        if (y < 0) y += WORLD_Y; else if (y >= WORLD_Y) y -= WORLD_Y;
         t += 1 / speed;
 
         if (!inside && t >= BULLET.airburst) { airburst = true; burstPt = { x, y }; break; }
@@ -273,7 +273,7 @@ function _computePrediction(scene: CollisteroidsScene, fx: number, fy: number): 
                 futurePoseInto(b, t, _pose);
                 let ddx = _pose.px - x, ddy = _pose.py - y;
                 ddx -= Math.round(ddx / WORLD) * WORLD;
-                ddy -= Math.round(ddy / WORLD) * WORLD;
+                ddy -= Math.round(ddy / WORLD_Y) * WORLD_Y;
                 const rr = b.boundR + 8;
                 if (ddx * ddx + ddy * ddy > rr * rr) continue;
                 if (cellAtPose(b, x, y, _pose)) {

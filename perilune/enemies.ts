@@ -66,7 +66,7 @@ export class Bird {
         this.side = side;                       // -1 from behind, +1 from ahead
         this.state = 'entry';
         this.x = side < 0 ? -30 : scene.W + 30;
-        this.y = 110 + Math.random() * 90;
+        this.y = scene.H * 0.06 + Math.random() * scene.H * 0.18;   // high sky: the 4:3 band bombers own
         this.vx = 0;
         this.vy = 0;
         this.dead = false;
@@ -374,7 +374,7 @@ export class Captor {
             }
             case 'stalk': {
                 this.x += (targetX - this.x) * Math.min(1, 1.4 * dt);
-                this.y = 120 + Math.sin(t * 2.2) * 8;
+                this.y = scene.H * 0.14 + Math.sin(t * 2.2) * 8;   // hold high above the lowered ground
                 if (this.timer > 1.0) { this.state = 'swoop'; this.timer = 0; this.beamOn = true; this.damagedThisPass = false; }
                 break;
             }
@@ -393,7 +393,7 @@ export class Captor {
             case 'rise': {
                 this.y -= 240 * dt;
                 if (this.y <= 120) {
-                    this.y = 120;
+                    this.y = scene.H * 0.14;
                     this.passes++;
                     if (this.passes >= 2 || this.captive) { this.state = this.captive ? 'depart' : 'leave'; this.timer = 0; }
                     else { this.state = 'stalk'; this.timer = 0; }

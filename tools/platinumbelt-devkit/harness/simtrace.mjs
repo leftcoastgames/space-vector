@@ -25,11 +25,11 @@ import { fileURLToPath } from 'node:url';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
-import { makeAsteroid, makeShip, seedPgm } from '../deploy/platinumbelt/bodies.js';
-import { initBullets, fireBullet, updateBullets } from '../deploy/platinumbelt/bullets.js';
-import { stepBodies, collideBodies, applyMagnetism, updateGravel } from '../deploy/platinumbelt/physics.js';
-import { ShotSolver } from '../deploy/platinumbelt/solver.js';
-import { PingSystem } from '../deploy/platinumbelt/ping.js';
+import { makeAsteroid, makeShip, seedPgm, SHIP_PTS } from '../../../deploy/platinumbelt/bodies.js';
+import { initBullets, fireBullet, updateBullets } from '../../../deploy/platinumbelt/bullets.js';
+import { stepBodies, collideBodies, applyMagnetism, updateGravel } from '../../../deploy/platinumbelt/physics.js';
+import { ShotSolver } from '../../../deploy/platinumbelt/solver.js';
+import { PingSystem } from '../../../deploy/platinumbelt/ping.js';
 
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 
@@ -41,11 +41,12 @@ const anyStub = new Proxy(function () {}, {
 });
 
 const scene = {
-    W: 800,
+    W: 800, H: 600,          // 4:3 field (arcade standard)
     bodies: [], gravel: [], snd: null, shipInvuln: 999,
     barrelSide: 0, bulletCooldown: 0, shotsFired: 0, pgmLostCount: 0,
     textures: { exists: () => false, remove() {}, createCanvas: () => anyStub },
     add: anyStub,
+    time: { delayedCall(_ms, cb) { if (cb) cb(); } },   // 0-delay calls run now
     fxSpark() {}, flashAt() {}, shake() {},
     onPgmLost(count) { this.pgmLostCount += count; },
 };
@@ -162,6 +163,26 @@ for (let f = 0; f < FRAMES; f++) {
 const perFrame = name => (sysTime.get(name) || 0) / FRAMES;
 let total = 0;
 for (const v of sysTime.values()) total += v;
+const ship = scene.ship && !scene.ship.destroyed ? scene.ship : null;
+const shipCells = ship ? ship.cells.reduce((s, v) => s + (v ? 1 : 0), 0) : 0;
+// geometry/visual agreement gate: every wireframe vertex (SHIP_PTS — what
+// the renderer draws) must sit inside the rasterized hull's box (+1 px), or
+// the ship's look has silently diverged from its hitbox again.
+let wireOk = true;
+if (ship) {
+    let rminx = 1e9, rmaxx = -1e9, rminy = 1e9, rmaxy = -1e9;
+    for (let gy = 0; gy < ship.gh; gy++)
+        for (let gx = 0; gx < ship.gw; gx++)
+            if (ship.cells[gy * ship.gw + gx]) {
+                const px = gx + 0.5 - ship.gw / 2, py = gy + 0.5 - ship.gh / 2;
+                rminx = Math.min(rminx, px); rmaxx = Math.max(rmaxx, px);
+                rminy = Math.min(rminy, py); rmaxy = Math.max(rmaxy, py);
+            }
+    for (const [vx, vy] of SHIP_PTS)
+        if (vx < rminx - 1 || vx > rmaxx + 1 || vy < rminy - 1 || vy > rmaxy + 1) wireOk = false;
+}
+console.log(`ship hull: ${ship ? ship.gw + 'x' + ship.gh : 'gone'} grid, ${shipCells} live cells, mass ${ship ? ship.mass.toFixed(1) : '—'}, wireframe-in-raster: ${ship ? (wireOk ? 'ok' : 'DIVERGED') : 'n/a'}`);
+if (ship && !wireOk) process.exitCode = 1;
 console.log(`sim: ${FRAMES} frames, ${scene.bodies.filter(b => !b.destroyed).length} bodies, ${scene.gravel.length} grains — per-system ms/frame:`);
 for (const [k, v] of [...sysTime].sort((a, b) => b[1] - a[1]))
     console.log(`  ${k.padEnd(15)} ${(v / FRAMES).toFixed(4)}`);

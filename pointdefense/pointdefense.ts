@@ -508,6 +508,7 @@ class PointDefenseScene extends Phaser.Scene {
         if (this.score > this.highScore) {
             this.highScore = this.score;
             try { localStorage.setItem('pdHighScore', String(this.highScore)); } catch (e) {}
+            try { if (window.parent !== window) parent.postMessage({ type: 'sv:score', score: this.highScore }, location.origin); } catch (e) { /* not embedded */ }
         }
     }
 
@@ -826,4 +827,4 @@ const config: Phaser.Types.Core.GameConfig = {
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
 };
 
-new Phaser.Game(config);
+(window as unknown as { svGame?: unknown }).svGame = new Phaser.Game(config);

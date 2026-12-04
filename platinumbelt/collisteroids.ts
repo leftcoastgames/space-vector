@@ -2,7 +2,7 @@
 // Sticky asteroids as granular rigid bodies, fault-line mining, entropy that
 // the player manufactures. Classic loop: split, expose, graze, collect.
 
-import { makeAsteroid, makeShip, seedPgm, drawPgms } from './bodies.js';
+import { makeAsteroid, makeShip, seedPgm, drawPgms, SHIP_PTS, SHIP_PIPS, RCS_PORTS } from './bodies.js';
 import { stepBodies, collideBodies, updateGravel, drawGravel, applyExplosion, spawnGravel, applyMagnetism, TUNE } from './physics.js';
 import { initBullets, updateBullets, drawBullets, drawWhisker, fireBullet } from './bullets.js';
 // (PING was imported here but never used; noUnusedLocals forces its removal)
@@ -18,21 +18,13 @@ import type { Gravel } from './physics.js';
 import type { Bullet } from './bullets.js';
 import type { HitchEntry } from './page.js';
 
-const RCS_PORTS = [
-    [7, -2.25, 0.707, -0.707],    // nose-starboard, exhaust up-right
-    [-7.5, -6.5, -0.707, -0.707], // upper wingtip, exhaust up-left
-    [-7.5, 6.5, -0.707, 0.707],   // lower wingtip, exhaust down-left
-    [7, 2.25, 0.707, 0.707]       // nose-port, exhaust down-right
-];
-
 // extra ships: first at BONUS_AT score, then every BONUS_STEP after, capped
 const BONUS_AT = 300;
 const BONUS_STEP = 300;
 const MAX_LIVES = 4;
 
-// ship wireframe (local coords, 1.5x chevron) + barrel pip offsets
-const SHIP_PTS = [[12, 0], [-9, -7.5], [-6.75, -3.75], [-6.75, 3.75], [-9, 7.5]];
-const SHIP_PIPS = [[9, 1], [9, -1]];
+// SHIP_PTS / SHIP_PIPS / RCS_PORTS live in bodies.js — the one geometry
+// table shared by the physics raster and every ship visual.
 
 /** Scene data passed on restart: the next wave's score, lives and start flag. */
 interface SceneData {
@@ -251,7 +243,7 @@ class CollisteroidsScene extends Phaser.Scene {
                 { fontFamily: 'Courier New', fontSize: '15px', color: '#ffffff', align: 'center', lineSpacing: 6 }).setOrigin(0.5).setDepth(12);
             this.waveText = this.add.text(400, 250, '', { fontFamily: 'Courier New', fontSize: '36px', color: '#ffff66' }).setOrigin(0.5).setVisible(false).setDepth(12);
             this.resultsText = this.add.text(400, 350, '', { fontFamily: 'Courier New', fontSize: '17px', color: '#7dffb0', align: 'center', lineSpacing: 10 }).setOrigin(0.5).setVisible(false).setDepth(13);
-            this.infoText = this.add.text(400, 460, '', { fontFamily: 'Courier New', fontSize: '18px', color: '#ff8800' }).setOrigin(0.5).setDepth(12);
+            this.infoText = this.add.text(400, 330, '', { fontFamily: 'Courier New', fontSize: '18px', color: '#ff8800' }).setOrigin(0.5).setDepth(12);
             this.gameOverText = this.add.text(400, 350, 'GAME OVER', { fontFamily: 'Courier New', fontSize: '52px', color: '#ff3333' }).setOrigin(0.5).setVisible(false).setDepth(13);
             this.restartText = this.add.text(400, 410, 'CLICK OR TAP TO RESTART', { fontFamily: 'Courier New', fontSize: '20px', color: '#ffffff' }).setOrigin(0.5).setVisible(false).setDepth(13);
 
@@ -312,14 +304,14 @@ class CollisteroidsScene extends Phaser.Scene {
         for (let i = 0; i < 90; i++) {
             let a = 0.12 + Math.random() * 0.3;
             g.fillStyle(0xffffff, a);
-            g.fillRect(Math.random() * 800, Math.random() * 800, 1.3, 1.3);
+            g.fillRect(Math.random() * 800, Math.random() * 600, 1.3, 1.3);
         }
-        g.generateTexture('starfield', 800, 800);
+        g.generateTexture('starfield', 800, 600);
         g.destroy();
         this.add.image(0, 0, 'starfield').setOrigin(0).setDepth(0);
         this.twinkles = [];
         for (let i = 0; i < 10; i++) {
-            let s = this.add.image(Math.random() * 800, Math.random() * 800, 'particle')
+            let s = this.add.image(Math.random() * 800, Math.random() * 600, 'particle')
                 .setScale(0.4).setDepth(0).setAlpha(0.4) as PhasedImage;   // plain Image + the twinkle `phase` set on the next line
             s.phase = Math.random() * Math.PI * 2;
             this.twinkles.push(s);
@@ -344,16 +336,16 @@ class CollisteroidsScene extends Phaser.Scene {
         let nLarge = 4 + Math.min(5, wave - 1);
         let nMed = 2 + Math.min(4, Math.floor((wave - 1) / 2));
         let specs: number[] = [];
-        for (let i = 0; i < nLarge; i++) specs.push(46 + Math.random() * 16);
-        for (let i = 0; i < nMed; i++) specs.push(30 + Math.random() * 12);
+        for (let i = 0; i < nLarge; i++) specs.push(35 + Math.random() * 11);    // 1.5x the 4:3 standard (ship at quarter size)
+        for (let i = 0; i < nMed; i++) specs.push(22 + Math.random() * 9);
 
         let placed = 0, guard = 0;
         let positions: Vec[] = [];
         while (placed < specs.length && guard++ < 400) {
-            let x = 60 + Math.random() * 680, y = 60 + Math.random() * 680;
-            if (Math.hypot(x - 400, y - 400) < 170) continue;
+            let x = 80 + Math.random() * 640, y = 80 + Math.random() * 640;
+            if (Math.hypot(x - 400, y - 400) < 200) continue;
             let ok = true;
-            for (let p of positions) if (Math.hypot(x - p.x, y - p.y) < 135) { ok = false; break; }
+            for (let p of positions) if (Math.hypot(x - p.x, y - p.y) < 200) { ok = false; break; }
             if (!ok) continue;
             positions.push({ x, y });
             let R = specs[placed];
@@ -470,6 +462,7 @@ class CollisteroidsScene extends Phaser.Scene {
                 if (this.score > this.highScore) {
                     this.highScore = this.score;
                     try { localStorage.setItem('collisteroidsHighScore', String(this.highScore)); } catch (e) {}
+                    try { if (window.parent !== window) parent.postMessage({ type: 'sv:score', score: this.highScore }, location.origin); } catch (e) { /* not embedded */ }
                 }
                 this.refreshHUD();
                 this.gameOverText.setVisible(true);
@@ -651,7 +644,7 @@ class CollisteroidsScene extends Phaser.Scene {
                 // wrap-ghost beacons: a piece straddling its body's torus seam
                 // shows on both sides (motes wrap at the screen edge)
                 let ox = body.x < body.wrapMin + body.boundR ? body.period : (body.x > body.wrapMax - body.boundR ? -body.period : 0);
-                let oy = body.y < body.wrapMin + body.boundR ? body.period : (body.y > body.wrapMax - body.boundR ? -body.period : 0);
+                let oy = body.y < body.wrapMinY + body.boundR ? body.periodY : (body.y > body.wrapMaxY - body.boundR ? -body.periodY : 0);
                 let need: number[][] = [];
                 if (ox) need.push([sx + ox, sy]);
                 if (oy) need.push([sx, sy + oy]);
@@ -729,7 +722,7 @@ class CollisteroidsScene extends Phaser.Scene {
         g.lineStyle(1.5, 0xff8800, 0.95);
         if (this.engineActive) {
             const size = flick(0);
-            const apex = toWorld([-6.75 - 14 * size, 0]);
+            const apex = toWorld([SHIP_PTS[2][0] - 14 * size, 0]);   // max ~2/3 hull length behind the tail notch
             const a = toWorld(SHIP_PTS[2]);
             const b = toWorld(SHIP_PTS[3]);
             g.lineBetween(a.x, a.y, apex.x, apex.y);
@@ -765,8 +758,8 @@ class CollisteroidsScene extends Phaser.Scene {
         });
         let gx0 = this.ship.x < this.ship.wrapMin + this.ship.boundR ? this.ship.period
             : (this.ship.x > this.ship.wrapMax - this.ship.boundR ? -this.ship.period : 0);
-        let gy0 = this.ship.y < this.ship.wrapMin + this.ship.boundR ? this.ship.period
-            : (this.ship.y > this.ship.wrapMax - this.ship.boundR ? -this.ship.period : 0);
+        let gy0 = this.ship.y < this.ship.wrapMinY + this.ship.boundR ? this.ship.periodY
+            : (this.ship.y > this.ship.wrapMaxY - this.ship.boundR ? -this.ship.periodY : 0);
         const offs: number[][] = [[0, 0]];
         if (gx0) offs.push([gx0, 0]);
         if (gy0) offs.push([0, gy0]);
@@ -1062,13 +1055,13 @@ const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
     parent: 'game-container',
     width: 800,
-    height: 800,
+    height: 600,
     backgroundColor: '#050a10',
     scene: CollisteroidsScene,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
 };
 
 // (the original kept an unused `game` binding; noUnusedLocals forces its removal)
-new Phaser.Game(config);
+(window as unknown as { svGame?: unknown }).svGame = new Phaser.Game(config);
 
 export type { CollisteroidsScene };

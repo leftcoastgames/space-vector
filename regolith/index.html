@@ -9,15 +9,13 @@
   #page { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 6px; }
   #stats { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; gap: 24px; }
   #stats b { color: #ffffff; }
-  #game-container { width: 800px; height: 600px; max-width: 100vw; max-height: calc(100vh - 200px); }
+  #game-container { position: relative; }
   #fatal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.92); color: #ff3333; font-size: 18px; padding: 40px; z-index: 99; text-align: center; }
   #volume-control { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; align-items: center; gap: 8px; }
   #vol-slider { vertical-align: middle; accent-color: #00ffcc; }
 
   /* touch controls — ENG engine hold + rotate pair (Platinum Belt pattern);
      shown only on coarse pointers, desktop plays on the keyboard */
-  #touch-controls { display: none; gap: 10px; flex-shrink: 0; }
-  body.coarse #touch-controls { display: flex; }
   .tbtn {
     background: #111; color: #00ffcc; border: 1px solid #00ffcc;
     font-size: 16px; cursor: pointer; border-radius: 5px; user-select: none;
@@ -32,43 +30,35 @@
 
   /* virtual joystick overlay: drag anywhere on the field = screen-space RCS */
   #game-outer { position: relative; }
-  #joy-base, #joy-knob { position: absolute; border-radius: 50%; pointer-events: none; display: none; z-index: 40; }
-  #joy-base { width: 104px; height: 104px; border: 2px solid #00ffcc; opacity: 0.35; box-sizing: border-box; }
-  #joy-knob { width: 42px; height: 42px; background: #00ffcc; opacity: 0.5; }
-  #hint { color: #446; font-size: 12px; letter-spacing: 1px; }
+  #hint { color: #7a9bbd; font-size: 12px; letter-spacing: 1px; }
+  @media (pointer: coarse) { #hint { display: none; } }  /* keyboard help — touch uses the contract pad */
 </style>
+  <script src="sv-embed.js"></script>
 </head>
-<body>
+<body data-sv-game="regolith" data-sv-buttons="rotl:⟲,eng:ENG,rotr:⟳,stab:STAB">
 <div id="page">
-  <div id="stats">
+  <div id="stats" data-sv-hud>
     <span>SCORE <b id="score">0</b></span>
     <span>HIGH <b id="high">0</b></span>
     <span>SORTIE <b id="sortie">1</b></span>
     <span>SECTOR <b id="level">1</b></span>
   </div>
   <div id="game-outer">
-    <div id="game-container"></div>
-    <div id="joy-base"></div>
-    <div id="joy-knob"></div>
+    <div id="game-container" data-sv-root data-sv-aspect="4/3"></div>
   </div>
-  <div id="touch-controls">
-    <button class="tbtn" id="btn-rot-left">⟲</button>
-    <button class="tbtn" id="btn-engine">ENG</button>
-    <button class="tbtn" id="btn-rot-right">⟳</button>
-    <button class="tbtn" id="btn-stab">STAB: ON</button>
-    <button class="tbtn" id="btn-drill">DRILL: ON</button>
-  </div>
-  <div id="volume-control">
+  <div id="volume-control" data-sv-hud>
     <label for="vol-slider">VOL</label>
     <input type="range" id="vol-slider" min="0" max="100" value="70">
   </div>
   <div id="hint">Q/E ROTATE &nbsp;·&nbsp; WASD RCS &nbsp;·&nbsp; SHIFT ENGINE &nbsp;·&nbsp; T STAB &nbsp;·&nbsp; R RESTART</div>
 </div>
-<div id="fatal"></div>
+<div id="fatal" data-sv-fatal></div>
 <script src="phaser4.min.js"></script>
 <script>
   window.gameLoaded = false;
   window.showFatalError = function (msg) {
+    var fel = document.querySelector('[data-sv-fatal]');
+    if (fel) fel.dataset.svFatal = '1';
     let el = document.getElementById('fatal');
     el.style.display = 'block';
     el.textContent = 'FATAL: ' + msg;

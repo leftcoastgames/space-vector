@@ -131,10 +131,10 @@ export function updateBullets(scene: CollisteroidsScene, dt: number): void {
                 if (body.rockCount === 0 && body.hasPgm()) continue; // motes pass through
                 // wrap-aware containment (on the body's own torus)
                 let qx = b.x, qy = b.y;
-                let P = body.period;
+                let P = body.period, PY = body.periodY;
                 let ddx = body.x - qx, ddy = body.y - qy;
                 if (ddx > P / 2) qx += P; else if (ddx < -P / 2) qx -= P;
-                if (ddy > P / 2) qy += P; else if (ddy < -P / 2) qy -= P;
+                if (ddy > PY / 2) qy += PY; else if (ddy < -PY / 2) qy -= PY;
                 if (Math.hypot(body.x - qx, body.y - qy) > body.boundR + 2) continue;
 
                 let v = body.cellAtWorld(qx, qy);
@@ -236,7 +236,7 @@ export function drawWhisker(scene: CollisteroidsScene, gfx: Phaser.GameObjects.G
     let fx = Math.cos(ship.angle), fy = Math.sin(ship.angle);
     let bright = scene.aimTarget ? 0.55 : 0.22;
     for (let i = 1; i <= 6; i++) {
-        let d = 14 + i * 9;
+        let d = 14 + i * 9;   // starts just past the nose (SHIP_PTS[0][0] = 12)
         gfx.fillStyle(0x8dffb8, bright * (1 - i * 0.09));
         gfx.fillRect(ship.x + fx * d - 0.75, ship.y + fy * d - 0.75, 1.5, 1.5);
     }

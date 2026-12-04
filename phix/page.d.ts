@@ -11,5 +11,7 @@ interface Window {
     /** Replaces the loading text with "LOAD ERROR: <message>". */
     showFatalError(message: string): void;
     /** On-screen D-pad maintained by index.html's touch controls. */
-    touchInput: { up: boolean; down: boolean; left: boolean; right: boolean; slow: boolean };
+    svPad?: {
+        state(): { x: number; y: number; held(id: string): boolean };
+    };
 }

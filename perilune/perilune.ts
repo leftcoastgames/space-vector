@@ -15,7 +15,7 @@ import type { Bird } from './enemies.js';
 import type { MissileTarget } from './missiles.js';
 
 const W = 960;
-const H = 540;
+const H = 720;   // 4:3 arcade standard — the extra band is high sky (bombers own it)
 const PX_PER_M = 12;
 const BASE_SCROLL = 165;
 const COOLDOWN = 0.75;
@@ -472,8 +472,8 @@ export class PeriluneScene extends Phaser.Scene {
 
     getInput(): DriveInput {
         return {
-            left: this.cursors.left.isDown || this.keys.A.isDown || window.touchInput.left,
-            right: this.cursors.right.isDown || this.keys.D.isDown || window.touchInput.right,
+            left: this.cursors.left.isDown || this.keys.A.isDown,
+            right: this.cursors.right.isDown || this.keys.D.isDown,
             up: this.cursors.up.isDown || this.keys.W.isDown,
             down: this.cursors.down.isDown || this.keys.S.isDown
         };
@@ -750,6 +750,7 @@ export class PeriluneScene extends Phaser.Scene {
         if (final > this.hi) {
             this.hi = final;
             try { localStorage.setItem('lpHighScore', String(this.hi)); } catch (e) {}
+            try { if (window.parent !== window) parent.postMessage({ type: 'sv:score', score: this.hi }, location.origin); } catch (e) { /* not embedded */ }
         }
         this.gameOverText.setVisible(true);
         this.finalText.setText('FINAL SCORE ' + final + '  =  ' + this.score + ' + ' + dist + 'm')
@@ -1009,10 +1010,10 @@ export class PeriluneScene extends Phaser.Scene {
 const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
     parent: 'game-container',
-    width: 960, height: 540,
+    width: 960, height: 720,
     backgroundColor: '#000000',
     scene: PeriluneScene,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
 };
 
-new Phaser.Game(config);
+(window as unknown as { svGame?: unknown }).svGame = new Phaser.Game(config);

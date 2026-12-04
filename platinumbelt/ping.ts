@@ -103,7 +103,7 @@ export function drawReveals(scene: CollisteroidsScene, gfx: Phaser.GameObjects.G
             ? Math.min(1, b.flash * 1.6)
             : 0.9 * Math.min(1, b.revealT / (FAULT_REVEAL - PING.flashTime));
         let ox = b.x < b.wrapMin + b.boundR ? b.period : (b.x > b.wrapMax - b.boundR ? -b.period : 0);
-        let oy = b.y < b.wrapMin + b.boundR ? b.period : (b.y > b.wrapMax - b.boundR ? -b.period : 0);
+        let oy = b.y < b.wrapMinY + b.boundR ? b.periodY : (b.y > b.wrapMaxY - b.boundR ? -b.periodY : 0);
         let line = (x1: number, y1: number, x2: number, y2: number, color: number, alpha: number, width: number): void => {
             gfx.lineStyle(width || 1, color, alpha);
             gfx.lineBetween(x1, y1, x2, y2);

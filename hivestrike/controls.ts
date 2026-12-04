@@ -54,6 +54,7 @@ export class Controls {
     declare _kbActive: boolean | undefined;
     declare _rLatch: boolean | undefined;
     declare _joy: Joy | null;
+    declare _padPingLatch: boolean;   // shared-pad PING edge tracker
     // Written at the end of every update(); the scene reads it right after.
     declare restartQueued: boolean;
 
@@ -113,6 +114,7 @@ export class Controls {
         // virtual stick: left half of the canvas
         const scene = this.scene;
         this._joy = null;
+        this._padPingLatch = false;
         const base = document.getElementById('joy-base');
         const knob = document.getElementById('joy-knob');
         scene.input.on('pointerdown', (p: Phaser.Input.Pointer): void => {
@@ -143,6 +145,7 @@ export class Controls {
         const joyEnd = (p: Phaser.Input.Pointer | undefined): void => {
             if (!this._joy || (p && p.id !== this._joy.id)) return;
             this._joy = null;
+        this._padPingLatch = false;
             this.sx = 0; this.sy = 0;
             if (base) base.style.display = 'none';
             if (knob) knob.style.display = 'none';
@@ -165,6 +168,9 @@ export class Controls {
     // returns {sx, sy} steer for this frame (pointer/touch write directly;
     // keyboard integrates + springs back to center when nothing is held)
     update(dt: number): Controls {
+        // shared pad (docs/solar_system.md 11.1): joystick steers, buttons fire/ping
+        const padW = window as unknown as { svPad?: { state(): { x: number; y: number; held(id: string): boolean } } };
+        const pad = padW.svPad?.state?.() ?? null;
         const k = this.keys;
         if (k && !this._joy && (this.sx === 0 && this.sy === 0 || this._kbActive)) {
             // keyboard only takes over when keys have been used this session
@@ -193,6 +199,11 @@ export class Controls {
             }
         }
 
+        // shared-pad joystick steers while deflected (pointer-style)
+        if (pad && (Math.abs(pad.x) > 0.12 || Math.abs(pad.y) > 0.12)) {
+            this.sx = pad.x; this.sy = -pad.y;
+        }
+
         // fire: SPACE (latched so the start press never fires) or held button
         let fire = false;
         if (k) {
@@ -201,6 +212,7 @@ export class Controls {
             this._spLatch = sp;
         }
         if (this.fireHeld) fire = true;
+        if (pad && pad.held('fire')) fire = true;
         this.fireQueued = fire;
 
         // ping: R key edge or PING button tap (consumed by the scene each frame)
@@ -213,6 +225,9 @@ export class Controls {
             this._pLatch = pd;
         }
         if (this.pingTapped) { ping = true; this.pingTapped = false; }
+        const padPing = !!pad && pad.held('ping');
+        if (padPing && !this._padPingLatch) ping = true;
+        this._padPingLatch = padPing;
         this.pingQueued = ping;
 
         // restart (game over only): R edge

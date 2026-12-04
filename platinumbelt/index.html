@@ -7,7 +7,7 @@
 <style>
   html, body { margin: 0; padding: 0; height: 100%; background: #050a10; overflow: hidden;
                font-family: 'Courier New', Courier, monospace; touch-action: none; }
-  :root { --fieldw: min(92vw, calc(100vh - 120px), 800px); }
+  :root { --fieldw: var(--sv-root-w, 800px); }
   #page { height: 100%; display: flex; flex-direction: column; align-items: center;
           justify-content: center; gap: 6px; }
   #stats { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; gap: 18px;
@@ -16,9 +16,8 @@
   #orewrap { width: var(--fieldw); height: 14px; background: #111;
               border: 1px solid #ff8800; box-sizing: border-box; }
   #orebar { height: 100%; width: 0%; background: #ff8800; transition: width 0.25s; }
-  #game-outer { position: relative; width: var(--fieldw);
-                max-height: calc(100vh - 120px); }
-  #game-container { width: 100%; aspect-ratio: 1 / 1; position: relative; cursor: none; }
+  #game-outer { position: relative; }
+  #game-container { position: relative; cursor: none; }
   #loading-screen { position: absolute; inset: 0; background: #050a10; z-index: 50;
                     display: flex; flex-direction: column; justify-content: center;
                     align-items: center; }
@@ -28,51 +27,31 @@
   #fatal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.92);
            color: #ff3333; font-size: 16px; padding: 40px; z-index: 99; text-align: center; }
 
-  /* touch controls — Game Boy (portrait) / Game Boy Advance (landscape) */
-  #touch-controls { display: none; align-items: center; justify-content: center;
-                    gap: 26px; padding: 4px 10px 10px; }
-  body.coarse #touch-controls { display: flex; }
-  .tbtn { background: #111; color: #00ffcc; border: 1px solid #00ffcc; border-radius: 8px;
-          font-family: inherit; font-size: 15px; letter-spacing: 1px; padding: 16px 22px;
-          user-select: none; -webkit-user-select: none; touch-action: manipulation; }
-  .tbtn:active, .tbtn.held { background: #00ffcc; color: #111; }
-  #btn-engine { border-color: #ff8800; color: #ff8800; }
-  #btn-engine:active, #btn-engine.held { background: #ff8800; color: #111; }
-  #btn-friction { padding: 10px 14px; font-size: 12px; }
-  #btn-friction.off { color: #666; border-color: #666; }
+  /* touch input is the shared contract pad (sv-embed.js) — no bespoke pad DOM */
 
-  /* virtual joystick overlay */
+  /* drag-to-steer overlay (in-canvas joystick visual, driven by controls.ts) */
   #joy-base, #joy-knob { position: absolute; border-radius: 50%; pointer-events: none;
                          display: none; z-index: 40; }
   #joy-base { width: 104px; height: 104px; border: 2px solid #00ffcc; opacity: 0.35;
               box-sizing: border-box; }
   #joy-knob { width: 42px; height: 42px; background: #00ffcc; opacity: 0.5; }
 
-  /* landscape: GBA — canvas left, controls right */
-  @media (orientation: landscape) and (pointer: coarse) {
-    :root { --fieldw: min(78vw, calc(100vh - 96px), 800px); }
-    #page { flex-direction: row; flex-wrap: wrap; }
-    #leftcol { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-    #touch-controls { flex-direction: column; align-self: stretch; justify-content: center; }
-  }
-  @media (orientation: portrait) and (pointer: coarse) {
-    :root { --fieldw: min(94vw, calc(100vh - 210px), 800px); }
-  }
 </style>
+<script src="sv-embed.js"></script>
 <script src="phaser4.min.js"></script>
 </head>
-<body>
+<body data-sv-game="platinumbelt" data-sv-buttons="rotl:\u27f2,eng:ENG,ping:PING,friction:FRICTION">
 <div id="page">
   <div id="leftcol">
-    <div id="stats">
+    <div id="stats" data-sv-hud>
       <span>SCORE <b id="score">0</b>g</span>
       <span>HI <b id="high">0</b>g</span>
       <span>WAVE <b id="wave">1</b></span>
       <span>SHIPS <b id="lives">3</b></span>
       <span>ORE <b id="ore">0/0</b></span>
     </div>
-    <div id="orewrap"><div id="orebar"></div></div>
-    <div id="game-outer">
+    <div id="orewrap" data-sv-hud><div id="orebar"></div></div>
+    <div id="game-outer" data-sv-root data-sv-aspect="4/3">
       <div id="game-container">
         <div id="loading-screen">
           <div id="loadbar-container"><div id="loadbar"></div></div>
@@ -83,17 +62,13 @@
       <div id="joy-knob"></div>
     </div>
   </div>
-  <div id="touch-controls">
-    <button class="tbtn" id="btn-engine">ENG</button>
-    <button class="tbtn" id="btn-ping">PING</button>
-    <button class="tbtn" id="btn-friction">FRICTION: ON</button>
-  </div>
 </div>
-<div id="fatal"></div>
+<div id="fatal" data-sv-fatal></div>
 <script>
   window.gameLoaded = false;
   window.showFatalError = function (msg) {
     let el = document.getElementById('fatal');
+    el.dataset.svFatal = '1';
     el.style.display = 'block';
     el.textContent = 'FATAL: ' + msg;
   };

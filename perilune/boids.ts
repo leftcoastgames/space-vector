@@ -72,7 +72,7 @@ export class Flock {
         const xs = 0.6 + 0.4 * c;                 // arms pull in as we pack
         return {
             x: s.vx + s.dx * xs + a.x,
-            y: 60 + (s.vy + s.dy - 60) * c        // whole span scales about the leader row
+            y: this.scene.H * 0.07 + (s.vy + s.dy - this.scene.H * 0.07) * c   // leader row high in the taller sky
         };
     }
 

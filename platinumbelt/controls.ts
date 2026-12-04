@@ -48,6 +48,8 @@ export class Controls {
     declare fireQueued: boolean;
     declare pingQueued: boolean;
     declare friction: boolean;
+    declare _padPingLatch: boolean;   // shared-pad PING edge tracker
+    declare _padFricLatch: boolean;   // shared-pad FRICTION edge tracker
     declare spool: number;
     // Edge latches. The first read of each one happens before its first write
     // (it reads as undefined, i.e. "not latched", exactly as in the original)
@@ -65,6 +67,8 @@ export class Controls {
         this.fireQueued = false;
         this.pingQueued = false;
         this.friction = true;
+        this._padPingLatch = false;
+        this._padFricLatch = false;
         this.spool = 0;
         try {
             let v = localStorage.getItem('collisteroidsFriction');
@@ -291,6 +295,14 @@ export class Controls {
             }
             this.showJoystick();
         }
+        // shared pad (docs/solar_system.md 11.1): joystick steers RCS
+        const padW = window as unknown as { svPad?: { state(): { x: number; y: number; held(id: string): boolean } } };
+        const pad = padW.svPad?.state?.() ?? null;
+        if (pad && (Math.abs(pad.x) > 0.15 || Math.abs(pad.y) > 0.15)) {
+            const pl = Math.hypot(pad.x, pad.y) || 1;
+            rcsX = pad.x / pl; rcsY = pad.y / pl;
+            this.showJoystick();
+        }
         if (rcsX || rcsY) {
             ship.vx += rcsX * TUNE_CTRL.rcsAccel * dt;
             ship.vy += rcsY * TUNE_CTRL.rcsAccel * dt;
@@ -307,7 +319,19 @@ export class Controls {
         }
 
         // --- main engine with spool jerk ---
-        let wantMain = this.mainHeld || (this.keys && this.keys.SHIFT.isDown);
+        const padHeld = (id: string): boolean => !!(pad && pad.held(id));
+        let wantMain = this.mainHeld || (this.keys && this.keys.SHIFT.isDown) || padHeld('eng');
+        const padPing = padHeld('ping');
+        if (padPing && !this._padPingLatch) this.pingQueued = true;
+        this._padPingLatch = padPing;
+        const padFric = padHeld('friction');
+        if (padFric && !this._padFricLatch) {
+            this.friction = !this.friction;
+            try { localStorage.setItem('collisteroidsFriction', this.friction ? 'on' : 'off'); } catch (e) { /* ignore */ }
+            const fb = document.getElementById('btn-friction');
+            if (fb) fb.textContent = 'FRICTION: ' + (this.friction ? 'ON' : 'OFF');
+        }
+        this._padFricLatch = padFric;
         let target = wantMain ? 1 : 0;
         let rate = target > this.spool ? TUNE_CTRL.spoolUp : TUNE_CTRL.spoolDown;
         this.spool += (target - this.spool) * Math.min(1, rate * dt);

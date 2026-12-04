@@ -491,8 +491,9 @@ export class Shell {
             this.dead = true;
             return;
         }
-        // out of the picture entirely
-        if (this.y < -80 || this.y > 560 || this.x < scene.camX - 80) this.dead = true;
+        // out of the picture entirely (the ground sits low in the 4:3 view —
+        // the cull must follow the view height, not the old 540-era screen)
+        if (this.y < -80 || this.y > scene.H + 20 || this.x < scene.camX - 80) this.dead = true;
     }
 
     render(g: Phaser.GameObjects.Graphics): void {

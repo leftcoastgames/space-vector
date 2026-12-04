@@ -105,7 +105,7 @@ function place(rec: OutlineRec, b: RigidBody): void {
     const g = rec.g;
     g.x = b.x; g.y = b.y; g.rotation = b.angle;
     const ox = b.x < b.wrapMin + b.boundR ? b.period : (b.x > b.wrapMax - b.boundR ? -b.period : 0);
-    const oy = b.y < b.wrapMin + b.boundR ? b.period : (b.y > b.wrapMax - b.boundR ? -b.period : 0);
+    const oy = b.y < b.wrapMinY + b.boundR ? b.periodY : (b.y > b.wrapMaxY - b.boundR ? -b.periodY : 0);
     const offs: [number, number][] = [];
     if (ox) offs.push([ox, 0]);
     if (oy) offs.push([0, oy]);

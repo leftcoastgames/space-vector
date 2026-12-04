@@ -13,18 +13,18 @@
         }
         #game-wrapper {
             display: flex; flex-direction: column; align-items: center;
-            width: min(800px, calc(100vw - 20px), calc((100vh - 280px) * 1.333));
+            width: 100%;
         }
         .stats-container {
-            width: 100%; display: flex; justify-content: space-between;
+            width: var(--sv-root-w, 800px); display: flex; justify-content: space-between;
             margin-bottom: 5px; font-size: 16px;
         }
         #progress-container {
-            width: 100%; height: 20px; background: #111;
+            width: var(--sv-root-w, 800px); height: 20px; background: #111;
             border: 1px solid #00ffcc; margin-bottom: 10px; box-sizing: border-box;
         }
         #progress-bar { height: 100%; width: 0%; background: #00ffcc; transition: width 0.3s; }
-        #game-container { width: 100%; aspect-ratio: 4 / 3; position: relative; }
+        #game-container { position: relative; }
         #loading-screen {
             position: absolute; top: 0; left: 0; width: 100%; height: 100%;
             background: #050a10; display: flex; flex-direction: column;
@@ -34,57 +34,25 @@
         #loading-bar { width: 0%; height: 100%; background: #00ffcc; transition: width 0.3s; }
         #loading-text { color: #00ffcc; font-size: 14px; text-align: center; padding: 0 20px; }
 
-        .controls {
-            margin-top: 15px; display: none;
-            grid-template-columns: repeat(3, clamp(40px, 14vw, 60px));
-            grid-template-rows: repeat(3, clamp(40px, 14vw, 60px));
-            gap: 5px; flex-shrink: 0;
-        }
-        .controls button {
-            background: #111; color: #00ffcc; border: 1px solid #00ffcc;
-            font-size: 24px; cursor: pointer; border-radius: 5px; user-select: none;
-            -webkit-user-select: none; touch-action: manipulation;
-        }
-        .controls button:active { background: #00ffcc; color: #111; }
-        .btn-up { grid-column: 2; grid-row: 1; }
-        .btn-left { grid-column: 1; grid-row: 2; }
-        .btn-right { grid-column: 3; grid-row: 2; }
-        .btn-down { grid-column: 2; grid-row: 3; }
-        
-        .btn-slow {
-            grid-column: 1; grid-row: 1; 
-            background: #111; color: #ff8800; border: 1px solid #ff8800;
-            font-size: 14px; display: flex; align-items: center; justify-content: center;
-        }
-        .btn-slow.active { background: #ff8800; color: #111; }
-
-        /* touch controls only on real touch devices; ?touch forces them on desktop */
-        body.coarse .controls { display: grid; }
     </style>
+    <script src="sv-embed.js"></script>
     <script src="phaser4.min.js"></script>
 </head>
-<body>
+<body data-sv-game="phix" data-sv-buttons="slow:SLOW">
     <div id="game-wrapper">
-        <div class="stats-container">
+        <div class="stats-container" data-sv-hud>
             <div>SCORE: <span id="score-text">0</span></div>
             <div>HI: <span id="highscore-text">0</span></div>
             <div>LIVES: <span id="lives-text">3</span></div>
             <div>LEVEL: <span id="level-text">1</span></div>
         </div>
-        <div id="progress-container"><div id="progress-bar"></div></div>
-        <div id="game-container">
+        <div id="progress-container" data-sv-hud><div id="progress-bar"></div></div>
+        <div id="game-container" data-sv-root data-sv-aspect="4/3">
             <div id="loading-screen">
                 <div id="loading-bar-container"><div id="loading-bar"></div></div>
-                <div id="loading-text">LOADING PHIX...</div>
+                <div id="loading-text" data-sv-fatal>LOADING PHIX...</div>
             </div>
         </div>
-    </div>
-    <div class="controls">
-        <button class="btn-slow" data-dir="slow">SLOW</button>
-        <button class="btn-up" data-dir="up">▲</button>
-        <button class="btn-left" data-dir="left">◀</button>
-        <button class="btn-right" data-dir="right">▶</button>
-        <button class="btn-down" data-dir="down">▼</button>
     </div>
 
     <script>
@@ -105,6 +73,7 @@
 
         window.showFatalError = function(message) {
             const text = document.getElementById('loading-text');
+            if (text) text.dataset.svFatal = '1';
             if (text) text.innerText = "LOAD ERROR: " + message;
             if (text) text.style.color = '#ff0000';
         };
@@ -125,33 +94,7 @@
             document.getElementById('loading-bar').style.width = loadProgress + '%';
         }, 200);
 
-        window.touchInput = { up: false, down: false, left: false, right: false, slow: false };
-        
-        document.querySelectorAll('.controls button').forEach(btn => {
-            const dir = btn.dataset.dir;
-            if (dir === 'slow') {
-                btn.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    window.touchInput.slow = !window.touchInput.slow;
-                    btn.classList.toggle('active', window.touchInput.slow);
-                });
-            } else {
-                const press = (e) => { e.preventDefault(); window.touchInput[dir] = true; };
-                const release = (e) => { e.preventDefault(); window.touchInput[dir] = false; };
-                btn.addEventListener('touchstart', press, { passive: false });
-                btn.addEventListener('touchend', release);
-                btn.addEventListener('touchcancel', release);
-                btn.addEventListener('mousedown', press);
-                btn.addEventListener('mouseup', release);
-                btn.addEventListener('mouseleave', release);
-            }
-        });
-
-        // touch controls only on real touch devices; ?touch forces them on desktop
-        if (window.matchMedia('(pointer: coarse)').matches || /[?&]touch/.test(location.search)) {
-            document.body.classList.add('coarse');
-        }
     </script>
-    <script type="module" src="phix.js"></script>
+<script type="module" src="phix.js"></script>
 </body>
 </html>

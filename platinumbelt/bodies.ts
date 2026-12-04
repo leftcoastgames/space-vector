@@ -100,7 +100,8 @@ interface SplitResult {
 }
 
 let BODY_ID = 1;
-export const WORLD = 800;   // single torus: everything wraps at the screen edge
+export const WORLD = 800;        // torus x-period (4:3 field: 800 wide)
+export const WORLD_Y = 600;      // torus y-period (600 tall)
 
 // Douglas-Peucker for an open polyline (endpoints always kept).
 // eps is in grid units; comparisons use squared distances.
@@ -194,9 +195,12 @@ export class RigidBody {
     declare pgmId: number;
     // single torus: everything wraps at the visible screen edge; ghost
     // rendering makes the wrap unobservable
-    declare period: number;
+    declare period: number;       // x-period
+    declare periodY: number;      // y-period
     declare wrapMin: number;
     declare wrapMax: number;
+    declare wrapMinY: number;
+    declare wrapMaxY: number;
     declare revealT: number;              // fault-reveal fade timer (seconds)
     declare shapeVersion: number;         // bumped on any cell mutation (solver silhouette cache)
     // Fields that other modules add to a body at runtime (so never initialized here):
@@ -239,8 +243,11 @@ export class RigidBody {
         // single torus: everything wraps at the visible screen edge; ghost
         // rendering makes the wrap unobservable
         this.period = WORLD;
+        this.periodY = WORLD_Y;
         this.wrapMin = 0;
         this.wrapMax = WORLD;
+        this.wrapMinY = 0;
+        this.wrapMaxY = WORLD_Y;
         this.revealT = 0;              // fault-reveal fade timer (seconds)
         this.shapeVersion = 1;         // bumped on any cell mutation (solver silhouette cache)
     }
@@ -338,9 +345,9 @@ export class RigidBody {
         // (margin is boundR — any cell can reach across the seam, not just
         // the center point)
         if (this.x < this.wrapMin + this.boundR || this.x > this.wrapMax - this.boundR ||
-            this.y < this.wrapMin + this.boundR || this.y > this.wrapMax - this.boundR) {
+            this.y < this.wrapMinY + this.boundR || this.y > this.wrapMaxY - this.boundR) {
             v = this._cat(wx + this.period, wy) || this._cat(wx - this.period, wy) ||
-                this._cat(wx, wy + this.period) || this._cat(wx, wy - this.period);
+                this._cat(wx, wy + this.periodY) || this._cat(wx, wy - this.periodY);
         }
         return v;
     }
@@ -879,7 +886,7 @@ export function drawPgms(scene: CollisteroidsScene, gfx: Phaser.GameObjects.Grap
     for (let body of scene.bodies) {
         if (body.destroyed || !body.pgms.length) continue;
         let ox = body.x < body.boundR ? WORLD : (body.x > WORLD - body.boundR ? -WORLD : 0);
-        let oy = body.y < body.boundR ? WORLD : (body.y > WORLD - body.boundR ? -WORLD : 0);
+        let oy = body.y < body.boundR ? WORLD_Y : (body.y > WORLD_Y - body.boundR ? -WORLD_Y : 0);
         for (let p of body.pgms) {
             if (!p.exposed) continue;
             let phase = p.id * 1.7;
@@ -897,12 +904,23 @@ export function drawPgms(scene: CollisteroidsScene, gfx: Phaser.GameObjects.Grap
     }
 }
 
-// The player ship: phosphor-green chevron at 1.5x scale, nose along +x at
-// angle 0. Vertex outline (base): (8,0), (-6,-5), (-4.5,-2.5), (-4.5,2.5),
-// (-6,5), scaled 1.5x. materialDensity compensates so the hull keeps a
-// constant ~350 mass (and therefore the same damage tuning).
+// The ship's single geometry table: the physics raster (makeShip, below) and
+// every ship visual (wireframe, pips, RCS ports, engine plume) read these —
+// they cannot silently diverge. The classic chevron: vertex outline (base)
+// (8,0), (-6,-5), (-4.5,-2.5), (-4.5,2.5), (-6,5), scaled 1.5x.
+// materialDensity compensates so the hull keeps a constant ~350 mass (and
+// therefore the same damage tuning).
+export const SHIP_PTS = [[12, 0], [-9, -7.5], [-6.75, -3.75], [-6.75, 3.75], [-9, 7.5]];
+export const SHIP_PIPS = [[9, 1], [9, -1]];
+export const RCS_PORTS: number[][] = [
+    [7, -2.25, 0.707, -0.707],    // nose-starboard, exhaust up-right
+    [-7.5, -6.5, -0.707, -0.707], // upper wingtip, exhaust up-left
+    [-7.5, 6.5, -0.707, 0.707],   // lower wingtip, exhaust down-left
+    [7, 2.25, 0.707, 0.707]       // nose-port, exhaust down-right
+];
+
 export function makeShip(scene: CollisteroidsScene, x: number, y: number): RigidBody {
-    const PTS = [[12, 0], [-9, -7.5], [-6.75, -3.75], [-6.75, 3.75], [-9, 7.5]];
+    const PTS = SHIP_PTS;   // raster and wireframe share one table
     const inside = (pts: number[][], x: number, y: number): boolean => {
         let hit = false;
         for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -911,7 +929,7 @@ export function makeShip(scene: CollisteroidsScene, x: number, y: number): Rigid
         }
         return hit;
     };
-    let gw = 25, gh = 17;                    // cell centers span x -12..12, y -8..8
+    let gw = 25, gh = 17;                    // cell centers span x -12..12, y -8..8 (classic 1.5x scale)
     let body = new RigidBody(scene, gw, gh, x, y);
     body.isShip = true;
     body.materialDensity = 2.65;             // size-compensated: mass stays ~350

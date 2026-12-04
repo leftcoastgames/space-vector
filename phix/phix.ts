@@ -317,6 +317,7 @@ class PhixScene extends Phaser.Scene {
             if (this.score > this.highScore) {
                 this.highScore = this.score;
                 localStorage.setItem('phixHighScore', String(this.highScore));
+                try { if (window.parent !== window) parent.postMessage({ type: 'sv:score', score: this.highScore }, location.origin); } catch (e) { /* not embedded */ }
                 this.updateUI();
             }
 
@@ -373,7 +374,14 @@ class PhixScene extends Phaser.Scene {
     /** Desired direction from the arrow keys or the on-screen D-pad (-1, 0 or 1 per axis). */
     getInputDir(): GridDir {
         let inputDir = { x: 0, y: 0 };
-        let touch = window.touchInput;
+        // shared pad (docs/solar_system.md 11.1): joystick → cardinals, SLOW held
+        const pad = window.svPad?.state?.() ?? null;
+        const padX = pad ? pad.x : 0, padY = pad ? pad.y : 0;
+        let touch = {
+            up: padY < -0.35, down: padY > 0.35,
+            left: padX < -0.35, right: padX > 0.35,
+            slow: !!pad?.held('slow'),
+        };
         if (this.cursors.left.isDown || touch.left) inputDir.x = -1;
         else if (this.cursors.right.isDown || touch.right) inputDir.x = 1;
 
@@ -579,7 +587,7 @@ class PhixScene extends Phaser.Scene {
                 if (nextCell === 1 || nextCell === 2) {
                     this.px = nextX; this.py = nextY;
                 } else if (nextCell === 0) {
-                    let isSlowModifier = window.touchInput.slow || (this.cursors.shift && this.cursors.shift.isDown);
+                    let isSlowModifier = (window.svPad?.state?.().held('slow') ?? false) || (this.cursors.shift && this.cursors.shift.isDown);
                     this.isFastDrawing = !isSlowModifier;
 
                     if (this.isFastDrawing) {
@@ -737,4 +745,4 @@ const config: Phaser.Types.Core.GameConfig = {
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
 };
 
-new Phaser.Game(config);
+(window as unknown as { svGame?: unknown }).svGame = new Phaser.Game(config);

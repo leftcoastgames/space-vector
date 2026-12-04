@@ -22,8 +22,8 @@
 
 globalThis.Phaser = { Textures: { FilterMode: { NEAREST: 0 } } };
 
-import { RigidBody, PGM_VAL } from '../deploy/platinumbelt/bodies.js';
-import { syncOutlines } from '../deploy/platinumbelt/outline.js';
+import { RigidBody, PGM_VAL } from '../../../deploy/platinumbelt/bodies.js';
+import { syncOutlines } from '../../../deploy/platinumbelt/outline.js';
 
 let failures = 0;
 const check = (ok, msg) => {

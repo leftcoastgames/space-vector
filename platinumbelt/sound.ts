@@ -56,6 +56,12 @@ export class SoundManager {
                 let AC = window.AudioContext || window.webkitAudioContext;
                 if (!AC) return;
                 this.ctx = new AC();
+                // embed contract (docs/solar_system.md 11.1): private contexts
+                // register so the hub's pause suspends them too — Phaser's own
+                // context (if any) is picked up automatically
+                const w = window as unknown as { svAudioContexts?: AudioContext[] };
+                w.svAudioContexts = w.svAudioContexts || [];
+                if (!w.svAudioContexts.includes(this.ctx)) w.svAudioContexts.push(this.ctx);
                 this.master = this.ctx.createGain();
                 this.master.gain.value = 0.8;
                 let comp = this.ctx.createDynamicsCompressor();

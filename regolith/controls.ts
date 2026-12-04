@@ -54,6 +54,7 @@ export class Controls {
     declare rotLeftHeld: boolean;   // rotate-left touch button
     declare rotRightHeld: boolean;  // rotate-right touch button
     declare jetTouch: boolean;      // DRILL long-press holds jettison (§6.5)
+    declare _padStab: boolean;      // shared-pad STAB edge tracker
     declare drillEnabled: boolean;  // DRILL tap toggles auto-drill
     // rotation auto-stabilization (PB's "simulated friction", rotation
     // half only): brakes angular velocity with attitude authority once
@@ -70,6 +71,7 @@ export class Controls {
         this.rotLeftHeld = false;   // rotate-left touch button
         this.rotRightHeld = false;  // rotate-right touch button
         this.jetTouch = false;      // DRILL long-press holds jettison (§6.5)
+        this._padStab = false;
         this.drillEnabled = true;   // DRILL tap toggles auto-drill
 
         // rotation auto-stabilization (PB's "simulated friction", rotation
@@ -193,6 +195,10 @@ export class Controls {
     // Read inputs. Called once per frame by the lander.
     // rot: -1|0|1, thrust: 0|1, rcsX/rcsY: normalized screen-space direction.
     sample(): Sample {
+        // shared pad (docs/solar_system.md 11.1): joystick + declared buttons
+        const padW = window as unknown as { svPad?: { state(): { x: number; y: number; held(id: string): boolean } } };
+        const pad = padW.svPad?.state?.() ?? null;
+        const padHeld = (id: string): boolean => !!pad?.held(id);
         let rot = 0;
         if (this.keys) {
             if (this.keys.Q.isDown) rot -= 1;
@@ -200,8 +206,19 @@ export class Controls {
         }
         if (this.rotLeftHeld) rot -= 1;
         if (this.rotRightHeld) rot += 1;
+        if (padHeld('rotl')) rot -= 1;
+        if (padHeld('rotr')) rot += 1;
 
-        let thrust = ((this.keys && this.keys.SHIFT.isDown) || this.engHeld) ? 1 : 0;
+        // STAB pad button: press-edge toggles auto-stabilization (as the old
+        // bespoke button did), persisted like the keyboard-era toggle
+        const stabNow = padHeld('stab');
+        if (stabNow && !this._padStab) {
+            this.stab = !this.stab;
+            try { localStorage.setItem('regolithStab', this.stab ? 'on' : 'off'); } catch (e) { /* ignore */ }
+        }
+        this._padStab = stabNow;
+
+        let thrust = ((this.keys && this.keys.SHIFT.isDown) || this.engHeld || padHeld('eng')) ? 1 : 0;
 
         let rcsX = 0, rcsY = 0; // screen space -1..1
         if (this.keys) {
@@ -226,6 +243,10 @@ export class Controls {
                 rcsY = dy / len * mag;
             }
             this.showJoystick();
+        }
+        if (pad && (Math.abs(pad.x) > 0.15 || Math.abs(pad.y) > 0.15)) {
+            const pl = Math.hypot(pad.x, pad.y) || 1;
+            rcsX = pad.x / pl; rcsY = pad.y / pl;
         }
         return { rot, thrust, rcsX, rcsY, jet: !!(this.jetTouch || (this.keys && this.keys.J && this.keys.J.isDown)) };
     }
