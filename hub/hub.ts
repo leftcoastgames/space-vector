@@ -477,7 +477,7 @@ class HubScene extends Phaser.Scene {
     /** The overlay bar badge + the parked-game chip: the pause state is always visible. */
     private setOverlayState(state: 'loading' | 'running' | 'paused' | 'failed'): void {
         const badge = document.getElementById('hub-overlay-state');
-        const text = { loading: '⏳ LOADING…', running: '● RUNNING', paused: '⏸ PAUSED', failed: '✕ FAILED TO LOAD' }[state];
+        const text = { loading: 'LOADING…', running: 'RUNNING', paused: 'PAUSED', failed: 'FAILED TO LOAD' }[state];
         if (badge) {
             badge.textContent = text;
             badge.classList.toggle('loading', state === 'loading');

@@ -449,7 +449,7 @@ try {
 
     // S12c: the interact prompt must never paint over the game, and the boot
     // handshake (sv:ready) flips the overlay badge to RUNNING
-    await page.waitForFunction(() => document.getElementById('hub-overlay-state')?.textContent === '● RUNNING', null, { polling: 200, timeout: 9000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById('hub-overlay-state')?.textContent === 'RUNNING', null, { polling: 200, timeout: 9000 }).catch(() => {});
     const s12c = await page.evaluate(() => {
         const prompt = document.getElementById('hub-prompt');
         const ov = document.getElementById('hub-overlay');
@@ -462,7 +462,7 @@ try {
     });
     ok('S12c the interact prompt stays under the game (hidden while the overlay is open)',
        s12c.promptShown === false && s12c.zOv > s12c.zP, `prompt=${s12c.promptShown} z=${s12c.zOv}>${s12c.zP}`);
-    ok('S12c boot handshake flips the badge to RUNNING', s12c.badge === '● RUNNING', `badge="${s12c.badge}"`);
+    ok('S12c boot handshake flips the badge to RUNNING', s12c.badge === 'RUNNING', `badge="${s12c.badge}"`);
 
     // S12b: embedded phix must use the relaxed wrapper cap (standalone caps at
     // 800px wide); canvas stays 4:3 (FIT), width-bound on this 900x900 viewport
