@@ -145,8 +145,8 @@ function ghostColors(seed: number): [string, string] {
 }
 
 const PLANETS: PlanetSpec[] = [
-    { id: 'ghost1', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 60, colors: ghostColors(101), seed: 101 },
-    { id: 'ghost2', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 65, colors: ghostColors(102), seed: 102 },
+    { id: 'ghost1', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 60, colors: ghostColors(101), seed: 101, soon: true },
+    { id: 'ghost2', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 65, colors: ghostColors(102), seed: 102, soon: true },
     { id: 'pointdefense', name: 'POINT DEFENSE', dir: 'pointdefense', hubPath: '/pdef/', bestKey: 'pdHighScore', url: null, kind: 'rocky', r: 70,
       colors: ['#66ffff', '#ffff66'], seed: 33 },
     { id: 'regolith', name: 'REGOLITH', dir: 'regolith', hubPath: '/rego/', bestKey: null, url: null, kind: 'rocky', r: 60,
@@ -155,8 +155,8 @@ const PLANETS: PlanetSpec[] = [
       colors: ['#ff00ff', '#ff5500'], seed: 44 },
     { id: 'hivestrike', name: 'HIVESTRIKE', dir: 'hivestrike', hubPath: '/hist/', bestKey: null, url: null, kind: 'gas', r: 90,
       colors: ['#d7ff5e', '#7fe0ff'], seed: 66, soon: true },
-    { id: 'ghost3', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 105, colors: ghostColors(103), seed: 103 },
-    { id: 'ghost4', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 115, colors: ghostColors(104), seed: 104 },
+    { id: 'ghost3', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 105, colors: ghostColors(103), seed: 103, soon: true },
+    { id: 'ghost4', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 115, colors: ghostColors(104), seed: 104, soon: true },
 ];
 
 /** All bodies: the eight planets inner to outer, then the satellites (the

@@ -53,6 +53,8 @@ declare global {
         solarBooted: boolean;
         showFatalError(message: string): void;
         solarDebug?: SolarDebug;
+        svListUrl(): string;
+        __svFalling?: boolean;
         webkitAudioContext?: typeof AudioContext;
     }
 }

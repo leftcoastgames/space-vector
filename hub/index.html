@@ -150,9 +150,17 @@
   #fatal a { color: #00ffcc; display: block; margin: 8px 0; font-size: 14px; text-decoration: none; }
 </style>
 <script src="phaser4.min.js"></script>
+<noscript><meta http-equiv="refresh" content="0;url=/list/"></noscript>
 </head>
 <body>
 <div id="game-container"></div>
+<noscript>
+  <div style="position: fixed; inset: 0; background: #050a10; color: #c9d1d9; padding: 48px; z-index: 99; font-family: 'Courier New', monospace;">
+    <h1 style="color: #ff3333; font-size: 16px; letter-spacing: 2px;">THE SOLAR SYSTEM NEEDS JAVASCRIPT</h1>
+    <p style="color: #7a9bbd; font-size: 13px; margin: 8px 0;">The plain game list is one click away:</p>
+    <a href="/list/" style="color: #00ffcc; font-size: 14px;">OPEN THE GAME LIST</a>
+  </div>
+</noscript>
 
 <div id="hub-title">SOLAR <b>SYSTEM</b></div>
 <div id="hub-hud"><span id="hub-hud-speed">0 px/s</span></div>
@@ -220,7 +228,9 @@
 </script>
 <div id="fatal">
   <h1>SOLAR SYSTEM UNAVAILABLE</h1>
-  <p style="color:#7a9bbd;font-size:13px">The star map could not start. The games are all still here:</p>
+  <p id="fatal-why" style="color:#7a9bbd;font-size:13px"></p>
+  <p style="color:#7a9bbd;font-size:13px">returning to the game list…</p>
+  <p style="color:#7a9bbd;font-size:13px">The games are all still here:</p>
   <a href="https://lunp.dunaway.io">PERILUNE</a>
   <a href="https://cola.dunaway.io">PLATINUM BELT</a>
   <a href="https://pdef.dunaway.io">POINT DEFENSE</a>
@@ -232,19 +242,40 @@
 
 <script>
   // simple list mode: locally the landing page lives at /site/, live at /list/
+  function svListUrl() {
+    return location.pathname.indexOf('/hub') === 0 ? '/site/' : '/list/';
+  }
   function simpleList(e) {
     e.preventDefault();
-    location.href = location.pathname.indexOf('/hub') === 0 ? '/site/' : '/list/';
+    location.href = svListUrl();
+    return false;
   }
   window.solarBooted = false;
+  // ROBUST FALLBACK (§17 as built): any fatal condition shows the panel with
+  // the reason, then returns to the CSS list — the front door of last resort.
   window.showFatalError = function (msg) {
     var el = document.getElementById('fatal');
-    if (el) el.classList.add('show');
-    if (window.console && msg) console.error('[hub]', msg);
+    if (el) {
+      el.classList.add('show');
+      var why = document.getElementById('fatal-why');
+      if (why && msg) why.textContent = String(msg).slice(0, 140);
+    }
+    if (!window.__svFalling) {
+      window.__svFalling = true;
+      window.setTimeout(function () { location.replace(svListUrl()); }, 2500);
+    }
   };
+  // runtime errors AFTER boot fall back too — a frozen canvas is worse than
+  // the plain list, which is static and cannot break
+  window.addEventListener('error', function (e) {
+    window.showFatalError('runtime error: ' + ((e && e.message) || 'unknown'));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    window.showFatalError('promise rejected: ' + ((e && e.reason && e.reason.message) || 'unknown'));
+  });
   // 15 s boot watchdog: fall back to the list rather than a black page
   window.setTimeout(function () {
-    if (!window.solarBooted) window.showFatalError('boot timeout');
+    if (!window.solarBooted) window.showFatalError('boot timeout — the system never started');
   }, 15000);
   if (window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('coarse');
 </script>

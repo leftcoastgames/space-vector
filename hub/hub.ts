@@ -913,13 +913,6 @@ class HubScene extends Phaser.Scene {
             this.openGame(b);
             return;
         }
-        if (b.url) {
-            window.open(b.url, '_blank');
-            this.toast(`${b.name} — opening Numero`);
-        } else {
-            // game viewport + the shared touch pad arrive in phase 2
-            this.toast(`${b.name} — game view arrives in phase 2`);
-        }
     }
 
     /** Station tutorial hint state: shows near the customization station until
@@ -1783,6 +1776,14 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 try {
+    // FALLBACK GATE (§17 as built): reduced motion and missing WebGL skip the
+    // hub entirely — the catch below shows the reason and index.html returns
+    // to the CSS list. Normal boots never see either branch.
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const trial = document.createElement('canvas');
+    const webglOk = !!(trial.getContext('webgl2') || trial.getContext('webgl'));
+    if (reducedMotion) throw new Error('prefers-reduced-motion — taking the calm path (the list)');
+    if (!webglOk) throw new Error('WebGL unavailable in this browser');
     new Phaser.Game(config);
 } catch (e) {
     window.showFatalError(String(e));
