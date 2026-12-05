@@ -643,7 +643,11 @@ export function bearingTo(ax: number, ay: number, bx: number, by: number): numbe
  * Stars render at constant SCREEN size (radius compensated by the camera
  * zoom) so they stay visible fully zoomed out, and while the ship is moving
  * fast they stretch into motion streaks along the velocity vector. Drawn
- * first in the world graphics so everything paints over it.
+ * first in the world graphics so everything paints over it. Kept as per-star
+ * Graphics on purpose: the total rasterized area is ~1000 px, and the baked
+ * tile experiment (plan §4.2.3) moved 12 Mpx of transparent blend per frame
+ * into the GPU process — a cost the phase timers never saw but the
+ * presentation did.
  */
 export function drawStarfield(
     gfx: Phaser.GameObjects.Graphics,
@@ -683,55 +687,120 @@ export function drawStarfield(
                     gfx.lineTo(sx - dirX * len, sy - dirY * len);
                     gfx.strokePath();
                 } else {
+                    // squares, not circles: at 1-2 px a dot is a dot, and a rect
+                    // is one quad where a circle tessellates to ~10 segments
+                    const r2 = rad * 2;
                     gfx.fillStyle(0xbfd8ff, Math.min(0.9, tw * glow));
-                    gfx.fillCircle(sx, sy, rad);
+                    gfx.fillRect(sx - rad, sy - rad, r2, r2);
                 }
             }
         }
     }
 }
 
-// ------------------------------------------------------ asteroid belt ---
+// --------------------------------------------------------- baked belt ---
+// The belt drew ~260 jagged polygons + 500 alpha-pulsing motes as
+// tessellated Graphics commands every frame (plan §4.2.4) — now shape
+// sprites with their Kepler parameters precomputed; per frame they only
+// rotate, cull and place. (Star tiles were tried and REVERTED: 12 fully
+// tiled 1024 px quads pushed ~12 Mpx of transparent blend per frame into
+// the GPU process — invisible to the phase timers but paid by the
+// presentation — so the starfield stays per-star Graphics circles, whose
+// total rasterized area is ~1000 px.)
 
-/** The belt's visual rocks and dust: Platinum Belt's jagged outlines and
- * particle motes with no physics — each on its own Kepler orbit at its own
- * radius inside the annulus. Deterministic per index; culled to the view. */
+const BELT_SHAPES = 6;
 const BELT_ROCKS = 260;
 const BELT_DUST = 500;
-export function drawBelt(gfx: Phaser.GameObjects.Graphics, view: Phaser.Geom.Rectangle, t: number): void {
+
+export interface BeltHandle {
+    rocks: Phaser.GameObjects.Image[];
+    motes: Phaser.GameObjects.Image[];
+    rockDefs: Array<{ rr: number; om: number; ph: number; shape: number; sc: number }>;
+    moteDefs: Array<{ rr: number; om: number; ph: number; rate: number; ph2: number; sc: number }>;
+}
+
+export function bakeBelt(scene: Phaser.Scene): BeltHandle {
+    // belt rock shapes: the original per-rock vertex jitter bucketed to 6
+    // shared outlines (at 10-26 px and 0.55 alpha the sharing does not read),
+    // baked at the max radius; per-rock scale sets the rest
+    for (let v = 0; v < BELT_SHAPES; v++) {
+        const key = `rock-${v}`;
+        if (scene.textures.exists(key)) scene.textures.remove(key);
+        const g = scene.add.graphics();
+        const n = 7 + Math.floor(hash(v * 3.1) * 4);
+        const pts: Phaser.Types.Math.Vector2Like[] = [];
+        for (let k = 0; k < n; k++) {
+            const ka = (k / n) * Math.PI * 2 + hash(v * 11.3 + k) * 0.5;
+            const kr = 26 * (0.68 + hash(v * 17.9 + k * 2.3) * 0.45);
+            pts.push({ x: 32 + Math.cos(ka) * kr, y: 32 + Math.sin(ka) * kr });
+        }
+        g.lineStyle(1.2, 0x9fb3c8, 0.55);
+        g.strokePoints(pts as unknown as Phaser.Math.Vector2[], true, false);
+        g.generateTexture(key, 64, 64);
+        g.destroy();
+    }
+    const moteKey = 'mote';
+    if (scene.textures.exists(moteKey)) scene.textures.remove(moteKey);
+    {
+        const g = scene.add.graphics();
+        g.fillStyle(0xcfe8ff, 1);
+        g.fillCircle(3, 3, 3);
+        g.generateTexture(moteKey, 6, 6);
+        g.destroy();
+    }
+
+    const rockDefs: BeltHandle['rockDefs'] = [];
+    const rocks: Phaser.GameObjects.Image[] = [];
+    for (let i = 0; i < BELT_ROCKS; i++) {
+        const rr = BELT_R0 + 20 + hash(i * 13.37) * (BELT_R1 - BELT_R0 - 40);
+        const def = { rr, om: Math.sqrt(MU_SUN / (rr * rr * rr)), ph: hash(i * 7.77) * Math.PI * 2, shape: Math.floor(hash(i * 3.1) * BELT_SHAPES) % BELT_SHAPES, sc: (10 + hash(i * 5.19) * 16) / 26 };
+        rockDefs.push(def);
+        rocks.push(scene.add.image(0, 0, `rock-${def.shape}`).setDepth(2).setVisible(false));
+    }
+    const moteDefs: BeltHandle['moteDefs'] = [];
+    const motes: Phaser.GameObjects.Image[] = [];
+    for (let i = 0; i < BELT_DUST; i++) {
+        const rr = BELT_R0 + 8 + hash(i * 19.7) * (BELT_R1 - BELT_R0 - 16);
+        moteDefs.push({ rr, om: Math.sqrt(MU_SUN / (rr * rr * rr)), ph: hash(i * 23.3) * Math.PI * 2, rate: 0.8 + hash(i * 3.7) * 1.4, ph2: i * 1.9, sc: 0.2 + hash(i * 9.1) * 0.3 });
+        motes.push(scene.add.image(0, 0, moteKey).setDepth(2).setVisible(false));
+    }
+    return { rocks, motes, rockDefs, moteDefs };
+}
+
+/** Belt sprites on their Kepler orbits, view-culled. Per-mote alpha keeps
+ * the original sparkle. */
+export function drawBeltSprites(h: BeltHandle, view: Phaser.Geom.Rectangle, t: number): void {
     const pad = 60;
     const vx0 = view.x - pad, vy0 = view.y - pad;
     const vx1 = view.x + view.width + pad, vy1 = view.y + view.height + pad;
-    // rocks: jagged outlines, 10-26 px
-    gfx.lineStyle(1.2, 0x9fb3c8, 0.55);
-    for (let i = 0; i < BELT_ROCKS; i++) {
-        const rr = BELT_R0 + 20 + hash(i * 13.37) * (BELT_R1 - BELT_R0 - 40);
-        const om = Math.sqrt(MU_SUN / (rr * rr * rr));
-        const ang = hash(i * 7.77) * Math.PI * 2 + om * t;
-        const x = Math.cos(ang) * rr, y = Math.sin(ang) * rr;
-        if (x < vx0 || x > vx1 || y < vy0 || y > vy1) continue;
-        const n = 7 + Math.floor(hash(i * 3.1) * 4);       // 7-10 vertices
-        const rad = 10 + hash(i * 5.19) * 16;              // 10-26 px
-        const pts: Phaser.Types.Math.Vector2Like[] = [];
-        for (let k = 0; k < n; k++) {
-            const ka = (k / n) * Math.PI * 2 + hash(i * 11.3 + k) * 0.5;
-            const kr = rad * (0.68 + hash(i * 17.9 + k * 2.3) * 0.45);
-            pts.push({ x: x + Math.cos(ka) * kr, y: y + Math.sin(ka) * kr });
+    for (let i = 0; i < h.rocks.length; i++) {
+        const d = h.rockDefs[i];
+        const ang = d.ph + d.om * t;
+        const x = Math.cos(ang) * d.rr, y = Math.sin(ang) * d.rr;
+        const img = h.rocks[i];
+        if (x < vx0 || x > vx1 || y < vy0 || y > vy1) {
+            img.setVisible(false);
+            continue;
         }
-        gfx.strokePoints(pts as unknown as Phaser.Math.Vector2[], true, false);
+        img.setVisible(true).setPosition(x, y).setScale(d.sc);
     }
-    // dust: PBelt-style particle motes filling the gaps between rocks
-    for (let i = 0; i < BELT_DUST; i++) {
-        const rr = BELT_R0 + 8 + hash(i * 19.7) * (BELT_R1 - BELT_R0 - 16);
-        const om = Math.sqrt(MU_SUN / (rr * rr * rr));
-        const ang = hash(i * 23.3) * Math.PI * 2 + om * t;
-        const x = Math.cos(ang) * rr, y = Math.sin(ang) * rr;
-        if (x < vx0 || x > vx1 || y < vy0 || y > vy1) continue;
-        const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * (0.8 + hash(i * 3.7) * 1.4) + i * 1.9));
-        gfx.fillStyle(0xcfe8ff, 0.5 * tw);
-        gfx.fillCircle(x, y, 0.6 + hash(i * 9.1) * 0.9);
+    for (let i = 0; i < h.motes.length; i++) {
+        const d = h.moteDefs[i];
+        const ang = d.ph + d.om * t;
+        const x = Math.cos(ang) * d.rr, y = Math.sin(ang) * d.rr;
+        const img = h.motes[i];
+        if (x < vx0 || x > vx1 || y < vy0 || y > vy1) {
+            img.setVisible(false);
+            continue;
+        }
+        const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * d.rate + d.ph2));
+        img.setVisible(true).setPosition(x, y).setScale(d.sc).setAlpha(0.5 * tw);
     }
 }
+
+// ------------------------------------------------------ asteroid belt ---
+
+// (the per-frame belt swarm moved to the baked sky/belt section above)
 
 // -------------------------------------------------------------- comet ---
 

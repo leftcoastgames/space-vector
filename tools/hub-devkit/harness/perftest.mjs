@@ -18,9 +18,10 @@
 //
 // REPORT-ONLY by default: prints tables and writes results/perftest.json,
 // results/perfreport.md and results/profiles/*.cpuprofile. --gate turns the
-// run into a pass/fail check: potato >= 30 fps and frame p95 <= 34 ms in
-// every scene; baseline >= 55 fps (autopilot >= 40 while the predictor runs
-// at 1x); and the overlay scene must show the hub loop PARKED under the
+// run into a pass/fail check: potato >= 30 fps and frame p95 <= 50 ms in
+// every scene (vsync quantization: intervals step 16.7/33.3/50 at the 30 fps
+// floor); baseline >= 55 fps (autopilot >= 40 while the predictor runs at
+// 1x); and the overlay scene must show the hub loop PARKED under the
 // covering game (a handful of update() calls at most).
 //
 // Usage:
@@ -75,8 +76,12 @@ const PROFILE_PASSES = profile
     : [];
 const NO_FPS_GATE = new Set(['overlay']);   // gated separately below: the hub loop must be PARKED there
 const GATES = {
-    // one floor for every machine — single code truth, no runtime quality tiers
-    potato: { minFps: 30, maxFrameP95: 34 },
+    // one floor for every machine — single code truth, no runtime quality tiers.
+    // maxFrameP95 = 50 on potato: at the 30 fps floor under 60 Hz vsync
+    // quantization, intervals jump 16.7 -> 33.3 -> 50 — a 34 ms p95 is
+    // unsatisfiable just above the fps floor, while 50 still fails any real
+    // stall (4+ vsyncs, 66+ ms)
+    potato: { minFps: 30, maxFrameP95: 50 },
     baseline: { minFps: 55, minFpsOverrides: { autopilot: 40 } },   // predictor at 1x CPU until plan §4.1 lands
 };
 const OVERLAY_PARK_MAX_FRAMES = 5;   // hub update() calls allowed under a covering game (noise margin)

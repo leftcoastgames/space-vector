@@ -10,13 +10,13 @@ import {
     parkSnapshot, parkState, type Park,
     velocityServo, type InputFrame, type PredPath, type ShipState,
     inBelt, beltSpeed, beltTarget,
-    buildEphem, ephPos, ephVel,
+    buildEphem, ephPos, ephVel, type EphemTable,
 } from './system.js';
 import {
-    bakeBody, drawBody, drawBelt, drawComet, drawEngineFlame, drawGravityWell, drawHull, drawMinimapDOM,
-    drawOrbits, drawPing, drawPrediction, drawRcsPlumes, drawSoiDash,
+    bakeBody, bakeBelt, drawBody, drawComet, drawEngineFlame, drawGravityWell, drawHull, drawMinimapDOM,
+    drawOrbits, drawPing, drawPrediction, drawRcsPlumes, drawBeltSprites, drawSoiDash,
     drawStarfield, drawTargetBrackets, drawTrail, makeLabels,
-    rcsPortsFor, sunSwamp, type BodyArt, type RcsRecord,
+    rcsPortsFor, sunSwamp, type BeltHandle, type BodyArt, type RcsRecord,
 } from './render.js';
 import { HubInput } from './input.js';
 import { HubSound } from './sound.js';
@@ -107,6 +107,11 @@ class HubScene extends Phaser.Scene {
     declare ping: Ping;
     declare bodyHighlight: Map<string, number>;
     declare bodyArt: Map<string, BodyArt>;
+    declare belt: BeltHandle;
+    declare el: { prompt: HTMLElement | null; hud: HTMLElement | null; sunAlert: HTMLElement | null; minimap: HTMLCanvasElement | null };
+    declare mmT: number;
+    declare menuT: number;
+    declare hudText: string;
     declare ghosts: Ghost[];
     declare menuOpen: boolean;
     declare menuSel: number;
@@ -169,6 +174,17 @@ class HubScene extends Phaser.Scene {
             this.perfPush('render', performance.now() - this._renderStart);
         });
         this.rcsFired = [];
+        // DOM refs cached once (plan §4.5) — the per-frame getElementById
+        // walk went away with them; text writes below are on-change only
+        this.el = {
+            prompt: document.getElementById('hub-prompt'),
+            hud: document.getElementById('hub-hud-speed'),
+            sunAlert: document.getElementById('hub-sunalert'),
+            minimap: document.getElementById('minimap') as HTMLCanvasElement | null,
+        };
+        this.mmT = 0;
+        this.menuT = 0;
+        this.hudText = '';
         this.pred = { pts: [], closed: false, escape: false, replanT: 0, soiNear: [] };
         this.menuUsed = false;
         this.ctlLines = [];
@@ -183,6 +199,9 @@ class HubScene extends Phaser.Scene {
         // layers, back to front
         this.orbitGfx = this.add.graphics().setDepth(1);
         drawOrbits(this.orbitGfx);
+        // BAKED BELT (plan §4.2.4): rock/mote sprites, Kepler params
+        // precomputed; deepest sprite layer above the orbit lines
+        this.belt = bakeBelt(this);
         // BAKED BODIES (plan §4.2.2): rigid art as textures on Images at
         // depth 4 — over the orbit lines (1), under the per-frame vector
         // layer (5, which still draws dots/rings/the ship over them)
@@ -1214,7 +1233,7 @@ class HubScene extends Phaser.Scene {
             if (poll.menu.up) { this.menuSel = (this.menuSel + BODIES.length - 1) % BODIES.length; this.selectBody(); }
             if (poll.menu.down) { this.menuSel = (this.menuSel + 1) % BODIES.length; this.selectBody(); }
             if (poll.menu.ok) this.startFastTravel();
-            this.refreshMenu();
+            if (t - this.menuT > 0.1) { this.menuT = t; this.refreshMenu(); }   // 10 Hz (plan §4.5)
         }
 
         // targeting taps (screen coords -> world, nearest pick)
@@ -1456,7 +1475,7 @@ class HubScene extends Phaser.Scene {
         }
 
         this.perfPush('sim', performance.now() - pSim);
-        this.render(t, frame);
+        this.render(t, frame, eph);
         this._renderStart = performance.now();   // the postrender hook closes the 'render' phase
     }
 
@@ -1469,7 +1488,7 @@ class HubScene extends Phaser.Scene {
         ph.n++;
     }
 
-    private render(t: number, frame: InputFrame): void {
+    private render(t: number, frame: InputFrame, eph: EphemTable): void {
         const g = this.worldGfx;
         g.clear();
         let pm = performance.now();
@@ -1485,7 +1504,7 @@ class HubScene extends Phaser.Scene {
         drawStarfield(g, cam.worldView, t, cam.zoom, this.ship.vx, this.ship.vy, sunSwamp(cam.worldView));
         this.perfPush('stars', performance.now() - pm);
         pm = performance.now();
-        drawBelt(g, cam.worldView, t);
+        drawBeltSprites(this.belt, cam.worldView, t);
         drawComet(g, t);
         this.perfPush('belt', performance.now() - pm);
         pm = performance.now();
@@ -1497,7 +1516,7 @@ class HubScene extends Phaser.Scene {
         // replan (this.pred.soiNear), not per frame
         for (const id of this.pred.soiNear) drawSoiDash(g, bodyById(id), t);
 
-        const soi = soiAt(this.ship.x, this.ship.y, t);
+        const soi = soiAtTable(eph, this.ship.x, this.ship.y);
         if (soi) drawGravityWell(g, soi, t);
 
         // trajectory prediction (aim assist): orange twinkling dots, drawn in
@@ -1622,25 +1641,30 @@ class HubScene extends Phaser.Scene {
         this.perfPush('ships', performance.now() - pm);
         pm = performance.now();
 
-        // DOM overlays
-        const prompt = document.getElementById('hub-prompt');
+        // DOM overlays — cached refs, write-on-change text, 10 Hz minimap
+        const prompt = this.el.prompt;
         if (prompt) {
             const show = (this.promptBody || this.dockedTo) && !this.stationOpen && !(this.overlayGame && !this.overlayPaused);
             prompt.classList.toggle('show', !!show);
-            if (show) prompt.textContent = `SPACE / TAP — ${promptName || ''}`;
+            const promptText = `SPACE / TAP — ${promptName || ''}`;
+            if (show && prompt.textContent !== promptText) prompt.textContent = promptText;
         }
-        const hud = document.getElementById('hub-hud-speed');
+        const hud = this.el.hud;
         if (hud) {
-            const nm = this.dockedTo ? bodyById(this.dockedTo).name : (soiAt(this.ship.x, this.ship.y, t) || { name: 'DEEP SPACE' }).name;
-            hud.textContent = `${nm} · ${Math.round(speed)} px/s`;
+            const nm = this.dockedTo ? bodyById(this.dockedTo).name : (soiAtTable(eph, this.ship.x, this.ship.y) || { name: 'DEEP SPACE' }).name;
+            const hudText = `${nm} · ${Math.round(speed)} px/s`;
+            if (hud.textContent !== hudText) hud.textContent = hudText;
         }
-        const sunAlert = document.getElementById('hub-sunalert');
+        const sunAlert = this.el.sunAlert;
         if (sunAlert) sunAlert.classList.toggle('show', Math.hypot(this.ship.x, this.ship.y) < TUNE.SUN_ALERT_R);
 
-        const mm = document.getElementById('minimap') as HTMLCanvasElement | null;
-        if (mm) {
-            const gd = this.ghosts.map((gg) => ({ x: gg.ship.x, y: gg.ship.y, color: gg.color }));
-            drawMinimapDOM(mm, this.ship, gd, t, this.selectedId);
+        if (t - this.mmT > 0.1) {                 // 10 Hz (plan §4.5) — bodies crawl
+            this.mmT = t;                          // on this scale, 10 Hz reads live
+            const mm = this.el.minimap;
+            if (mm) {
+                const gd = this.ghosts.map((gg) => ({ x: gg.ship.x, y: gg.ship.y, color: gg.color }));
+                drawMinimapDOM(mm, this.ship, gd, t, this.selectedId);
+            }
         }
 
         this.snd.setEngine(this.ship.spool);
