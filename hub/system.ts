@@ -227,16 +227,114 @@ export const BODIES: BodyDef[] = (() => {
     return out;
 })();
 
+// ------------------------------------------------------------ lookups ---
+// The ephemeris used to re-derive trig per bodyPos call and re-find parents
+// with a linear BODIES scan — the predictor alone made ~70k bodyPos calls
+// per replan (~19 ms p95 on potato, docs/hub_performance_plan.md §4.1).
+// Everything is resolved once here; the tables below turn the whole
+// per-frame ephemeris into ~24 trig evaluations.
+
+const BY_ID = new Map<string, BodyDef>(BODIES.map((b) => [b.id, b]));
+const PARENT_IDX: number[] = BODIES.map((b) => (b.parent === 'sun' ? -1 : BODIES.findIndex((q) => q.id === b.parent)));
+const INDEX_OF = new Map<BodyDef, number>(BODIES.map((b, i) => [b, i]));
+
+/** All bodies' solar-frame positions/velocities at one time stamp — built
+ * ONCE per frame (or per predictor step) instead of per bodyPos call.
+ * Parents compose in a single forward pass (every parent sits at a lower
+ * index than its satellites by construction). */
+export interface EphemTable {
+    t: number;
+    body: BodyDef[];
+    x: Float64Array;
+    y: Float64Array;
+    vx: Float64Array;
+    vy: Float64Array;
+}
+
+/** Build a fresh table stamped at t. */
+export function buildEphem(t: number): EphemTable {
+    return buildEphemInto({ t, body: BODIES, x: new Float64Array(BODIES.length), y: new Float64Array(BODIES.length), vx: new Float64Array(BODIES.length), vy: new Float64Array(BODIES.length) }, t);
+}
+
+/** Refill an existing table at t (the predictor re-stamps one table per
+ * step instead of allocating). */
+export function buildEphemInto(e: EphemTable, t: number): EphemTable {
+    for (let i = 0; i < e.body.length; i++) {
+        const b = e.body[i];
+        const a = b.theta0 + b.omega * t;
+        const px = Math.cos(a) * b.orbitR;
+        const py = Math.sin(a) * b.orbitR;
+        const s = b.omega * b.orbitR;
+        const pvx = -Math.sin(a) * s;
+        const pvy = Math.cos(a) * s;
+        const pi = PARENT_IDX[i];
+        if (pi < 0) {
+            e.x[i] = px;
+            e.y[i] = py;
+            e.vx[i] = pvx;
+            e.vy[i] = pvy;
+        } else {
+            e.x[i] = e.x[pi] + px;
+            e.y[i] = e.y[pi] + py;
+            e.vx[i] = e.vx[pi] + pvx;
+            e.vy[i] = e.vy[pi] + pvy;
+        }
+    }
+    e.t = t;
+    return e;
+}
+
+/** The body whose SOI contains the point — table form of soiAt (squared
+ * distances, no trig). `ahead` shifts the rows by that many seconds, so
+ * the predictor reads mid-step containment without a rebuild. */
+export function soiAtTable(tbl: EphemTable, gx: number, gy: number, ahead = 0): BodyDef | null {
+    let best: BodyDef | null = null;
+    let bestD = Infinity;
+    for (let i = 0; i < tbl.body.length; i++) {
+        const b = tbl.body[i];
+        if (b.soi <= 0) continue;
+        const dx = gx - (tbl.x[i] + tbl.vx[i] * ahead);
+        const dy = gy - (tbl.y[i] + tbl.vy[i] * ahead);
+        const d2 = dx * dx + dy * dy;
+        if (d2 < b.soi * b.soi && d2 < bestD) { best = b; bestD = d2; }
+    }
+    return best;
+}
+
+/** isCaptured against a table — same bound-orbit test, no trig. */
+export function isCapturedTable(tbl: EphemTable, b: BodyDef, x: number, y: number, vx: number, vy: number): boolean {
+    if (b.mu <= 0) return false;
+    const i = INDEX_OF.get(b)!;
+    const d = Math.hypot(x - tbl.x[i], y - tbl.y[i]);
+    if (d >= b.soi || d < 1) return false;
+    const rvx = vx - tbl.vx[i], rvy = vy - tbl.vy[i];
+    return (rvx * rvx + rvy * rvy) / 2 - b.mu / d < 0;
+}
+
+/** Table row reads by body (small allocations; ~2 dozen per frame in the
+ * update loop, each replacing a trig pair). */
+export function ephPos(tbl: EphemTable, b: BodyDef): { x: number; y: number } {
+    const i = INDEX_OF.get(b)!;
+    return { x: tbl.x[i], y: tbl.y[i] };
+}
+
+export function ephVel(tbl: EphemTable, b: BodyDef): { x: number; y: number } {
+    const i = INDEX_OF.get(b)!;
+    return { x: tbl.vx[i], y: tbl.vy[i] };
+}
+
 /** Position of a body at time t (s since the Unix epoch). Satellites
  * compose their parent's frame — the moon rides its planet, the stations
  * ride theirs (chains are at most satellite <- planet <- sun). */
 export function bodyPos(b: BodyDef, t: number): { x: number; y: number } {
     const a = b.theta0 + b.omega * t;
     const x = Math.cos(a) * b.orbitR, y = Math.sin(a) * b.orbitR;
-    if (b.parent === 'sun') return { x, y };
-    const parent = BODIES.find((q) => q.id === b.parent);
-    if (!parent) return { x, y };
-    const pp = bodyPos(parent, t);
+    // virtual belt targets are duck-typed {orbitR, theta0} — not BODIES
+    // members, always sun-frame
+    const i = INDEX_OF.get(b);
+    const pi = i === undefined ? -1 : PARENT_IDX[i];
+    if (pi < 0) return { x, y };
+    const pp = bodyPos(BODIES[pi], t);
     return { x: pp.x + x, y: pp.y + y };
 }
 
@@ -250,10 +348,10 @@ export function bodyVel(b: BodyDef, t: number): { x: number; y: number } {
     const a = b.theta0 + b.omega * t;
     const s = b.omega * b.orbitR;
     const vx = -Math.sin(a) * s, vy = Math.cos(a) * s;
-    if (b.parent === 'sun') return { x: vx, y: vy };
-    const parent = BODIES.find((x) => x.id === b.parent);
-    if (!parent) return { x: vx, y: vy };
-    const pv = bodyVel(parent, t);
+    const i = INDEX_OF.get(b);
+    const pi = i === undefined ? -1 : PARENT_IDX[i];
+    if (pi < 0) return { x: vx, y: vy };
+    const pv = bodyVel(BODIES[pi], t);
     return { x: pv.x + vx, y: pv.y + vy };
 }
 
@@ -428,7 +526,7 @@ export function parkSnapshot(s: ShipState, t: number): Park {
  * parked). Exact for circular orbits; eccentric ones wake circularized at
  * the snapshot radius. */
 export function parkState(park: Park, t: number): { x: number; y: number; vx: number; vy: number; dAng: number } {
-    const frame = park.frameId ? BODIES.find((q) => q.id === park.frameId) : null;
+    const frame = park.frameId ? BY_ID.get(park.frameId) ?? null : null;
     const mu = frame ? frame.mu : MU_SUN;
     const p = frame ? bodyPos(frame, t) : { x: 0, y: 0 };
     const v = frame ? bodyVel(frame, t) : { x: 0, y: 0 };
@@ -473,7 +571,7 @@ export interface InputFrame {
 }
 
 export function bodyById(id: string): BodyDef {
-    const b = BODIES.find((x) => x.id === id);
+    const b = BY_ID.get(id);
     if (!b) throw new Error(`system: unknown body ${id}`);
     return b;
 }
@@ -488,6 +586,72 @@ export function angDiff(target: number, cur: number): number {
     return d;
 }
 
+// scratch for the gravity evaluators — single-threaded, so the predictor's
+// hundreds of steps per replan don't churn an object per evaluation
+let GAX = 0;
+let GAY = 0;
+const SUN_R = 88;
+
+/** Gravity at a point, written into (GAX, GAY): the sun always; the SOI
+ * body adds its own pull (never switches frames, so captures and
+ * slingshots are just ... orbits). Uniform-sphere interiors: gravity falls
+ * off linearly to zero at each body's center (real mass does this) — there
+ * are no collisions, so a ship that flies through a planet must not hit a
+ * 1/d^2 singularity. `tbl` (an ephemeris table) makes the SOI scan and the
+ * body positions table reads; without it the ephemeris is computed live. */
+function gravInto(gx: number, gy: number, t: number, tbl: EphemTable | null): void {
+    let ax = 0, ay = 0;
+    const r = Math.hypot(gx, gy);
+    if (r > 1) {
+        const ag = r < SUN_R ? (MU_SUN * r) / (SUN_R * SUN_R * SUN_R) : MU_SUN / (r * r);
+        ax -= (gx / r) * ag;
+        ay -= (gy / r) * ag;
+    }
+    const soi = tbl ? soiAtTable(tbl, gx, gy) : soiAt(gx, gy, t);
+    if (soi) {
+        const si = INDEX_OF.get(soi)!;
+        let bx: number, by: number;
+        if (tbl) {
+            bx = tbl.x[si];
+            by = tbl.y[si];
+        } else {
+            const p = bodyPos(soi, t);
+            bx = p.x;
+            by = p.y;
+        }
+        const dx = gx - bx, dy = gy - by;
+        const d = Math.hypot(dx, dy);
+        if (d > 1) {
+            const ab = d < soi.r ? (soi.mu * d) / (soi.r * soi.r * soi.r) : soi.mu / (d * d);
+            ax -= (dx / d) * ab;
+            ay -= (dy / d) * ab;
+        }
+        // SATELLITES: the parent's pull evaluated AT the satellite is the
+        // frame acceleration the patched frame is missing — the solar-frame
+        // integration drops it, and a landing orbit around a moon slings
+        // out within a single pass without it. Toward the parent: the moon
+        // falls that way, and the ship in the moon's frame falls with it.
+        const pi = PARENT_IDX[si];
+        if (pi >= 0) {
+            let fx: number, fy: number;
+            if (tbl) {
+                fx = tbl.x[pi] - bx;
+                fy = tbl.y[pi] - by;
+            } else {
+                const pp = bodyPos(BODIES[pi], t);
+                fx = pp.x - bx;
+                fy = pp.y - by;
+            }
+            const fd = Math.hypot(fx, fy) || 1;
+            const af = BODIES[pi].mu / (fd * fd);
+            ax += (fx / fd) * af;
+            ay += (fy / fd) * af;
+        }
+    }
+    GAX = ax;
+    GAY = ay;
+}
+
 /**
  * Advance the ship one frame: rotation, spool, thrust, gravity (sun + any
  * SOI, integrated inertially — the frame never switches, so SOI crossings
@@ -498,7 +662,7 @@ export function angDiff(target: number, cur: number): number {
  * leapfrog split (half kick, full drift, half kick): symmetric, so bound
  * orbits do not spiral. Torus wrap at the end.
  */
-export function stepShip(s: ShipState, input: InputFrame, dtRaw: number, t: number, maxDt: number = TUNE.DT_MAX): void {
+export function stepShip(s: ShipState, input: InputFrame, dtRaw: number, t: number, maxDt: number = TUNE.DT_MAX, tbl: EphemTable | null = null): void {
     const dt = Math.min(dtRaw, maxDt);
 
     // rotation: accel toward the stick, mild damping when hands-off
@@ -531,53 +695,17 @@ export function stepShip(s: ShipState, input: InputFrame, dtRaw: number, t: numb
     // frames, so captures and slingshots are just ... orbits). Uniform-sphere
     // interiors: gravity falls off linearly to zero at each body's center.
     // Leapfrog split (half kick, drift, half kick) — symmetric, so bound
-    // orbits do not spiral under the integrator.
-    const SUN_R = 88;
-    const gravAt = (gx: number, gy: number): { x: number; y: number } => {
-        let ax = 0, ay = 0;
-        const r = Math.hypot(gx, gy);
-        if (r > 1) {
-            const ag = r < SUN_R ? (MU_SUN * r) / (SUN_R * SUN_R * SUN_R) : MU_SUN / (r * r);
-            ax -= (gx / r) * ag;
-            ay -= (gy / r) * ag;
-        }
-        const soi = soiAt(gx, gy, t);
-        if (soi) {
-            const p = bodyPos(soi, t);
-            const dx = gx - p.x, dy = gy - p.y;
-            const d = Math.hypot(dx, dy);
-            if (d > 1) {
-                const ab = d < soi.r ? (soi.mu * d) / (soi.r * soi.r * soi.r) : soi.mu / (d * d);
-                ax -= (dx / d) * ab;
-                ay -= (dy / d) * ab;
-            }
-            // SATELLITES: the parent's pull evaluated AT the satellite is the
-            // frame acceleration the patched frame is missing — the solar-frame
-            // integration drops it, and a landing orbit around a moon slings
-            // out within a single pass without it. Toward the parent: the moon
-            // falls that way, and the ship in the moon's frame falls with it.
-            if (soi.parent !== 'sun') {
-                const parent = BODIES.find((q) => q.id === soi.parent);
-                if (parent) {
-                    const pp = bodyPos(parent, t);
-                    const fx = pp.x - p.x, fy = pp.y - p.y;
-                    const fd = Math.hypot(fx, fy) || 1;
-                    const af = parent.mu / (fd * fd);
-                    ax += (fx / fd) * af;
-                    ay += (fy / fd) * af;
-                }
-            }
-        }
-        return { x: ax, y: ay };
-    };
-    const half = gravAt(s.x, s.y);
-    s.vx += half.x * dt * 0.5;
-    s.vy += half.y * dt * 0.5;
+    // orbits do not spiral under the integrator. With an ephemeris table the
+    // SOI scan and body positions are table reads (the predictor's hot
+    // path); without one the ephemeris is computed live.
+    gravInto(s.x, s.y, t, tbl);
+    s.vx += GAX * dt * 0.5;
+    s.vy += GAY * dt * 0.5;
     s.x += s.vx * dt;
     s.y += s.vy * dt;
-    const full = gravAt(s.x, s.y);
-    s.vx += full.x * dt * 0.5;
-    s.vy += full.y * dt * 0.5;
+    gravInto(s.x, s.y, t, tbl);
+    s.vx += GAX * dt * 0.5;
+    s.vy += GAY * dt * 0.5;
 
     // wrap
     const w = wrapPos(s.x, s.y);
@@ -1087,66 +1215,100 @@ export interface PredPath {
 
 export function predictPath(s: ShipState, t: number, maxSec = 240): PredPath {
     const sim: ShipState = { ...s, av: 0, spool: 0 };
-    const NOIN: InputFrame = { rcs: { x: 0, y: 0 }, rotIn: 0, main: false };
     const pts: PredDot[] = [];
-    let acc = 0;
-    let acc2 = 0;
-    let prevX = sim.x, prevY = sim.y;
+    const DOT_PX = 14;        // arc spacing between emitted dots (the aim line)
+    const HORIZON_PX = 6000;  // arc budget — covers the widest view (zoom 0.3
+                              // diagonal is ~5000 px); dots past the view edge
+                              // were never visible, and the closures that
+                              // matter (SOI captures) close well inside this
+    const MAX_DT = 2;         // s — deep-space step: gravity there is so weak the
+                              // chord sags well under a pixel over the whole step
+    const MIN_DT = 0.2;       // s — the fine step inside a deep well
+    let acc = 0;              // arc since the last emitted dot
+    let acc2 = 0;             // total arc — the horizon accumulator
     let closed = false, escape = false;
-    const steps = Math.round(maxSec / 0.2);
+    let ti = t;
+    let dt = MIN_DT;
     // the closure reference is the first dot's frame and position — a
     // capture closes in whatever frame the path is drawn in
     let refSoi: string | null = null;
     let refRx = 0, refRy = 0;
     let refX = sim.x, refY = sim.y;
     let haveRef = false;
-    for (let i = 0; i < steps; i++) {
-        const ti = t + i * 0.2;
-        stepShip(sim, NOIN, 0.2, ti, 0.2);     // the predictor's clamp matches its
+    const steps = Math.round(maxSec / MIN_DT);
+    const tbl = buildEphem(t);
+    for (let i = 0; i < steps && ti - t < maxSec; i++) {
+        buildEphemInto(tbl, ti);               // one 12-body table per step — the old
+        // code re-derived the whole ephemeris (trig + linear scans) ~60x per step
+        const x0 = sim.x, y0 = sim.y;
+        stepShip(sim, NO_INPUT, dt, ti, dt, tbl);   // the predictor's clamp matches its
         // step so dynamics and ephemeris share ONE clock — at the live DT_MAX
         // the bodies raced 4x ahead of the ship and every preview breathed
-        acc += Math.hypot(sim.x - prevX, sim.y - prevY);
-        prevX = sim.x;
-        prevY = sim.y;
-        const soi = soiAt(sim.x, sim.y, ti);
-        if (acc >= 14) {
-            acc = 0;
-            const d: PredDot = { x: sim.x, y: sim.y, soi: soi ? soi.id : null, rx: 0, ry: 0 };
-            if (soi) {
-                const bp = bodyPos(soi, ti);
-                d.rx = sim.x - bp.x;
-                d.ry = sim.y - bp.y;
-            }
-            pts.push(d);
-            if (!haveRef) {
-                haveRef = true;
-                refSoi = d.soi;
-                refRx = d.rx;
-                refRy = d.ry;
-                refX = d.x;
-                refY = d.y;
-            } else if (d.soi !== null && d.soi === refSoi) {
-                // same SOI frame: compare relative positions
-                if (pts.length > 8 && Math.hypot(d.rx - refRx, d.ry - refRy) < 14) {
-                    closed = true;
-                    break;
+        ti += dt;
+        const segX = sim.x - x0, segY = sim.y - y0;
+        const segLen = Math.hypot(segX, segY);
+        acc += segLen;
+        acc2 += segLen;
+        // emit dots along the flown chord at DOT_PX arc spacing — the dt
+        // rule below holds the step's gravity sag under ~0.5 px, so linear
+        // pieces read as the true arc. SOI rows shift by `ahead` seconds,
+        // matching each dot's own time.
+        if (segLen > 0) {
+            const carry = acc - segLen;        // arc carried into this segment
+            let m = 1;
+            for (;;) {
+                const f = (m * DOT_PX - carry) / segLen;
+                if (f > 1) break;
+                const px = x0 + segX * f;
+                const py = y0 + segY * f;
+                const ahead = f * dt;
+                const soi = soiAtTable(tbl, px, py, ahead);
+                const d: PredDot = { x: px, y: py, soi: soi ? soi.id : null, rx: 0, ry: 0 };
+                if (soi) {
+                    const si = INDEX_OF.get(soi)!;
+                    d.rx = px - (tbl.x[si] + tbl.vx[si] * ahead);
+                    d.ry = py - (tbl.y[si] + tbl.vy[si] * ahead);
                 }
-            } else if (d.soi === null && refSoi === null) {
-                // solar frame: compare world positions
-                if (pts.length > 8 && Math.hypot(d.x - refX, d.y - refY) < 14) {
-                    closed = true;
-                    break;
+                pts.push(d);
+                if (!haveRef) {
+                    haveRef = true;
+                    refSoi = d.soi;
+                    refRx = d.rx;
+                    refRy = d.ry;
+                    refX = d.x;
+                    refY = d.y;
+                } else if (d.soi !== null && d.soi === refSoi) {
+                    // same SOI frame: compare relative positions
+                    if (pts.length > 8 && Math.hypot(d.rx - refRx, d.ry - refRy) < 14) {
+                        closed = true;
+                        break;
+                    }
+                } else if (d.soi === null && refSoi === null) {
+                    // solar frame: compare world positions
+                    if (pts.length > 8 && Math.hypot(d.x - refX, d.y - refY) < 14) {
+                        closed = true;
+                        break;
+                    }
                 }
+                m++;
             }
+            acc = carry + segLen - (m - 1) * DOT_PX;
         }
-        // escape: cumulative arc length walked past 2.5 torus-widths (the
-        // position wraps, so displacement alone would hide a ship leaving;
-        // any bound orbit accumulates far less arc than this)
-        acc2 += Math.hypot(sim.vx, sim.vy) * 0.2;
-        if (acc2 > 2.5 * TORUS) {
-            escape = true;
+        if (closed) break;
+        // ARC HORIZON: stop once the chain walks past the widest possible
+        // view. (The old 2.5-torus escape line integrated 82,500 px of arc —
+        // 30k+ dots at high speed — for a path no player could ever see the
+        // end of; `escape` stays in the interface, always false now.)
+        if (acc2 > HORIZON_PX) {
             break;
         }
+        // ADAPTIVE STEP: hold the chord's gravity sag under ~0.5 px —
+        // dt = sqrt(2*tol/a), clamped to [MIN_DT, MAX_DT]. The old fixed
+        // 0.2 s made the predictor integrate 1200 steps — ~19 ms p95 on
+        // potato — to draw one line; deep space now runs at MAX_DT.
+        gravInto(sim.x, sim.y, ti, tbl);
+        const amag = Math.hypot(GAX, GAY);
+        dt = Math.max(MIN_DT, Math.min(MAX_DT, Math.sqrt(1 / Math.max(amag, 1e-9))));
     }
     // PHASE-LOCK: a closed (captured) prediction re-anchors its dot chain to
     // the orbit's apoapsis — the farthest dot from its body — so the chain is

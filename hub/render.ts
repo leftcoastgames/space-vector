@@ -822,8 +822,10 @@ export function drawTargetBrackets(gfx: Phaser.GameObjects.Graphics, x: number, 
 /** The predicted path: platinumbelt solver dots — orange, arc-spaced,
  * twinkling, alpha fading along the path. Dots that were generated inside a
  * body's SOI are drawn in that SOI's frame (planet-relative), so a capture
- * reads as a closed ellipse riding along with the planet. */
-export function drawPrediction(gfx: Phaser.GameObjects.Graphics, pts: PredDot[], closed: boolean, t: number): void {
+ * reads as a closed ellipse riding along with the planet. Dots outside the
+ * view (plus margin) are skipped — the chain can run thousands of pixels
+ * past the frame edge. */
+export function drawPrediction(gfx: Phaser.GameObjects.Graphics, pts: PredDot[], closed: boolean, t: number, view: Phaser.Geom.Rectangle): void {
     const n = pts.length;
     // KERBAL RULE: a path that lives entirely in ONE SOI renders in that
     // SOI's frame — riding the body — so a circular orbit draws as a circle
@@ -834,15 +836,21 @@ export function drawPrediction(gfx: Phaser.GameObjects.Graphics, pts: PredDot[],
     const anchor = uniform ? bodyPos(bodyById(pts[0].soi!), t) : null;
     const at = (d: PredDot): { x: number; y: number } =>
         anchor ? { x: anchor.x + d.rx, y: anchor.y + d.ry } : { x: d.x, y: d.y };
+    const pad = 100;
+    const vx0 = view.x - pad, vy0 = view.y - pad;
+    const vx1 = view.x + view.width + pad, vy1 = view.y + view.height + pad;
+    let drawn = 0;
     for (let i = 0; i < n; i++) {
         const d = pts[i];
         const p = at(d);
+        if (p.x < vx0 || p.x > vx1 || p.y < vy0 || p.y > vy1) continue;
         const fade = 0.9 - (i / n) * 0.55;
         const tw = 0.55 + 0.45 * Math.abs(Math.sin(t0() * 3 + i * 1.7));
         gfx.fillStyle(0xff8800, fade * tw);
         gfx.fillCircle(p.x, p.y, 1.5);
+        drawn++;
     }
-    if (closed && n) {
+    if (closed && drawn) {
         const last = at(pts[n - 1]);
         gfx.lineStyle(1, 0x00ffcc, 0.5);
         gfx.strokeCircle(last.x, last.y, 8);

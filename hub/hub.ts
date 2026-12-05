@@ -6,10 +6,11 @@
 
 import {
     BODIES, TUNE, TORUS, wrapDelta, type Autopilot, type BodyDef, bodyById, bodyPos, bodyVel,
-    isCaptured, predictPath, spawnPoint, soiAt, stepShip, autopilotStep, tidalRate, angDiff,
+    isCaptured, isCapturedTable, predictPath, spawnPoint, soiAt, soiAtTable, stepShip, autopilotStep, tidalRate, angDiff,
     parkSnapshot, parkState, type Park,
     velocityServo, type InputFrame, type PredPath, type ShipState,
     inBelt, beltSpeed, beltTarget,
+    buildEphem, ephPos, ephVel,
 } from './system.js';
 import {
     drawBody, drawBelt, drawComet, drawEngineFlame, drawGravityWell, drawHull, drawMinimapDOM,
@@ -117,7 +118,7 @@ class HubScene extends Phaser.Scene {
     declare menuItems: HTMLElement[];
     declare fpsSmooth: number;
     declare rcsFired: RcsRecord[];
-    declare pred: PredPath & { replanT: number };
+    declare pred: PredPath & { replanT: number; soiNear: string[] };
     declare menuUsed: boolean;
     declare ctlLines: Array<{ id: string; el: HTMLElement; gone: boolean }>;
     declare _glyphFire: boolean;
@@ -167,7 +168,7 @@ class HubScene extends Phaser.Scene {
             this.perfPush('render', performance.now() - this._renderStart);
         });
         this.rcsFired = [];
-        this.pred = { pts: [], closed: false, escape: false, replanT: 0 };
+        this.pred = { pts: [], closed: false, escape: false, replanT: 0, soiNear: [] };
         this.menuUsed = false;
         this.ctlLines = [];
         this.ctlHintsGone = false;
@@ -1170,6 +1171,7 @@ class HubScene extends Phaser.Scene {
         this.perfPush('frame', delta);           // the raw rAF frame interval
         const dt = Math.min(delta / 1000, TUNE.DT_MAX);
         const t = Date.now() / 1000;
+        const eph = buildEphem(t);               // one ephemeris build per frame
         const pSim = performance.now();
         this.fpsSmooth += ((1000 / Math.max(delta, 1)) - this.fpsSmooth) * 0.05;
 
@@ -1241,8 +1243,8 @@ class HubScene extends Phaser.Scene {
         this.promptBody = null;
         let dockCandidate: BodyDef | null = null;
         for (const b of BODIES) {
-            const p = bodyPos(b, t);
-            const v = bodyVel(b, t);
+            const p = ephPos(eph, b);
+            const v = ephVel(eph, b);
             const d = Math.hypot(this.ship.x - p.x, this.ship.y - p.y);
             const relv = Math.hypot(this.ship.vx - v.x, this.ship.vy - v.y);
             if (b.kind === 'station') {
@@ -1257,7 +1259,7 @@ class HubScene extends Phaser.Scene {
                     const wx = (-this.ship.y / r) * w, wy = (this.ship.x / r) * w;
                     if (Math.hypot(this.ship.vx - wx, this.ship.vy - wy) < 40) this.promptBody = b;
                 }
-            } else if (isCaptured(b, this.ship.x, this.ship.y, this.ship.vx, this.ship.vy, t)) {
+            } else if (isCapturedTable(eph, b, this.ship.x, this.ship.y, this.ship.vx, this.ship.vy)) {
                 this.promptBody = b;               // capture = the play prompt;
                                                    // planets and moons no longer dock
             }
@@ -1325,17 +1327,17 @@ class HubScene extends Phaser.Scene {
                 this.toast('UNDOCKED');
             }
         } else if (this.matching) {
-            stepShip(this.ship, frame, dt, t);   // fly the match servo
+            stepShip(this.ship, frame, dt, t, TUNE.DT_MAX, eph);   // fly the match servo
         } else if (this.ap && this.ap.active) {
             // any movement input hands control back to the pilot, instantly
             if (!handsOff) {
                 this.ap = null;
                 this.toast('AUTOPILOT OFF');
-                stepShip(this.ship, frame, dt, t);
+                stepShip(this.ship, frame, dt, t, TUNE.DT_MAX, eph);
             } else {
                 // fast travel: the autopilot flies the ship
                 frame = autopilotStep(this.ship, this.ap, t, dt);
-                stepShip(this.ship, frame, dt, t);
+                stepShip(this.ship, frame, dt, t, TUNE.DT_MAX, eph);
                 if (!this.ap.active) {
                     const b = bodyById(this.ap.targetId);
                     this.toast(b.kind === 'belt' ? 'ARRIVED — PLATINUM BELT'
@@ -1343,14 +1345,14 @@ class HubScene extends Phaser.Scene {
                 }
             }
         } else {
-            stepShip(this.ship, frame, dt, t);
+            stepShip(this.ship, frame, dt, t, TUNE.DT_MAX, eph);
             // TIDAL LOCK: captured and completely hands-off — the nose
             // advances with the orbit, so its orientation stays fixed
             // RELATIVE TO THE ORBIT (prograde stays prograde all the way
             // around; the same lock the stations render with). Any input
             // resumes normal control instantly.
             if (handsOff) {
-                const soi = soiAt(this.ship.x, this.ship.y, t);
+                const soi = soiAtTable(eph, this.ship.x, this.ship.y);
                 if (soi) this.ship.angle += tidalRate(this.ship, soi, t) * dt;
             }
         }
@@ -1412,7 +1414,7 @@ class HubScene extends Phaser.Scene {
                 }
             }
             const gi = autopilotStep(g.ship, g.ap, t, dt);
-            stepShip(g.ship, gi, dt, t);
+            stepShip(g.ship, gi, dt, t, TUNE.DT_MAX, eph);
             g.trailT += dt;
             if (g.trailT > 0.4) {
                 g.trailT = 0;
@@ -1432,6 +1434,20 @@ class HubScene extends Phaser.Scene {
             this.pred.pts = pred.pts;
             this.pred.closed = pred.closed;
             this.perfPush('predict', performance.now() - pPred);
+            // SOI-DASH SET: which SOI boundaries sit near the ship or its
+            // predicted path. The chain only changes at replan, so the walk
+            // over every dot happens HERE — the old per-frame walk re-scanned
+            // all 12 bodies for every dot, every frame (plan §4.4).
+            const near = new Set<string>();
+            const check = (x: number, y: number): void => {
+                for (const b of BODIES) {
+                    const p = ephPos(eph, b);
+                    if (Math.hypot(x - p.x, y - p.y) < b.soi * 1.25) near.add(b.id);
+                }
+            };
+            check(this.ship.x, this.ship.y);
+            for (const d of this.pred.pts) check(d.x, d.y);
+            this.pred.soiNear = [...near];
         }
 
         this.perfPush('sim', performance.now() - pSim);
@@ -1472,24 +1488,16 @@ class HubScene extends Phaser.Scene {
         this.perfPush('sun', performance.now() - pm);
         pm = performance.now();
 
-        // SOI boundaries near the ship or its predicted path
-        const soiNear = new Set<string>();
-        const soiCheck = (x: number, y: number): void => {
-            for (const b of BODIES) {
-                const p = bodyPos(b, t);
-                if (Math.hypot(x - p.x, y - p.y) < b.soi * 1.25) soiNear.add(b.id);
-            }
-        };
-        soiCheck(this.ship.x, this.ship.y);
-        for (const d of this.pred.pts) soiCheck(d.x, d.y);
-        for (const id of soiNear) drawSoiDash(g, bodyById(id), t);
+        // SOI boundaries near the ship or its predicted path — computed at
+        // replan (this.pred.soiNear), not per frame
+        for (const id of this.pred.soiNear) drawSoiDash(g, bodyById(id), t);
 
         const soi = soiAt(this.ship.x, this.ship.y, t);
         if (soi) drawGravityWell(g, soi, t);
 
         // trajectory prediction (aim assist): orange twinkling dots, drawn in
         // the frame each dot was generated in (solar vs the SOI it crossed)
-        drawPrediction(g, this.pred.pts, this.pred.closed, t);
+        drawPrediction(g, this.pred.pts, this.pred.closed, t, cam.worldView);
         this.perfPush('pred', performance.now() - pm);
         pm = performance.now();
 
