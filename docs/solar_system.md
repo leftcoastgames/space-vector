@@ -340,8 +340,13 @@ with zero assets. Two colors per planet, taken from the game's own palette:
   own tighter bound). Other games have no DOM cap.
 - **Scores (client half implemented)**: game-over paths post
   `parent.postMessage({type:'sv:score', score})` to the hub (guarded by
-  `window.parent !== window`); the hub updates the game's localStorage best and the
-  ESC menu shows `YOU <best>` (same-origin read of each game's own key:
+  `window.parent !== window`) — exactly ONCE per run, only when the run beat
+  the stored best (no mid-play checkpoints: wave clears / lap-WON screens are
+  milestones, not the end of play). The hub rejects a post that would LOWER
+  the stored best (games persist their own key first — same origin — so the
+  hub's write is the idempotent second half), then records it in the personal
+  history and toasts `SCORE POSTED`. The ESC menu shows `YOU <best>`
+  (same-origin read of each game's own key:
   `lpHighScore`, `collisteroidsHighScore`, `pdHighScore`, `phixHighScore`). The
   `DAILY <server daily high>` half lands with `hubd` (phase 3). Dev serving:
   **every** local server aliases the live nginx routes from one table

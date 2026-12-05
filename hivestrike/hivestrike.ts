@@ -988,9 +988,9 @@ class HiveStrikeScene extends Phaser.Scene {
         this.add.text(W / 2, 420, 'PRESS R FOR THE NEXT LAP',
             { fontFamily: 'Courier New', fontSize: '14px', color: '#ffffff', letterSpacing: 2 })
             .setOrigin(0.5).setDepth(13);
-        try { localStorage.setItem('hiveStrikeHighScore', String(Math.max(this.highScore, this.score))); }
-        catch (e) { /* storage blocked — high score off */ }
-        if (this.score > this.highScore) this.highScore = this.score;
+        // the WON screen is MID-RUN (R: the next lap — score, ships, distance
+        // all carry), so it never touches the high score: the best is checked
+        // exactly once per run, on the end-of-play path (_gameOver)
     }
 
     // R on the WON screen: NOT a full restart — the next lap. Everything

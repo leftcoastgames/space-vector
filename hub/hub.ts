@@ -374,6 +374,11 @@ class HubScene extends Phaser.Scene {
             const g = this.overlayGame;
             if (!g || !g.bestKey || typeof e.data.score !== 'number' || !Number.isFinite(e.data.score)) return;
             const score = Math.round(e.data.score);
+            // a post may never LOWER the stored best. Games persist their own
+            // key first (same origin) — by the time the post arrives the key
+            // already equals the score, so equality is the normal case; only
+            // a strictly-lower post is rejected (docs §11).
+            if (score < this.bestFor(g)) return;
             try { localStorage.setItem(g.bestKey, String(score)); } catch (err) { /* storage off */ }
             this.recordScore(g, score);
             this.refreshMenu();

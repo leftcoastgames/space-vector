@@ -472,7 +472,6 @@ class PointDefenseScene extends Phaser.Scene {
         for (let b of this.batteries) if (b.alive) ammoLeft += b.missiles;
         let missileBonus = ammoLeft * AMMO_BONUS;
         this.score += buildingBonus + missileBonus;
-        this.saveHighScore();
         this.refreshHUD();
         this.bonusText.setText('WAVE ' + this.level + ' CLEAR\nBUILDING BONUS +' + buildingBonus + '\nMISSILE BONUS +' + missileBonus).setVisible(true);
         this.soundManager.playLevelClear();
@@ -497,6 +496,9 @@ class PointDefenseScene extends Phaser.Scene {
 
     triggerGameOver(): void {
         this.gameState = 'GAMEOVER';
+        // the ONLY high-score checkpoint (docs §11): once per run, at game
+        // over — wave clears must not save or post (that logged the best over
+        // and over mid-play on a record run)
         this.saveHighScore();
         this.refreshHUD();
         this.gameOverText.setVisible(true);
