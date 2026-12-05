@@ -63,8 +63,8 @@ for local dir → route → slot.
   numero's whole dock band (240+88 = 328) inside it (K13). Wells stay soft:
   `μ_p = 100·r_p²`.
 - **Not every game is a planet.**
-  - **PERILUNE is a MOON of planet 3** (orbit 620, SOI 230 nested inside the
-    planet's 860; `soiAt` resolves nesting by nearest containing body;
+  - **PERILUNE is a MOON of planet 3** (orbit 545, SOI 200 nested inside the
+    planet's 785; `soiAt` resolves nesting by nearest containing body;
     `bodyPos`/`bodyVel` compose the parent frame). The moon rides the OUTER part of
     the planet's SOI — the customization station sits inside it — and it is denser than the
     `100·r²` convention (`200·r²`) so its well dominates planet 3's tides and the
@@ -137,8 +137,9 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
 ## 6. Gravity — patched conics
 
 - Sun: `mu_sun` from the 24 h slot (section 4). Weak enough that a lazy pilot
-  drifts sunward slowly; a proximity alert + gentle auto-eject assist near the sun
-  (no death — this is a menu).
+  drifts sunward slowly; a proximity alert (SOLAR PROXIMITY) fires near the sun —
+  no death, and no auto-eject assist (that idea was cancelled: gravity there is
+  gentle and the uniform-sphere interior removes the singularity).
 - Planets: two-body `mu_p = 100·r_p²` inside a solved SOI (section 4 — no two
   planets' SOIs touch). Wells are soft on purpose: gravity at the target orbit sits
   an order of magnitude under the RCS (115 px/s²), so a thrusters-only capture can
@@ -151,8 +152,10 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
   Leapfrog split (half kick, drift, half kick) — symmetric, so bound
   orbits do not spiral.
   **Stations and the belt are massless** — they dock and host, they do not pull.
-- Camera: follows the ship, zooms out mildly with speed; inside an SOI it targets the
-  planet and draws fading gravity-well rings.
+- Camera: centers on the ship every frame and zooms out mildly with speed, drawing
+  fading gravity-well rings while an SOI governs gravity. (The ratified
+  "inside an SOI it targets the planet" was never built — ship-centered follow won;
+  amend here if that ever changes.)
 
 ## 7. Docking
 
@@ -181,10 +184,13 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
 
 ## 8. Fast travel (ESC menu)
 
-- ESC lists planets + station in orbital order (inner top): name, DAILY high, YOU best,
-  now-playing count. Selecting draws a compass arrow to the (moving) target and offers
-  **FAST TRAVEL**. Arrows + Enter also navigate the rows; flight keys stay live while
-  the menu is open.
+- ESC lists planets + stations in orbital order (inner top), NAME ROWS ONLY —
+  DAILY/YOU live on the planet board beside the selected planet, NOW PLAYING
+  awaits hubd, and the distance/ETA estimates were removed (the menu is a map,
+  not a planner). Unclaimed ("????") and unfinished planets wear COMING SOON —
+  navigable, not playable. Selecting brackets the (moving) target and offers
+  **FAST TRAVEL**. Arrows + Enter also navigate the rows; flight keys stay live
+  while the menu is open.
 - **The cadence** (executable spec, `fasttraveltest.mjs` F1-F16) — five phases, one
   commit each, in order: **burn** (main engine, nose steered so the *velocity vector*
   rides at the insertion point's lead position — the point on the near side of the
@@ -257,7 +263,9 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
 - Key `R` (pad: PING), same sound effect as platinumbelt (`sound.ts` ping), no gameplay
   purpose — pure cool.
 - Visual: an expanding circular sweep from the ship; planets, the station, and ghost
-  ships swept by the front get a phosphor highlight pulse + a brief label glow.
+  ships swept by the front get the platinum-belt treatment — the object's OWN LINES
+  shimmer (strokes lerp toward the accent, width +1, bright at the hit, decaying over
+  1.25 s with a fast flutter). No highlight circles, no label glow (cancelled).
 
 ## 10. Planet and station visuals (vector generators, deterministic)
 
@@ -267,11 +275,13 @@ Touch mirrors platinumbelt's drag-joystick + ENG model (section 12).
   rings, noise-jittered radial spikes, an anamorphic streak. When it swamps the
   camera (near the view center) a sensor wash bleeds over the frame and the
   **stars dim** by the same factor (`sunSwamp`).
-- **The belt**: 150 deterministic jagged rock outlines on individual Kepler
-  orbits, culled to the view — Platinum Belt's look with none of its physics.
-  The minimap draws the annulus as a faint band.
-- **The comet**: white ball + anti-sunward tail, length ∝ 1/d — grows near the
-  sun. Purely visual.
+- **The belt**: 260 deterministic jagged rock outlines + 500 dust motes on
+  individual Kepler orbits, culled to the view, baked to shared shape sprites —
+  Platinum Belt's look with none of its physics. The minimap draws the annulus
+  as a faint band.
+- **The comet**: baked gradient kit — a glowing white-blue core, an icy coma,
+  three fanned teardrop tail streaks and a dozen drifting motes; length ∝ 1/d —
+  grows near the sun. Purely visual; ≤ 18 additive quads, culled off-screen.
 
 Two generators, seeded by `hash(game id)` so every client renders identical planets
 with zero assets. Two colors per planet, taken from the game's own palette:
@@ -295,8 +305,9 @@ with zero assets. Two colors per planet, taken from the game's own palette:
   limb. 1-2 oval storms, kept on the disc; limb darkening. Reads as Jupiter/Uranus.
 - Inner half rocky, outer half gas giants (N=4, so 2 + 2). Each game's two colors are
   sampled from its own code (table above is the initial audit; re-audit on reskin).
-- Labels (scale-free): name, `DAILY <score>`, `YOU <best>`, NOW PLAYING names (<= 6,
-  `+n more`). Name label survives far zoom; details fade with distance.
+- Labels (scale-free): the name survives far zoom; a `DOCKED` sub-label rides
+  the docked station. DAILY/YOU live on the scale-free planet BOARD that flanks
+  the selected planet; NOW PLAYING names await hubd. Details fade with distance.
 
 ## 11. Game overlay
 
@@ -454,10 +465,12 @@ server via a `hubd` env flag so ghosts come from the real server). Used for the
 
 ## 17. Fallback — simple list mode
 
-The existing landing page stays served at `/list/` (linked as **SIMPLE LIST** in the
-hub corner and as `noscript` content). The hub falls back to it automatically on JS
-error, missing WebGL, `prefers-reduced-motion`, or a 15 s boot timeout. Nothing
-removes the list; the hub is additive.
+AS BUILT (2026-12-04): the CSS list site is served at `/list/` (linked as **SIMPLE
+LIST** in the hub corner), with `<noscript>` content and an automatic fallback on
+JS boot error, runtime error, missing WebGL, `prefers-reduced-motion`, or the 15 s
+boot watchdog — every fatal condition shows the reason for 2.5 s, then
+`location.replace`s to the list. Nothing removes the list; the hub is additive,
+and the old landing page stays up as the instant rollback (website_setup.md §9).
 
 ## 18. Repo layout and build
 
@@ -483,6 +496,15 @@ compose. Game index.html shims are part of each game's sources.
 | **2 — Games** | overlay + pause shim x4, shared touch pad (hub + each game), score posting, daily labels, station > Numero new tab, customization panel (names/colors) | play each game from its planet; pause/return; phone layout in both orientations |
 | **3 — People** | `hubd` presence, ghost rendering + trails, ghost generator (local + live), ergo + Kiwi + chat panel | two browsers see each other; ghosts; chat; ping highlights ghosts |
 | **4 — Ship** | deploy hub + hubd + ergo + kiwi, tunnel hostnames (`dunaway.io`, `irc.dunaway.io`), landing-page link | live at dunaway.io; fail-back works; solo + ghost modes verified live |
+
+Status (2026-12-04): **Phase 1 — shipped** (the sky, gated). **Phase 2 —
+shipped** (overlay + pause/visibility/focus/watchdog, shared pad, score posting
++ the YOU board, Numero tab, customization panel; DAILY awaits hubd). **Phase
+3 — not started** (hubd/presence/IRC — the hub runs solo + synthetic ghosts
+today). **Phase 4 — in progress**: the hub deploys with `./deploy.sh hub` into
+a `hub-web` container that also serves `/list/` (the fallback); the live
+go/no-go is the Cloudflare hostname flip `dunaway.io → http://hub-web:80`
+(rollback = flip back to `http://site`).
 
 ## 20. Automated tests (`tools/hub-devkit/`, Node, pure-TS sim)
 
@@ -564,6 +586,9 @@ compose. Game index.html shims are part of each game's sources.
 | overshoot fix | the flip is PREDICTED — `simulateBrake` flies the real brake forward (rotation, spool, gravity, SOI) and flips at the last safe moment with a turn-while-burning lead; the closed-form braking budget was incompatible with the rail-follower brake and dove every trip through the target (owner, 2026-11-30 handfly) |
 | brake handoff | CLOSE and SLOW (inside `HANDOFF_ALT` at under `HANDOFF_VR`) — the brake brakes to a crawl just short of the body; a hot handoff sheds on the main inside the insert; the station hold pushes a deep dip back out (owner, 2026-11-30 handfly) |
 | hub potato pass | the hub ships ONE code truth tuned for light hardware — measured (4x CPU + software GL, per-scene calibration probes): predictor rebuilt on ephemeris tables (one 12-body build ~24 trig per frame/step; parents pre-resolved, no BODIES.find in bodyPos) + ADAPTIVE STEP (deep space 2 s, wells 0.2 s, chord sag < 0.5 px) + a 6000 px ARC HORIZON replacing the 82.5 kpx escape line (30k+ dots at speed); sim p95 19 -> ~1 ms. Rigid art (rocky/gas/stations) baked to textures via generateTexture, placed as Images (rocky rims still face the sun via rotation; gas band-wave drift + storm wander static — the recorded concession); belt rocks/motes are shape sprites with Kepler params precomputed; bodies culled off-view; antialias OFF (measured, no visible aliasing in the dark art); the render loop PARKS while a game overlay covers the scene; DOM refs cached, HUD/prompt write-on-change, minimap + menu at 10 Hz. NO adaptive quality governor, no ?quality flags — constant for every machine. Gate: `tools/hub-devkit/harness/perftest.mjs --gate` — potato 30 fps floor everywhere (frame p95 <= 50 vsync-quantized), overlay must be parked. Potato: 19.5-25.6 -> 32.8-57.7 fps; baseline 43.6-59.6 -> 52.3-59.6 (owner, 2026-12-04) |
+| ping shimmer | the hub ping now uses the platinum-belt vocabulary — the ring sweeps and the PASSED OBJECT'S OWN LINES light up (strokes lerp toward the accent, width +1.2, bright at the hit, decaying 1.25 s, fast flutter); highlight circles deleted (bodies + ghosts); hull lines light toward white. Fills never shimmer (lines, not a wash) (owner, 2026-12-04) |
+| hub front door + fallback | dunaway.io serves the hub; the plain CSS site moves to /list/ (SIMPLE LIST + noscript + the automatic fallback target). hub-web (nginx:alpine) mounts the hub files, its conf.d server block (hub/nginx.conf — same-origin game-route proxying for the overlay iframes), and the site at /srv/list; deploy.sh hub rsyncs both and smoke-checks /, /list/, /lunp/, /phix/. Cloudflare flip: dunaway.io -> http://hub-web:80; rollback = back to http://site (the old container stays up). Fallback structure: prefers-reduced-motion, missing WebGL, boot try/catch, the 15 s watchdog, and runtime error/unhandledrejection ALL show the reason for 2.5 s then location.replace to the list (owner, 2026-12-04) |
+| COMING SOON standardized | the four ?????? ghost planets carry soon: true — same dimmed menu row + COMING SOON toast as regolith/hivestrike (both stay unwired until finished); the dead 'game view arrives in phase 2' branch deleted. Small specs CANCELLED: sun auto-eject assist (alert only), SOI camera targeting (ship-centered follow stands), ping label glow (line shimmer stands), generator golden-digest test (deterministic by construction) (owner, 2026-12-04) |
 
 ## 22. Later / out of scope
 

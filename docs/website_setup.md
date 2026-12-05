@@ -98,6 +98,8 @@ Admin UI: https://admin.dunaway.io (Portainer).
 | `regolith/` | `~/opt/web/regolith` | `rego-web` | https://rego.dunaway.io | live (unlisted) |
 | `hivestrike/` | `~/opt/web/hivestrike` | `hist-web` | https://hist.dunaway.io | live (unlisted) |
 | `site/` | `~/opt/web/site` | `site` | https://dunaway.io | live |
+| `hub/` | `~/opt/web/hub` | `hub-web` | https://dunaway.io (**the SOLAR SYSTEM front door**) | **the hub** — see §9 |
+| — | `~/opt/web/site` served by **hub-web** at `/list/` | — | https://dunaway.io/list/ | the plain list (the fallback) |
 
 Note the **naming asymmetry** — folder ≠ container ≠ hostname. This is baked
 into `deploy.sh`'s `GAMES=()` table:
@@ -123,7 +125,7 @@ lives on Cloudflare's side, not on the server). Snapshot:
 
 | # | Hostname | Destination | Notes |
 |---|---|---|---|
-| 1 | `dunaway.io` | `http://site` | landing page |
+| 1 | `dunaway.io` | `http://hub-web` | **the SOLAR SYSTEM hub** (was `http://site` — the plain site moved to `/list/`, served by hub-web from `~/opt/web/site`; rollback = point this rule back at `http://site`, the old container stays up) |
 | 2 | `git.dunaway.io` | `http://gitea:3000` | Gitea (git hosting) |
 | 3 | `admin.dunaway.io` | `https://portainer:9443` | Portainer — speaks its own TLS |
 | 4 | `box.dunaway.io` | `http://box:8000` | box project |
@@ -147,7 +149,8 @@ public hostname → service `http://<container>:80`.
 ./deploy.sh list                   # the deployment map
 ./deploy.sh <game>                 # one game: phix pointdefense perilune platinumbelt regolith hivestrike
 ./deploy.sh site                   # landing page + force-recreate the site container
-./deploy.sh all                    # every game, then the site
+./deploy.sh hub                    # the SOLAR SYSTEM hub + its nginx conf (see §9)
+./deploy.sh all                    # every game, then the site, then the hub
 ./deploy.sh --dry-run <target>     # rsync preview; changes nothing anywhere
 ./deploy.sh --no-build <target>    # ship the existing deploy/ staging as-is
 ```
@@ -238,3 +241,33 @@ build step.
   `~/opt/web/lunarpatrol`, the tile badges, the `.icon.lunp` CSS classes, and
   the `lp*` localStorage keys all keep their lunp/lp letters on purpose —
   the rename went skin-deep by design.
+
+---
+
+## 9. The SOLAR SYSTEM hub (the front door)
+
+`dunaway.io` serves the hub (`deploy/hub/`, staged by `tools/build.mjs`),
+with the plain CSS site kept underneath it as the fallback:
+
+- **`hub-web`** (nginx:alpine, network `web`) mounts three things read-only:
+  `~/opt/web/hub` → the hub files at `/`, `~/opt/web/hub-nginx` → its
+  `conf.d` (the server block, `hub/nginx.conf` in the sources), and
+  `~/opt/web/site` → `/srv/list` (the plain site, served at **`/list/`** —
+  the SIMPLE LIST target and the automatic no-JS / reduced-motion /
+  boot-failure fallback).
+- **Same-origin game routes**: the hub's overlay iframes load
+  `/lunp/ /cola/ /pdef/ /phix/ /rego/ /hist/`, which hub-web reverse-proxies
+  onto the game containers (request-time Docker DNS, so a down game
+  container never blocks nginx startup). Same-origin is what lets the hub
+  drive the games' pause shim and read their scores.
+- **deploy.sh hub**: rsyncs `deploy/hub/` + `deploy/hub-nginx/`, creates the
+  container if missing, otherwise `nginx -s reload` (the conf is a directory
+  mount), then smoke-checks `/`, `/list/`, and two proxied routes inside the
+  container. `deploy.sh all` = every game, then the site, then the hub.
+- **Cloudflare (owner action, one edit)**: public hostname `dunaway.io`
+  changes from `http://site` → `http://hub-web:80`. **Rollback** = point the
+  rule back at `http://site` — the old landing-page container stays up and
+  untouched, so the rollback is instant and complete.
+- **Local dev**: `./serve.sh` serves `deploy/` — the hub at `/hub/`, the
+  list at `/site/`, games at their own folders (the same route table,
+  `tools/routes.mjs`).

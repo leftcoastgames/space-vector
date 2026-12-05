@@ -14,11 +14,13 @@
 # Usage:
 #   ./deploy.sh list                    # show the deployment map
 #   ./deploy.sh <game>                  # deploy one game
+#   ./deploy.sh hub                     # the SOLAR SYSTEM (dunaway.io front door)
 #   ./deploy.sh site                    # deploy landing page + recreate its container
 #   ./deploy.sh all                     # every game, then the site
 #   ./deploy.sh --dry-run <target>      # rsync preview only; changes nothing
 #
 # Games: phix pointdefense perilune platinumbelt regolith hivestrike
+# Plus:  site (the CSS list — the fallback) and hub (the SOLAR SYSTEM)
 
 set -euo pipefail
 
@@ -156,6 +158,47 @@ deploy_site() {
   echo "    verify: ${SITE_URL} returned ${code:-?} — check the page on the device you test with."
 }
 
+# The SOLAR SYSTEM hub: dunaway.io/ + /list/ (the plain site — the fallback)
+# + the game routes reverse-proxied same-origin for the overlay iframes
+# (hub/nginx.conf is the server block; hub-web mounts three things read-only:
+# the hub files, the conf.d dir, and the site as /srv/list).
+deploy_hub() {
+  git_announce
+  ensure_built
+  echo "==> deploy/hub -> ${HOST}:${REMOTE_WEB}/hub/"
+  rsync -av --delete ${DRY_RUN:+--dry-run} --exclude '.*' \
+    "${LOCAL_ROOT}/deploy/hub/" "${HOST}:${REMOTE_WEB}/hub/"
+  echo "==> deploy/hub-nginx -> ${HOST}:${REMOTE_WEB}/hub-nginx/"
+  rsync -av --delete ${DRY_RUN:+--dry-run} --exclude '.*' \
+    "${LOCAL_ROOT}/deploy/hub-nginx/" "${HOST}:${REMOTE_WEB}/hub-nginx/"
+  if [ -n "$DRY_RUN" ]; then
+    echo "    (dry run) container hub-web left untouched"
+    return
+  fi
+  if ssh "$HOST" "docker inspect 'hub-web' >/dev/null 2>&1"; then
+    echo "    container hub-web already running — nginx -s reload (re-reads conf.d)"
+    ssh "$HOST" "docker exec 'hub-web' nginx -s reload"
+  else
+    echo "    creating container hub-web (nginx:alpine on the web network)..."
+    ssh "$HOST" "docker run -d --name 'hub-web' --restart unless-stopped --network web \
+      -v '${REMOTE_WEB_ABS}/hub:/usr/share/nginx/html:ro' \
+      -v '${REMOTE_WEB_ABS}/hub-nginx:/etc/nginx/conf.d:ro' \
+      -v '${REMOTE_WEB_ABS}/site:/srv/list:ro' \
+      nginx:alpine"
+  fi
+  echo "    smoke checks: hub index, /list/, and two proxied game routes..."
+  for path in / /list/ /lunp/ /phix/; do
+    if ssh "$HOST" "docker exec 'hub-web' wget -q -O /dev/null 'http://127.0.0.1${path}'"; then
+      echo "    ${path} -> ok"
+    else
+      echo "    ERROR: hub-web cannot serve ${path} — check hub-nginx/default.conf" >&2
+      exit 1
+    fi
+  done
+  echo "    Cloudflare: public hostname dunaway.io -> http://hub-web:80 (docs/website_setup.md section 4)."
+  echo "    Rollback: point dunaway.io back at http://site — the old landing page container stays up."
+}
+
 print_map() {
   printf '%-14s %-18s %-20s %s\n' 'SOURCE DIR' 'DEPLOY/' 'CONTAINER' 'URL'
   for spec in "${GAMES[@]}"; do
@@ -163,6 +206,8 @@ print_map() {
     printf '%-14s %-18s %-20s %s\n' "$d" "$r" "$c" "$u"
   done
   printf '%-14s %-18s %-20s %s\n' 'site' 'site' 'site' "$SITE_URL"
+  printf '%-14s %-18s %-20s %s\n' 'hub' 'hub + hub-nginx' 'hub-web' "$SITE_URL (the SOLAR SYSTEM)"
+  printf '%-14s %-18s %-20s %s\n' '' '' '' "$SITE_URL/list/ (the plain site, served by hub-web)"
 }
 
 usage() {
@@ -172,7 +217,8 @@ Deploy macros for the SPACE_VECTOR arcade -> home lab (ssh alias: server).
   ./deploy.sh list                   show the deployment map
   ./deploy.sh <game>                 deploy one game
   ./deploy.sh site                   deploy the landing page + reload nginx
-  ./deploy.sh all                    every game, then the site
+  ./deploy.sh hub                    deploy the SOLAR SYSTEM hub + its nginx conf
+  ./deploy.sh all                    every game, then the site, then the hub
   ./deploy.sh --dry-run <target>     rsync preview only; changes nothing
   ./deploy.sh --no-build <target>    ship the existing deploy/ staging as-is
 
@@ -196,6 +242,10 @@ case "${1:-}" in
       deploy_game "$d" "$r" "$c" "$u"
     done
     deploy_site
+    deploy_hub
+    ;;
+  hub)
+    deploy_hub
     ;;
   phix|pointdefense|perilune|platinumbelt|regolith|hivestrike)
     for spec in "${GAMES[@]}"; do

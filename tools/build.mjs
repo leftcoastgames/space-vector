@@ -71,7 +71,9 @@ for (const dir of games) {
     let assets = 0;
     for (const f of readdirSync(srcDir)) {
         const p = join(srcDir, f);
-        if (isBuildInput(f) || !statSync(p).isFile()) continue;
+        // the hub's nginx.conf ships via deploy/hub-nginx (the container's
+        // conf.d mount) — never inside the publicly served html root
+        if ((dir === 'hub' && f === 'nginx.conf') || isBuildInput(f) || !statSync(p).isFile()) continue;
         copyFileSync(p, join(outDir, f));
         assets++;
     }
@@ -118,6 +120,17 @@ if (failed === 0 && games.length === GAMES.length) {
         n++;
     }
     console.log(`deploy/site          ${n} files   (${'site'}/ -> verbatim copy)`);
+}
+
+// hub-nginx/ ships verbatim (the hub-web container's conf.d mount — the
+// dunaway.io server block: hub files at /, the list at /list/, the game
+// routes reverse-proxied same-origin for the overlay iframes)
+if (failed === 0 && games.length === GAMES.length) {
+    const nginxOut = join(DEPLOY, 'hub-nginx');
+    rmSync(nginxOut, { recursive: true, force: true });
+    mkdirSync(nginxOut, { recursive: true });
+    copyFileSync(join(ROOT, 'hub', 'nginx.conf'), join(nginxOut, 'default.conf'));
+    console.log('deploy/hub-nginx     1 file     (hub/nginx.conf -> default.conf)');
 }
 
 console.log(failed ? `RESULT: FAIL (${failed} target(s))` : `RESULT: PASS — deploy/ staged (${games.length} game(s)${games.length === GAMES.length ? ' + site' : ''})`);

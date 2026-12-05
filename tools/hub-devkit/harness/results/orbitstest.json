@@ -75,7 +75,7 @@
     {
       "name": "K5 spawn: planet-3 circular orbit, station in view, moon clear, stable 10 min",
       "pass": true,
-      "detail": "k5: drift 0.03%, station 255, moon min 305"
+      "detail": "k5: drift 0.03%, station 201, moon min 305"
     },
     {
       "name": "K6 eight planets, R_MAX 22000",

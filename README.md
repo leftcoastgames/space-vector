@@ -15,6 +15,7 @@ SPACE_VECTOR, a single game built from these arcade cabinets
 | `regolith/` | Regolith | http://localhost:8000/regolith/ | https://rego.dunaway.io (live, unlisted) |
 | `hivestrike/` | Hive Strike | http://localhost:8000/hivestrike/ | https://hist.dunaway.io (live, unlisted) |
 | `site/` | Landing page | http://localhost:8000/ | https://dunaway.io |
+| `hub/` | **SOLAR SYSTEM — the hub** | http://localhost:8000/hub/ | https://dunaway.io (deploy: `./deploy.sh hub`; the list site serves as `/list/`) |
 
 "Live, unlisted" = deployed at its public URL but not on the landing page yet.
 Tiles are added one at a time as games get code-locked: uncomment its cell in
