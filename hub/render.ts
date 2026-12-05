@@ -28,6 +28,35 @@ function darken(rgb: number, keep: number): number {
     return (r << 16) | (g << 8) | b;
 }
 
+// ------------------------------------------------------ ping shimmer ---
+// Platinum Belt's ping vocabulary: the ring sweeps, and whatever it passes
+// gets its OWN LINES lit — bright at the hit, decaying over PING_FLASH, with
+// a fast flutter on top (the shimmer). Strokes lerp toward the body's accent
+// and gain a hair of width; fills stay put, so it reads as the object's
+// lines lighting up, not a wash over the sprite. drawBody sets
+// SHIM/SHIM_ACCENT per body and the body's art functions call ls() for every
+// lineStyle (bake paths never set SHIM, so textures are untouched).
+
+const PING_FLASH = 1.25;               // s — matches platinumbelt's flashTime
+let SHIM = 0;                          // 0..1 shimmer, set per body draw
+let SHIM_ACCENT = 0xffffff;            // the body's accent to lerp toward
+
+function ls(gfx: Phaser.GameObjects.Graphics, width: number, color: number, alpha: number): void {
+    if (SHIM <= 0) {
+        gfx.lineStyle(width, color, alpha);
+        return;
+    }
+    const s = SHIM * (0.75 + 0.25 * Math.sin(t0() * 26));
+    gfx.lineStyle(width + s * 1.2, lerpNumColor(color, SHIM_ACCENT, s * 0.8), Math.min(1, alpha + s * 0.45));
+}
+
+function lerpNumColor(a: number, b: number, m: number): number {
+    const r = Math.round(((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * m);
+    const g = Math.round(((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * m);
+    const bl = Math.round((a & 255) + ((b & 255) - (a & 255)) * m);
+    return (r << 16) | (g << 8) | bl;
+}
+
 // ---------------------------------------------------- planet geometry ---
 
 interface Crater { a: number; d: number; r: number }
@@ -167,20 +196,20 @@ function drawRocky(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy:
         const cr = c.r * b.r;
         gfx.fillStyle(0x000000, 0.34);
         gfx.fillCircle(px, py, cr);
-        gfx.lineStyle(1.5, accent, 0.75);
+        ls(gfx, 1.5, accent, 0.75);
         gfx.beginPath();
         gfx.arc(px, py, cr, sunAng - 1.15, sunAng + 1.15);
         gfx.strokePath();
-        gfx.lineStyle(1, 0x000000, 0.4);
+        ls(gfx, 1, 0x000000, 0.4);
         gfx.beginPath();
         gfx.arc(px, py, cr, sunAng + Math.PI - 0.9, sunAng + Math.PI + 0.9);
         gfx.strokePath();
     }
     // limb: dark edge along the ACTUAL silhouette polygon (a circle would cut
     // across the bumps) + a hair of accent light on the sun side
-    gfx.lineStyle(2, 0x000000, 0.5);
+    ls(gfx, 2, 0x000000, 0.5);
     gfx.strokePoints(pts as unknown as Phaser.Math.Vector2[], true, false);
-    gfx.lineStyle(1, accent, 0.3);
+    ls(gfx, 1, accent, 0.3);
     gfx.beginPath();
     gfx.arc(cx, cy, b.r * 0.985 - 0.5, sunAng - 1.4, sunAng + 1.4);
     gfx.strokePath();
@@ -243,7 +272,7 @@ function drawGas(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: n
         gfx.fillEllipse(cx + sx, cy + sy, s.rx * 2 * r, s.ry * 2 * r);
     });
     // limb darkening
-    gfx.lineStyle(2, 0x000000, 0.4);
+    ls(gfx, 2, 0x000000, 0.4);
     gfx.strokeCircle(cx, cy, r);
 }
 
@@ -271,7 +300,7 @@ function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
         ];
         gfx.fillStyle(dark, 1);
         gfx.fillPoints(q as unknown as Phaser.Math.Vector2[], true);
-        gfx.lineStyle(1.5, accent, 0.9);
+        ls(gfx, 1.5, accent, 0.9);
         gfx.strokePoints(q as unknown as Phaser.Math.Vector2[], true, false);
     };
     // outer wings: 2 tall panels per quadrant (a 2-column pair, split by the
@@ -298,11 +327,11 @@ function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
         const q = hexPts.map(([hx, hy]) => at(hcx + hx * hr, hcy + hy * hr));
         gfx.fillStyle(hexFill, 1);
         gfx.fillPoints(q as unknown as Phaser.Math.Vector2[], true);
-        gfx.lineStyle(1.2, accent, 0.8);
+        ls(gfx, 1.2, accent, 0.8);
         gfx.strokePoints(q as unknown as Phaser.Math.Vector2[], true, false);
     };
     // the truss: two rails with cross-gussets, full span
-    gfx.lineStyle(1.5, ink, 1);
+    ls(gfx, 1.5, ink, 1);
     for (const ry of [-0.09, 0.09]) {
         const a0 = at(-3.1 * r, ry * r);
         const a1 = at(3.1 * r, ry * r);
@@ -311,7 +340,7 @@ function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
         gfx.lineTo(a1.x, a1.y);
         gfx.strokePath();
     }
-    gfx.lineStyle(1, accent, 0.5);
+    ls(gfx, 1, accent, 0.5);
     for (const gx of [-2.8, -1.6, 1.6, 2.8]) {
         const g0 = at(gx * r, -0.09 * r);
         const g1 = at(gx * r, 0.09 * r);
@@ -339,14 +368,14 @@ function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
     ];
     gfx.fillStyle(dark, 1);
     gfx.fillPoints(cross as unknown as Phaser.Math.Vector2[], true);
-    gfx.lineStyle(1.5, accent, 0.9);
+    ls(gfx, 1.5, accent, 0.9);
     gfx.strokePoints(cross as unknown as Phaser.Math.Vector2[], true, false);
     // hex core: the main mass, echoing the lattice wings
     {
         const q = hexPts.map(([hx, hy]) => at(hx * 0.34 * r, hy * 0.34 * r));
         gfx.fillStyle(dark, 1);
         gfx.fillPoints(q as unknown as Phaser.Math.Vector2[], true);
-        gfx.lineStyle(2, accent, 1);
+        ls(gfx, 2, accent, 1);
         gfx.strokePoints(q as unknown as Phaser.Math.Vector2[], true, false);
     }
     // a circle module offset along the stack + a small keel rect below
@@ -354,7 +383,7 @@ function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
         const p = at(0.22 * r, 0.16 * r);
         gfx.fillStyle(darken(ink, 0.45), 1);
         gfx.fillCircle(p.x, p.y, 0.18 * r);
-        gfx.lineStyle(1.5, accent, 0.85);
+        ls(gfx, 1.5, accent, 0.85);
         gfx.strokeCircle(p.x, p.y, 0.18 * r);
     }
     {
@@ -365,7 +394,7 @@ function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
         ];
         gfx.fillStyle(dark, 1);
         gfx.fillPoints(keel as unknown as Phaser.Math.Vector2[], true);
-        gfx.lineStyle(1.5, accent, 0.8);
+        ls(gfx, 1.5, accent, 0.8);
         gfx.strokePoints(keel as unknown as Phaser.Math.Vector2[], true, false);
     }
     // greeble dots across the hex core
@@ -378,7 +407,7 @@ function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
     const eye = at(0, -0.34 * r);
     gfx.fillStyle(accent, 1);
     gfx.fillCircle(eye.x, eye.y, r * 0.1);
-    gfx.lineStyle(1, accent, 0.5);
+    ls(gfx, 1, accent, 0.5);
     gfx.strokeCircle(eye.x, eye.y, r * 0.16);
 }
 
@@ -406,7 +435,7 @@ function drawNumeroStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
         const rot = (i % 2 ? -1 : 1) * lock * (0.4 + i * 0.1);
         const rMid = r * 0.85;                   // band centerline
         const band = r * 0.3;                    // band thickness
-        gfx.lineStyle(band, col, 1);
+        ls(gfx, band, col, 1);
         gfx.strokeCircle(px, 0, rMid);
         // counter-rotating tick dots on the band's centerline
         gfx.fillStyle(ink, 0.9);
@@ -415,7 +444,7 @@ function drawNumeroStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
             gfx.fillCircle(px + Math.cos(a) * rMid, Math.sin(a) * rMid, 1.6);
         }
         // crisp outer edge line
-        gfx.lineStyle(1, col, 0.7);
+        ls(gfx, 1, col, 0.7);
         gfx.strokeCircle(px, 0, rMid + band * 0.5);
     }
     // the only marker: a small dock dot at the front ring's hub
@@ -487,17 +516,18 @@ export function bakeBody(scene: Phaser.Scene, b: BodyDef, key: string): BodyArt 
 }
 
 /** Draw one body at its UTC position; returns that position. The belt is a
- * place, not a drawable body — its rocks render separately (drawBelt). */
-export function drawBody(gfx: Phaser.GameObjects.Graphics, b: BodyDef, t: number, highlight: number): { x: number; y: number } {
+ * place, not a drawable body — its rocks render separately (drawBelt).
+ * `flash` is ping-shimmer seconds (PING_FLASH at the hit, decaying to 0) —
+ * the body draws through the Graphics path so its own lines shimmer. */
+export function drawBody(gfx: Phaser.GameObjects.Graphics, b: BodyDef, t: number, flash = 0): { x: number; y: number } {
     const p = bodyPos(b, t);
     if (b.kind === 'belt') return p;
+    SHIM = flash > 0 ? Math.min(1, flash / PING_FLASH) : 0;
+    SHIM_ACCENT = colorNum(b.colors[1]);
     if (b.kind === 'station') drawStation(gfx, b, p.x, p.y, t);
     else if (b.kind === 'gas') drawGas(gfx, b, p.x, p.y, t, geomFor(b) as GasGeom);
     else drawRocky(gfx, b, p.x, p.y, t, geomFor(b) as RockyGeom);
-    if (highlight > 0) {
-        gfx.lineStyle(2, colorNum(b.colors[1]), 0.3 + 0.5 * highlight);
-        gfx.strokeCircle(p.x, p.y, b.r + 8 + 6 * (1 - highlight));
-    }
+    SHIM = 0;
     return p;
 }
 
@@ -873,14 +903,20 @@ export function rcsPortsFor(x: number, y: number, angle: number, dirX: number, d
         .slice(0, 2);
 }
 
-/** Draw the hull exactly like cola: wireframe chevron + two barrel pips. */
-export function drawHull(gfx: Phaser.GameObjects.Graphics, x: number, y: number, angle: number, color: string, ghost: boolean): void {
+/** Draw the hull exactly like cola: wireframe chevron + two barrel pips.
+ * `flash` is ping-shimmer seconds — the phosphor lines light toward white. */
+export function drawHull(gfx: Phaser.GameObjects.Graphics, x: number, y: number, angle: number, color: string, ghost: boolean, flash = 0): void {
     const c = Math.cos(angle), s = Math.sin(angle);
     const toWorld = (p: number[]): { x: number; y: number } => ({
         x: x + (p[0] * c - p[1] * s),
         y: y + (p[0] * s + p[1] * c),
     });
-    gfx.lineStyle(ghost ? 1.5 : 2, colorNum(color), ghost ? 0.55 : 1);
+    if (flash > 0) {
+        const k = Math.min(1, flash / PING_FLASH) * (0.78 + 0.22 * Math.sin(t0() * 26));
+        gfx.lineStyle((ghost ? 1.5 : 2) + k * 1.6, lerpNumColor(colorNum(color), 0xffffff, k), Math.min(1, (ghost ? 0.55 : 1) + k * 0.45));
+    } else {
+        gfx.lineStyle(ghost ? 1.5 : 2, colorNum(color), ghost ? 0.55 : 1);
+    }
     const pts = SHIP_PTS.map(toWorld);
     for (let i = 0; i < pts.length; i++) {
         const a = pts[i], b = pts[(i + 1) % pts.length];

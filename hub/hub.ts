@@ -88,6 +88,9 @@ function makeGhost(i: number, t: number): Ghost {
     };
 }
 
+// ping shimmer seconds (set at the hit; matches render.ts's PING_FLASH)
+const PING_FLASH_S = 1.25;
+
 class HubScene extends Phaser.Scene {
     declare input2: HubInput;
     declare snd: HubSound;
@@ -1506,15 +1509,15 @@ class HubScene extends Phaser.Scene {
             for (const b of BODIES) {
                 const p = bodyPos(b, t);
                 const d = Math.hypot(p.x - this.ping.x, p.y - this.ping.y);
-                if (Math.abs(d - this.ping.r) < 60) this.bodyHighlight.set(b.id, 1);
+                if (Math.abs(d - this.ping.r) < 60) this.bodyHighlight.set(b.id, PING_FLASH_S);
             }
             for (const g of this.ghosts) {
                 const d = Math.hypot(g.ship.x - this.ping.x, g.ship.y - this.ping.y);
-                if (Math.abs(d - this.ping.r) < 60) (g as { hl?: number }).hl = 1;
+                if (Math.abs(d - this.ping.r) < 60) (g as { hl?: number }).hl = PING_FLASH_S;
             }
         }
         for (const [id, v] of this.bodyHighlight) {
-            const nv = v - 1.1 * dt;
+            const nv = v - dt;
             if (nv <= 0) this.bodyHighlight.delete(id);
             else this.bodyHighlight.set(id, nv);
         }
@@ -1539,7 +1542,7 @@ class HubScene extends Phaser.Scene {
                 if (g.trail.length > 36) g.trail.shift();
             }
             const hl = (g as { hl?: number }).hl || 0;
-            if (hl > 0) (g as { hl?: number }).hl = hl - 1.1 * dt;
+            if (hl > 0) (g as { hl?: number }).hl = hl - dt;
         }
 
         // trajectory prediction cache (recomputed ~7 Hz)
@@ -1713,12 +1716,7 @@ class HubScene extends Phaser.Scene {
 
         for (const gh of this.ghosts) {
             drawTrail(g, gh.trail, gh.color);
-            drawHull(g, gh.ship.x, gh.ship.y, gh.ship.angle, gh.color, true);
-            const hl = (gh as { hl?: number }).hl || 0;
-            if (hl > 0) {
-                g.lineStyle(2, 0x00ffcc, hl * 0.8);
-                g.strokeCircle(gh.ship.x, gh.ship.y, 26);
-            }
+            drawHull(g, gh.ship.x, gh.ship.y, gh.ship.angle, gh.color, true, (gh as { hl?: number }).hl || 0);
         }
 
         if (this.ping.active) drawPing(g, this.ping.x, this.ping.y, this.ping.r, Math.max(0, 0.8 - this.ping.r / 2600));
