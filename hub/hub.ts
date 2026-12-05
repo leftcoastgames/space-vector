@@ -551,6 +551,27 @@ class HubScene extends Phaser.Scene {
         return this.scoreList(b).map((n) => n.toLocaleString('en-US'));
     }
 
+    /** PARK THE LOOP while a game overlay fully covers the scene: the potato
+     * profile measured the hub burning a whole frame budget (~50 ms/frame,
+     * 20.8 fps) for a hidden canvas — the old 60 fps overlay reading was a
+     * stale fpsSmooth, not a pause. The DOM layer (ESC chain, paused chip,
+     * toasts, focus reclaim) is window-level and keeps working; the POSITION
+     * SAVER reconciles the frame gap on wake — the same path as a
+     * backgrounded tab. (docs/hub_performance_plan.md §4.3) */
+    private parkLoop(): void {
+        try {
+            this.scene.pause();
+            this.game.loop.sleep();
+        } catch (e) { /* loop not started */ }
+    }
+
+    private unparkLoop(): void {
+        try {
+            this.scene.resume();
+            this.game.loop.wake();
+        } catch (e) { /* not parked */ }
+    }
+
     private openGame(b: BodyDef): void {
         if (!b.hubPath) return;
         this.ap = null;                       // opening a game ends any autopilot
@@ -588,6 +609,7 @@ class HubScene extends Phaser.Scene {
         document.getElementById('hub-overlay')?.classList.add('open');
         this.postToGame('sv:resume');         // no-op on a fresh boot
         this.toast(`PLAYING — ${b.name}`);
+        this.parkLoop();                      // the game owns the frame budget now
     }
 
     private hideOverlay(): void {
@@ -601,6 +623,7 @@ class HubScene extends Phaser.Scene {
         this.input2.setInputLocked(false);
         window.focus();                       // flight keys answer the same frame
         this.toast(`PAUSED — ${this.overlayGame.name} — FIRE TO RESUME`);
+        this.unparkLoop();                    // the hub is visible and flyable again
     }
 
     private endGame(): void {
@@ -620,6 +643,7 @@ class HubScene extends Phaser.Scene {
         document.getElementById('hub-overlay')?.classList.remove('open');
         window.focus();
         this.toast('GAME ENDED');
+        this.unparkLoop();
     }
 
     private bestFor(b: BodyDef): number {
@@ -861,6 +885,7 @@ class HubScene extends Phaser.Scene {
                 this.postToGame('sv:resume');
                 this.focusGame();                   // contract: no click to retake control
                 this.toast(`RESUMED — ${b.name}`);
+                this.parkLoop();                    // back under the overlay: park again
                 return;
             }
             this.openGame(b);

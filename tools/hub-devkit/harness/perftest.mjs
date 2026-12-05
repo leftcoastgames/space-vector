@@ -19,8 +19,9 @@
 // REPORT-ONLY by default: prints tables and writes results/perftest.json,
 // results/perfreport.md and results/profiles/*.cpuprofile. --gate turns the
 // run into a pass/fail check: potato >= 30 fps and frame p95 <= 34 ms in
-// every scene (except the overlay scene, whose hub loop legitimately parks),
-// baseline >= 55 fps.
+// every scene; baseline >= 55 fps (autopilot >= 40 while the predictor runs
+// at 1x); and the overlay scene must show the hub loop PARKED under the
+// covering game (a handful of update() calls at most).
 //
 // Usage:
 //   node tools/hub-devkit/harness/perftest.mjs [--gate] [--seconds 10]
@@ -72,8 +73,13 @@ const SCENES = ['idle-spawn', 'fast-flight', 'belt', 'sun-near', 'menu', 'overla
 const PROFILE_PASSES = profile
     ? PASSES.filter((p) => p.name.startsWith('potato') || p.name === 'baseline').map((p) => p.name)
     : [];
-const NO_FPS_GATE = new Set(['overlay']);   // the hub loop legitimately parks under a game
-const GATES = { potato: { minFps: 30, maxFrameP95: 34 }, baseline: { minFps: 55 } };
+const NO_FPS_GATE = new Set(['overlay']);   // gated separately below: the hub loop must be PARKED there
+const GATES = {
+    // one floor for every machine — single code truth, no runtime quality tiers
+    potato: { minFps: 30, maxFrameP95: 34 },
+    baseline: { minFps: 55, minFpsOverrides: { autopilot: 40 } },   // predictor at 1x CPU until plan §4.1 lands
+};
+const OVERLAY_PARK_MAX_FRAMES = 5;   // hub update() calls allowed under a covering game (noise margin)
 // JS phases measured inside update(); 'predict' is a SUBSET of 'sim' (the
 // replan runs between pSim's start and its push) — never add it to totals.
 const JS_PHASES = ['sim', 'pred', 'stars', 'belt', 'sun', 'planets', 'labels', 'ships', 'dom', 'flare'];
@@ -239,8 +245,16 @@ async function setScene(page, scene) {
             s.x = px; s.y = py; s.vx = pvx; s.vy = pvy; s.angle = Math.PI / 2; s.av = 0;
         }, [p.x + phix.lowOrbit, p.y, v.x, v.y + vc]);
         await page.waitForTimeout(200);                     // capture settles
-        await page.keyboard.press('Space');                 // FIRE: overlay opens + boots
+        // FIRE through the scene — the same openGame the Space key drives.
+        // A synthetic keydown+keyup pair races the input latch at 22 fps and
+        // loses the edge (measured: the game silently never opened).
+        await page.evaluate(() => {
+            const sc = window.solarDebug.scene();
+            sc.openGame(sc.menuBodies.find((x) => x.id === 'phix'));
+        });
         await page.waitForTimeout(4000);                    // game boot + sv:ready
+        const st = await page.evaluate(() => window.solarDebug.state());
+        if (!st.overlayGame) console.log('  [warn] overlay scene: game did not open');
     }
 }
 
@@ -416,8 +430,21 @@ if (gate) {
         if (!name) continue;
         for (const [scene, s] of Object.entries(results.passes[name].scenes)) {
             if (NO_FPS_GATE.has(scene)) continue;
-            if (g.minFps && s.fps < g.minFps) failures.push(`${name}/${scene}: fps ${s.fps} < ${g.minFps}`);
+            const floor = (g.minFpsOverrides && g.minFpsOverrides[scene]) || g.minFps;
+            if (floor && s.fps < floor) failures.push(`${name}/${scene}: fps ${s.fps} < ${floor}`);
             if (g.maxFrameP95 && s.raf.p95 > g.maxFrameP95) failures.push(`${name}/${scene}: frame p95 ${s.raf.p95}ms > ${g.maxFrameP95}ms`);
+        }
+    }
+    // the overlay scene's own contract (docs/hub_performance_plan.md §4.3):
+    // the hub render loop is PARKED while a game covers the scene. A missing
+    // game is a harness failure (setup warn); an open game with a running
+    // loop is a hub failure — anything past a handful of frames fails loudly.
+    for (const [passName, b] of Object.entries(results.passes)) {
+        const s = b.scenes.overlay;
+        if (!s) continue;
+        if (!s.state.overlayGame) failures.push(`${passName}/overlay: game never opened (harness setup)`);
+        else if (s.phaserFrames > OVERLAY_PARK_MAX_FRAMES) {
+            failures.push(`${passName}/overlay: hub ran ${s.phaserFrames} of ${s.raf.frames} frames — loop not parked`);
         }
     }
 }
