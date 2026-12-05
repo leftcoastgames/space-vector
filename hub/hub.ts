@@ -13,10 +13,10 @@ import {
     buildEphem, ephPos, ephVel,
 } from './system.js';
 import {
-    drawBody, drawBelt, drawComet, drawEngineFlame, drawGravityWell, drawHull, drawMinimapDOM,
+    bakeBody, drawBody, drawBelt, drawComet, drawEngineFlame, drawGravityWell, drawHull, drawMinimapDOM,
     drawOrbits, drawPing, drawPrediction, drawRcsPlumes, drawSoiDash,
     drawStarfield, drawTargetBrackets, drawTrail, makeLabels,
-    rcsPortsFor, sunSwamp, type RcsRecord,
+    rcsPortsFor, sunSwamp, type BodyArt, type RcsRecord,
 } from './render.js';
 import { HubInput } from './input.js';
 import { HubSound } from './sound.js';
@@ -106,6 +106,7 @@ class HubScene extends Phaser.Scene {
     declare _renderStart: number;
     declare ping: Ping;
     declare bodyHighlight: Map<string, number>;
+    declare bodyArt: Map<string, BodyArt>;
     declare ghosts: Ghost[];
     declare menuOpen: boolean;
     declare menuSel: number;
@@ -182,6 +183,10 @@ class HubScene extends Phaser.Scene {
         // layers, back to front
         this.orbitGfx = this.add.graphics().setDepth(1);
         drawOrbits(this.orbitGfx);
+        // BAKED BODIES (plan §4.2.2): rigid art as textures on Images at
+        // depth 4 — over the orbit lines (1), under the per-frame vector
+        // layer (5, which still draws dots/rings/the ship over them)
+        this.bodyArt = new Map(BODIES.filter((b) => b.kind !== 'belt').map((b) => [b.id, bakeBody(this, b, 'body-' + b.id)]));
         this.worldGfx = this.add.graphics().setDepth(5);
         this.labels = makeLabels(this);
 
@@ -1504,11 +1509,37 @@ class HubScene extends Phaser.Scene {
         let promptName = '';
         let planetMs = 0;
         let labelMs = 0;
+        const view = cam.worldView;
         BODIES.forEach((b, i) => {
             let pmB = performance.now();
-            const hl = this.bodyHighlight.get(b.id) || 0;
-            const p = drawBody(g, b, t, hl);
+            const p = bodyPos(b, t);
             const z = cam.zoom;
+            // OFF-SCREEN CULL: a body outside the inflated view skips its
+            // ~40-70 Graphics commands entirely (plan §4.2.1) — at any zoom
+            // most of the system is off-screen, and every rocky planet is a
+            // 36-point silhouette + craters the GPU never needed to see
+            const rPad = b.r + 140 + 80 / z;    // body radius + art overhang + margin
+            const onScreen = p.x > view.x - rPad && p.x < view.x + view.width + rPad
+                && p.y > view.y - rPad && p.y < view.y + view.height + rPad;
+            const hl = this.bodyHighlight.get(b.id) || 0;
+            const art = this.bodyArt.get(b.id);
+            if (onScreen && hl > 0) {
+                // ping highlight rides the Graphics path (drawBody's ring);
+                // hide the bake for this frame so nothing double-draws
+                drawBody(g, b, t, hl);
+                if (art) art.img.setVisible(false);
+            } else if (art) {
+                if (onScreen) {
+                    art.img.setVisible(true).setPosition(p.x, p.y);
+                    art.img.setRotation(art.station
+                        ? b.omega * t                                            // tidal lock, art baked at t=0
+                        : Math.atan2(-p.y, -p.x) + Math.PI * 3 / 4);             // rims face the real sun
+                } else {
+                    art.img.setVisible(false);
+                }
+            } else if (onScreen) {
+                drawBody(g, b, t, hl);       // the belt lands here (no art, draws nothing)
+            }
             const far = Math.hypot(p.x - this.ship.x, p.y - this.ship.y);
             planetMs += performance.now() - pmB;
             pmB = performance.now();
@@ -1627,6 +1658,10 @@ const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
     parent: 'game-container',
     backgroundColor: '#050a10',
+    antialias: false,     // measured (plan §4.2.6): belt render p95 20.8 -> 8.7 ms
+                          // on potato, idle 24.1 -> 17.1; the dark low-line-density
+                          // art shows no visible aliasing at 1280x800. ONE truth
+                          // for every machine — no quality tiers.
     scene: HubScene,
     scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
     input: { windowEvents: true },

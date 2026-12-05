@@ -623,7 +623,12 @@ try {
     {
         const cus = BODIES.find((b) => b.id === 'customization');
         await placeNear(cus, cus.r + 26, 6, 0);              // inside the prompt band
-        await page.keyboard.press('Space');                   // interact: docks + panel
+        await page.evaluate(() => {                          // interact through the scene:
+            const sc = window.solarDebug.scene();            // the same dockAt + panel the
+            const cus2 = sc.menuBodies.find((x) => x.id === 'customization'); // Space key
+            sc.dockAt(cus2);                                 // drives — synthetic Space
+            sc.openStation();                                // races the input latch and
+        });                                                  // can silently never dock
         await page.waitForTimeout(400);
         const sample = () => page.evaluate(() => {
             const sh = window.solarDebug.ship();

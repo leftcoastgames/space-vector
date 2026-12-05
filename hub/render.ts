@@ -430,6 +430,45 @@ function drawStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, c
     else drawCustomStation(gfx, b, cx, cy, t);
 }
 
+// ------------------------------------------------------- baked bodies ---
+// The potato's remaining render wall was Graphics tessellation: every body
+// re-issued its full art — a 36-point silhouette, maria, craters with rim
+// arcs, gas bands, the station lattice — EVERY frame (docs/
+// hub_performance_plan.md §4.2.2). Rigid art is baked ONCE into a texture
+// and placed as an Image: bodies only ever translate/rotate. The sun-lit
+// rims bake with the sun at ROCKY_SUN_BAKE in texture space; per frame the
+// Image rotates by sunAng - ROCKY_SUN_BAKE so the lit rims still face the
+// real sun. Gas bands bake at t=0 — the 1-4 px band-wave drift and storm
+ // wander go static (the one visual concession, recorded in the plan doc).
+
+export interface BodyArt {
+    img: Phaser.GameObjects.Image;
+    station: boolean;
+}
+
+export function bakeBody(scene: Phaser.Scene, b: BodyDef, key: string): BodyArt {
+    let w: number, h: number;
+    if (b.id === 'numero') {
+        w = Math.ceil(b.r * 4.6);          // four doughnuts receding to 1.02r + band
+        h = Math.ceil(b.r * 2.6);
+    } else if (b.kind === 'station') {
+        w = Math.ceil(b.r * 7);            // truss spans +-3.1r
+        h = Math.ceil(b.r * 4.4);          // wing tips reach +-1.9r
+    } else {
+        w = Math.ceil(b.r * 2 + 10);       // limb bumps (+1.5%) + stroke bleed
+        h = w;
+    }
+    const g = scene.add.graphics();
+    if (b.kind === 'station') drawStation(g, b, w / 2, h / 2, 0);
+    else if (b.kind === 'gas') drawGas(g, b, w / 2, h / 2, 0, geomFor(b) as GasGeom);
+    else drawRocky(g, b, w / 2, h / 2, 0, geomFor(b) as RockyGeom);
+    if (scene.textures.exists(key)) scene.textures.remove(key);
+    g.generateTexture(key, w, h);
+    g.destroy();
+    const img = scene.add.image(0, 0, key).setDepth(4).setVisible(false);
+    return { img, station: b.kind === 'station' };
+}
+
 /** Draw one body at its UTC position; returns that position. The belt is a
  * place, not a drawable body — its rocks render separately (drawBelt). */
 export function drawBody(gfx: Phaser.GameObjects.Graphics, b: BodyDef, t: number, highlight: number): { x: number; y: number } {
