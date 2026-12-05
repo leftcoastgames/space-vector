@@ -75,7 +75,7 @@
     {
       "name": "K5 spawn: planet-3 circular orbit, station in view, moon clear, stable 10 min",
       "pass": true,
-      "detail": "k5: drift 0.04%, station 74, moon min 305"
+      "detail": "k5: drift 0.03%, station 255, moon min 305"
     },
     {
       "name": "K6 eight planets, R_MAX 22000",
@@ -218,7 +218,7 @@
       "detail": "122 dots, closed=true"
     },
     {
-      "name": "K11 beltTarget clamps into the annulus",
+      "name": "K11 beltTarget clamps into the annulus and anchors at engagement",
       "pass": true,
       "detail": ""
     },

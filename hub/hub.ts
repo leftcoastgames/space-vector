@@ -9,11 +9,11 @@ import {
     isCaptured, isCapturedTable, predictPath, spawnPoint, soiAt, soiAtTable, stepShip, autopilotStep, tidalRate, angDiff,
     parkSnapshot, parkState, type Park,
     velocityServo, type InputFrame, type PredPath, type ShipState,
-    inBelt, beltSpeed, beltTarget,
+    inBelt, beltSpeed, beltTarget, cometPos,
     buildEphem, ephPos, ephVel, type EphemTable,
 } from './system.js';
 import {
-    bakeBody, bakeBelt, drawBody, drawComet, drawEngineFlame, drawGravityWell, drawHull, drawMinimapDOM,
+    bakeBody, bakeBelt, drawBody, drawEngineFlame, drawGravityWell, drawHull, drawMinimapDOM,
     drawOrbits, drawPing, drawPrediction, drawRcsPlumes, drawBeltSprites, drawSoiDash,
     drawStarfield, drawTargetBrackets, drawTrail, makeLabels,
     rcsPortsFor, sunSwamp, type BeltHandle, type BodyArt, type RcsRecord,
@@ -377,6 +377,7 @@ class HubScene extends Phaser.Scene {
             this.toast(`SCORE POSTED — ${g.name}`);
         });
         this.buildFlare();                     // the lens-flare ghost kit (screen space)
+        this.bakeCometKit();                   // the comet kit (plan item 5): gradients + motes
         window.solarBooted = true;
     }
 
@@ -412,8 +413,7 @@ class HubScene extends Phaser.Scene {
                 + (b.soon ? ' soon' : '');                // coming soon
             row.innerHTML =
                 `<span class="hub-dot" style="background:${b.colors[1]}"></span>` +
-                `<span class="hub-name">${b.name}</span>` +
-                `<span class="hub-meta" id="hub-meta-${b.id}"></span>`;
+                `<span class="hub-name">${b.name}</span>`;
             row.addEventListener('click', (): void => {
                 this.menuSel = i;
                 this.selectBody();
@@ -437,17 +437,10 @@ class HubScene extends Phaser.Scene {
     }
 
     private refreshMenu(): void {
-        const t = Date.now() / 1000;
+        // distance/ETA estimates removed — the menu is a map, not a planner
         this.menuItems.forEach((row, i) => {
-            const b = this.menuBodies[i];
-            const meta = document.getElementById(`hub-meta-${b.id}`);
-            const p = bodyPos(b, t);
-            const d = wrapDelta(this.ship.x, this.ship.y, p.x, p.y);
-            const distKm = Math.hypot(d.x, d.y);
-            const eta = 2 * Math.sqrt(Math.max(distKm, 1) / TUNE.A_EFF);
-            if (meta) meta.textContent = `${(distKm / 1000).toFixed(1)}k · ~${Math.round(eta)}s`;
             row.classList.toggle('sel', i === this.menuSel);
-            row.classList.toggle('here', this.dockedTo === b.id);
+            row.classList.toggle('here', this.dockedTo === this.menuBodies[i].id);
         });
     }
 
@@ -678,8 +671,9 @@ class HubScene extends Phaser.Scene {
 
     private startFastTravel(): void {
         const b = this.menuBodies[this.menuSel];
+        const t = Date.now() / 1000;
         this.ap = makeAp(b.id);
-        if (b.kind === 'belt') this.ap.virtual = beltTarget(this.ship.x, this.ship.y);
+        if (b.kind === 'belt') this.ap.virtual = beltTarget(this.ship.x, this.ship.y, t);
         this.matching = null;
         this.dockedTo = null;
         this.selectedId = b.id;
@@ -941,17 +935,26 @@ class HubScene extends Phaser.Scene {
     private flareGhosts: Phaser.GameObjects.Image[] = [];
     private flareStreak: Phaser.GameObjects.Image | null = null;
     private sunLayers: Phaser.GameObjects.Image[] = [];
+    declare comet: {
+        core: Phaser.GameObjects.Image;
+        coma: Phaser.GameObjects.Image;
+        tail: Phaser.GameObjects.Image[];
+        motes: Phaser.GameObjects.Image[];
+    };
+
+    /** Canvas-texture factory shared by the flare kit and the comet kit. */
+    private mkTex(key: string, w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void): void {
+        if (this.textures.exists(key)) this.textures.remove(key);
+        const tex = this.textures.createCanvas(key, w, h);
+        if (!tex) return;
+        paint(tex.getContext());
+        tex.refresh();
+    }
 
     /** The lens-flare asset kit: soft radial glow, ring ghost, anamorphic
      * streak — real gradient textures, drawn additively in screen space. */
     private buildFlare(): void {
-        const mk = (key: string, w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void): void => {
-            if (this.textures.exists(key)) this.textures.remove(key);
-            const tex = this.textures.createCanvas(key, w, h);
-            if (!tex) return;
-            paint(tex.getContext());
-            tex.refresh();
-        };
+        const mk = (key: string, w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void): void => this.mkTex(key, w, h, paint);
         mk('flare-soft', 256, 256, (ctx) => {
             const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
             g.addColorStop(0, 'rgba(255,255,255,1)');
@@ -1187,6 +1190,96 @@ class HubScene extends Phaser.Scene {
                     .setAlpha(0.22 + 0.2 * Math.sin(t * 2.9) * Math.sin(t * 1.31));
             }
         }
+    }
+
+    /** COMET KIT (plan item 5): baked gradients — a hot core, a soft icy
+     * coma, three teardrop tail streaks — plus a dozen drifting motes for
+     * the particle read. All additive quads (<= 18), culled with the tail in
+     * mind; potato cost is a rounding error next to the sun's 25 sprites. */
+    private bakeCometKit(): void {
+        this.mkTex('comet-core', 32, 32, (ctx) => {
+            const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+            g.addColorStop(0, 'rgba(255,255,255,1)');
+            g.addColorStop(0.35, 'rgba(223,238,255,0.65)');
+            g.addColorStop(1, 'rgba(159,220,255,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 32, 32);
+        });
+        this.mkTex('comet-coma', 128, 128, (ctx) => {
+            const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            g.addColorStop(0, 'rgba(223,238,255,0.55)');
+            g.addColorStop(0.45, 'rgba(159,220,255,0.22)');
+            g.addColorStop(1, 'rgba(159,220,255,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 128, 128);
+        });
+        this.mkTex('comet-tail', 256, 64, (ctx) => {
+            // horizontal falloff (bright at the head, gone at the tip) masked
+            // by a vertical soft profile — a tapering streak, same recipe as
+            // the anamorphic flare streak
+            const h = ctx.createLinearGradient(0, 0, 256, 0);
+            h.addColorStop(0, 'rgba(223,238,255,0.85)');
+            h.addColorStop(0.35, 'rgba(190,228,255,0.45)');
+            h.addColorStop(1, 'rgba(159,220,255,0)');
+            ctx.fillStyle = h;
+            ctx.fillRect(0, 0, 256, 64);
+            ctx.globalCompositeOperation = 'destination-in';
+            const v = ctx.createLinearGradient(0, 0, 0, 64);
+            v.addColorStop(0, 'rgba(0,0,0,0)');
+            v.addColorStop(0.5, 'rgba(0,0,0,1)');
+            v.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = v;
+            ctx.fillRect(0, 0, 256, 64);
+        });
+        this.comet = {
+            core: this.add.image(0, 0, 'comet-core').setBlendMode(Phaser.BlendModes.ADD).setDepth(3).setVisible(false),
+            coma: this.add.image(0, 0, 'comet-coma').setBlendMode(Phaser.BlendModes.ADD).setDepth(3).setVisible(false),
+            tail: [0, 1, 2].map(() => this.add.image(0, 0, 'comet-tail').setBlendMode(Phaser.BlendModes.ADD).setDepth(3).setVisible(false)),
+            motes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => this.add.image(0, 0, 'mote').setBlendMode(Phaser.BlendModes.ADD).setDepth(3).setVisible(false).setName(`comet-mote-${i}`)),
+        };
+    }
+
+    /** The comet: anti-sun axis, tail fans slightly, everything scales with
+     * cometPos's tail length (40 -> 700 px as it nears the sun), gentle
+     * flicker on the coma, motes drift down the tail and fade. Culls with an
+     * 800 px margin so the tail never pops at the frame edge. */
+    private drawCometKit(t: number, cam: Phaser.Cameras.Scene2D.Camera): void {
+        const c = cometPos(t);
+        const d = Math.hypot(c.x, c.y) || 1;
+        const ux = c.x / d, uy = c.y / d;          // anti-sunward unit
+        const ang = Math.atan2(uy, ux);
+        const view = cam.worldView;
+        const on = c.x > view.x - 900 && c.x < view.x + view.width + 900
+            && c.y > view.y - 900 && c.y < view.y + view.height + 900;
+        const kit = this.comet;
+        if (!on) {
+            kit.core.setVisible(false);
+            kit.coma.setVisible(false);
+            kit.tail.forEach((img) => img.setVisible(false));
+            kit.motes.forEach((img) => img.setVisible(false));
+            return;
+        }
+        const flick = 0.8 + 0.2 * Math.sin(t * 2.3) * Math.sin(t * 1.7 + 1);
+        kit.core.setVisible(true).setPosition(c.x, c.y).setScale(0.8 + c.tail / 500).setAlpha(0.95);
+        kit.coma.setVisible(true).setPosition(c.x, c.y).setScale(1.4 + c.tail / 300).setAlpha(0.45 * flick);
+        const fan = [-0.18, 0, 0.18];
+        kit.tail.forEach((img, i) => {
+            const a = ang + fan[i];
+            const len = c.tail * (1 - Math.abs(fan[i]) * 2);
+            img.setVisible(true)
+                .setPosition(c.x + Math.cos(a) * len * 0.5, c.y + Math.sin(a) * len * 0.5)
+                .setRotation(a)
+                .setScale(Math.max(0.05, len / 256), Math.max(0.1, (1 - Math.abs(fan[i]) * 1.6) * (1 + 0.15 * Math.sin(t * 3.1 + i * 2.1))))
+                .setAlpha((0.3 + 0.22 * flick) * (1 - Math.abs(fan[i]) * 1.4));
+        });
+        kit.motes.forEach((img, i) => {
+            const ph = (t * (0.22 + (i % 5) * 0.05) + i * 0.137) % 1;   // 0..1 down the tail
+            const spread = (0.1 + 0.55 * ph) * (i % 2 ? 1 : -1) * (12 + (i % 7) * 5);
+            const along = ph * c.tail;
+            const mx = c.x + Math.cos(ang) * along - Math.sin(ang) * spread;
+            const my = c.y + Math.sin(ang) * along + Math.cos(ang) * spread;
+            img.setVisible(true).setPosition(mx, my).setScale(0.35 + ph * 0.5).setAlpha(0.65 * (1 - ph) * flick);
+        });
     }
 
     // ------------------------------------------------------- update ---
@@ -1434,7 +1527,7 @@ class HubScene extends Phaser.Scene {
                     g.idleT = 0;
                     const next = BODIES[Math.floor(Math.random() * BODIES.length)];
                     g.ap = makeAp(next.id);
-                    if (next.kind === 'belt') g.ap.virtual = beltTarget(g.ship.x, g.ship.y);
+                    if (next.kind === 'belt') g.ap.virtual = beltTarget(g.ship.x, g.ship.y, t);
                 }
             }
             const gi = autopilotStep(g.ship, g.ap, t, dt);
@@ -1505,7 +1598,7 @@ class HubScene extends Phaser.Scene {
         this.perfPush('stars', performance.now() - pm);
         pm = performance.now();
         drawBeltSprites(this.belt, cam.worldView, t);
-        drawComet(g, t);
+        this.drawCometKit(t, cam);
         this.perfPush('belt', performance.now() - pm);
         pm = performance.now();
         this.drawSunPass(t, cam);
@@ -1551,7 +1644,7 @@ class HubScene extends Phaser.Scene {
                 if (onScreen) {
                     art.img.setVisible(true).setPosition(p.x, p.y);
                     art.img.setRotation(art.station
-                        ? b.omega * t                                            // tidal lock, art baked at t=0
+                        ? b.theta0 + b.omega * t + art.rotOff                    // full lock angle (bake was unrotated)
                         : Math.atan2(-p.y, -p.x) + Math.PI * 3 / 4);             // rims face the real sun
                 } else {
                     art.img.setVisible(false);

@@ -409,11 +409,15 @@ export function beltSpeed(r: number): number {
 
 /** The nearest point of the belt "donut" to a ship position: same solar
  * angle, radius clamped inside the annulus. Fast travel aims here (the
- * point rides its own Kepler orbit once fixed at engagement). */
-export function beltTarget(x: number, y: number): { orbitR: number; theta0: number } {
+ * point rides its own Kepler orbit once fixed at engagement). `t` anchors
+ * theta0 at the ENGAGEMENT time — bodyPos later evaluates at Unix time, so
+ * without the -omega*t term the point sat omega*t mod 2pi away from the
+ * ship's angle: a random spot on the annulus, occasionally dead opposite. */
+export function beltTarget(x: number, y: number, t: number): { orbitR: number; theta0: number; omega: number } {
     const r = Math.hypot(x, y) || 1;
     const rr = Math.max(BELT_R0 + 30, Math.min(BELT_R1 - 30, r));
-    return { orbitR: rr, theta0: Math.atan2(y, x) };
+    const omega = Math.sqrt(MU_SUN / (rr * rr * rr));
+    return { orbitR: rr, theta0: Math.atan2(y, x) - omega * t, omega };
 }
 
 // -------------------------------------------------------------- comet ---
@@ -786,7 +790,7 @@ export interface Autopilot {
                          // engages it runs to completion (v <= 80 or aimed);
                          // atFloor alone would exit it mid-deceleration and
                          // the ship would cycle without ever finishing
-    virtual: { orbitR: number; theta0: number } | null;
+    virtual: { orbitR: number; theta0: number; omega: number } | null;
                          // BELT: the per-trip insertion point on the annulus
                          // (the ship's angle at engagement, radius clamped
                          // inside), riding its own Kepler orbit. The step
@@ -906,7 +910,7 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
     // BELT: fly to the per-trip virtual point — the same wiring aimed at a
     // massless stand-in sitting at the engagement-time nearest annulus point
     const b: BodyDef = ap.virtual
-        ? { ...base, orbitR: ap.virtual.orbitR, theta0: ap.virtual.theta0, r: 0, soi: 0, mu: 0, lowOrbit: 0, kind: 'belt' }
+        ? { ...base, orbitR: ap.virtual.orbitR, theta0: ap.virtual.theta0, omega: ap.virtual.omega, r: 0, soi: 0, mu: 0, lowOrbit: 0, kind: 'belt' }
         : base;
     const arrive = b.lowOrbit;
     const tv = bodyVel(b, t);

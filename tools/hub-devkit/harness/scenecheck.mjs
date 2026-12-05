@@ -569,9 +569,8 @@ try {
     await page.waitForFunction(() => document.getElementById('hub-menu')?.classList.contains('open') === true, null, { polling: 200, timeout: 9000 }).catch(() => {});
     const menuOpen = await page.evaluate(() => document.getElementById('hub-menu')?.classList.contains('open') === true);
     ok('S15 fourth ESC opens the fast-travel menu (ESC is a button again)', menuOpen);
-    const metaEta = await page.evaluate(() => document.getElementById('hub-meta-phix')?.textContent ?? '');
-    ok('S15 menu meta is flight info only (scores live on the planet board)',
-       !/YOU|DAILY/.test(metaEta), `meta="${metaEta}"`);
+    const metaGone = await page.evaluate(() => document.getElementById('hub-meta-phix') === null);
+    ok('S15 menu meta is gone (estimates removed; scores live on the planet board)', metaGone);
     // select phix so its board shows, close the menu, read the board
     await page.evaluate(() => {
         const rows = [...document.querySelectorAll('#menu-items .hub-row')];

@@ -7,7 +7,7 @@
 
 import {
     BODIES, MU_SUN, BELT_R0, BELT_R1, type BodyDef, type PredDot, bodyById,
-    bodyPos, TORUS, cometPos,
+    bodyPos, TORUS,
 } from './system.js';
 
 /** Hash-based value noise: deterministic [0,1) for any seed/index. */
@@ -247,14 +247,14 @@ function drawGas(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: n
     gfx.strokeCircle(cx, cy, r);
 }
 
-function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number): void {
+function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, rot: number): void {
     const accent = colorNum(b.colors[1]);
     const dark = darken(colorNum(b.colors[0]), 0.3);
     const r = b.r;
-    // TIDAL LOCK: the art rotates with the station's orbit — one face (the
-    // dock eye) stays pointed at the parent planet, exactly like a real
-    // station keeping its orientation relative to its orbit.
-    const rot = b.theta0 + b.omega * t + Math.PI * 1.5;
+    // TIDAL LOCK: `rot` is the station's lock angle (live: theta0 + omega*t +
+    // 1.5pi; bake: 0) — one face (the dock eye) stays pointed at the parent
+    // planet, exactly like a real station keeping its orientation relative
+    // to its orbit.
     const at = (lx: number, ly: number): { x: number; y: number } => ({
         x: cx + Math.cos(rot) * lx - Math.sin(rot) * ly,
         y: cy + Math.sin(rot) * lx + Math.cos(rot) * ly,
@@ -382,7 +382,7 @@ function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
     gfx.strokeCircle(eye.x, eye.y, r * 0.16);
 }
 
-function drawNumeroStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number): void {
+function drawNumeroStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, lock: number): void {
     const accent = colorNum(b.colors[1]);
     const r = b.r;
     // FOUR THICK DOUGHNUTS in a row receding OUTWARD (the front/left ring
@@ -394,7 +394,6 @@ function drawNumeroStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
     // the front ring faces the parent planet.
     const N = 4;
     const ink = 0x050a10;
-    const lock = b.theta0 + b.omega * t;
     gfx.save();
     gfx.translateCanvas(cx, cy);
     gfx.rotateCanvas(lock);
@@ -404,7 +403,7 @@ function drawNumeroStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
         // back — darken's second arg is a MULTIPLIER toward black, so 0 was
         // painting the front ring pure black (inverted ramp)
         const col = darken(accent, 1 - i * 0.26);
-        const rot = (i % 2 ? -1 : 1) * t * (0.4 + i * 0.1);
+        const rot = (i % 2 ? -1 : 1) * lock * (0.4 + i * 0.1);
         const rMid = r * 0.85;                   // band centerline
         const band = r * 0.3;                    // band thickness
         gfx.lineStyle(band, col, 1);
@@ -426,8 +425,11 @@ function drawNumeroStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
 }
 
 function drawStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number): void {
-    if (b.id === 'numero') drawNumeroStation(gfx, b, cx, cy, t);
-    else drawCustomStation(gfx, b, cx, cy, t);
+    // the lock angle: theta0 + omega*t, plus the custom art's fixed 1.5 pi
+    // face offset (numero's art has none — its row points radially)
+    const rot = b.theta0 + b.omega * t + (b.id === 'numero' ? 0 : Math.PI * 1.5);
+    if (b.id === 'numero') drawNumeroStation(gfx, b, cx, cy, rot);
+    else drawCustomStation(gfx, b, cx, cy, rot);
 }
 
 // ------------------------------------------------------- baked bodies ---
@@ -444,29 +446,44 @@ function drawStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, c
 export interface BodyArt {
     img: Phaser.GameObjects.Image;
     station: boolean;
+    rotOff: number;      // the art's fixed angle offset (custom station: 1.5 pi)
+    originX: number;     // rotation pivot inside the texture (numero: front ring)
 }
 
 export function bakeBody(scene: Phaser.Scene, b: BodyDef, key: string): BodyArt {
-    let w: number, h: number;
+    // STATIONS BAKE UNROTATED (rot = 0) and rotate per frame. The old bake
+    // drew the art at its t=0 lock angle inside a box sized for the
+    // unrotated design — whatever the rotation swung outside the box was
+    // clipped (customization's wing tips, numero's rear rings). Extents
+    // below are the UNROTATED art plus stroke bleed.
+    let w: number, h: number, ox = 0.5, rotOff = 0;
     if (b.id === 'numero') {
-        w = Math.ceil(b.r * 4.6);          // four doughnuts receding to 1.02r + band
-        h = Math.ceil(b.r * 2.6);
+        // doughnuts recede along local +x to 1.02r + band; the local origin
+        // (front ring's center) is the pivot, so the Image origin shifts
+        w = Math.ceil(b.r * 3.02 + 8);
+        h = Math.ceil(b.r * 2 + 8);
+        ox = (b.r + 4) / w;
     } else if (b.kind === 'station') {
-        w = Math.ceil(b.r * 7);            // truss spans +-3.1r
-        h = Math.ceil(b.r * 4.4);          // wing tips reach +-1.9r
+        w = Math.ceil(b.r * 6.2 + 8);      // truss spans +-3.1r
+        h = Math.ceil(b.r * 3.8 + 8);      // wing tips reach +-1.9r
+        rotOff = Math.PI * 1.5;            // the art's fixed face offset
     } else {
         w = Math.ceil(b.r * 2 + 10);       // limb bumps (+1.5%) + stroke bleed
         h = w;
     }
     const g = scene.add.graphics();
-    if (b.kind === 'station') drawStation(g, b, w / 2, h / 2, 0);
-    else if (b.kind === 'gas') drawGas(g, b, w / 2, h / 2, 0, geomFor(b) as GasGeom);
+    const cx = b.id === 'numero' ? b.r + 4 : w / 2;   // numero's local origin
+    const cy = h / 2;
+    if (b.kind === 'station') {
+        if (b.id === 'numero') drawNumeroStation(g, b, cx, cy, 0);
+        else drawCustomStation(g, b, cx, cy, 0);
+    } else if (b.kind === 'gas') drawGas(g, b, w / 2, h / 2, 0, geomFor(b) as GasGeom);
     else drawRocky(g, b, w / 2, h / 2, 0, geomFor(b) as RockyGeom);
     if (scene.textures.exists(key)) scene.textures.remove(key);
     g.generateTexture(key, w, h);
     g.destroy();
-    const img = scene.add.image(0, 0, key).setDepth(4).setVisible(false);
-    return { img, station: b.kind === 'station' };
+    const img = scene.add.image(0, 0, key).setOrigin(ox, 0.5).setDepth(4).setVisible(false);
+    return { img, station: b.kind === 'station', rotOff, originX: ox };
 }
 
 /** Draw one body at its UTC position; returns that position. The belt is a
@@ -803,35 +820,8 @@ export function drawBeltSprites(h: BeltHandle, view: Phaser.Geom.Rectangle, t: n
 // (the per-frame belt swarm moved to the baked sky/belt section above)
 
 // -------------------------------------------------------------- comet ---
-
-/** The comet: a white ball with an anti-sunward tail that grows as it
- * nears the sun (purely visual — no SOI, no menu row, no minimap blip). */
-export function drawComet(gfx: Phaser.GameObjects.Graphics, t: number): void {
-    const c = cometPos(t);
-    const d = Math.hypot(c.x, c.y) || 1;
-    const ux = c.x / d, uy = c.y / d;          // anti-sunward unit
-    // main tail: a tapering streak straight away from the sun
-    gfx.lineStyle(3, 0xdfeeff, 0.5);
-    gfx.beginPath();
-    gfx.moveTo(c.x, c.y);
-    gfx.lineTo(c.x + ux * c.tail, c.y + uy * c.tail);
-    gfx.strokePath();
-    // two dimmer side-streams for texture
-    gfx.lineStyle(1.5, 0xffffff, 0.3);
-    gfx.beginPath();
-    gfx.moveTo(c.x, c.y);
-    gfx.lineTo(c.x + ux * c.tail * 0.7 - uy * c.tail * 0.16, c.y + uy * c.tail * 0.7 + ux * c.tail * 0.16);
-    gfx.strokePath();
-    gfx.beginPath();
-    gfx.moveTo(c.x, c.y);
-    gfx.lineTo(c.x + ux * c.tail * 0.7 + uy * c.tail * 0.16, c.y + uy * c.tail * 0.7 - ux * c.tail * 0.16);
-    gfx.strokePath();
-    // the head: white ball + soft coma
-    gfx.fillStyle(0xdfeeff, 0.35);
-    gfx.fillCircle(c.x, c.y, 13);
-    gfx.fillStyle(0xffffff, 1);
-    gfx.fillCircle(c.x, c.y, 7);
-}
+// (the comet moved to the hub scene as the baked comet kit — gradients +
+// additive quads + drifting motes; cometPos here stays the pure ephemeris)
 
 // -------------------------------------------- platinumbelt ship kit ---
 // The hull, the barrel pips, the four RCS ports and the engine plume are

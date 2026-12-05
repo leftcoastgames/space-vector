@@ -193,12 +193,12 @@ ok('K10b prediction closes a capture orbit', capPred.closed,
    `${capPred.pts.length} dots, closed=${capPred.closed}`);
 
 // K11 belt + comet
-ok('K11 beltTarget clamps into the annulus', (() => {
-    const a = beltTarget(5253, 0);          // deep inside: clamps to the inner edge
-    const b = beltTarget(30000, 0);         // far outside: clamps to the outer edge
-    const c = beltTarget(7200, 0);          // inside: stays
+ok('K11 beltTarget clamps into the annulus and anchors at engagement', (() => {
+    const a = beltTarget(5253, 0, T0);      // deep inside: clamps to the inner edge
+    const b = beltTarget(30000, 0, T0);     // far outside: clamps to the outer edge
+    const c = beltTarget(7200, 0, T0);      // inside: stays, angle anchored to NOW
     return a.orbitR === BELT_R0 + 30 && b.orbitR === BELT_R1 - 30
-        && Math.abs(c.orbitR - 7200) < 1 && Math.abs(c.theta0) < 1e-9;
+        && Math.abs(c.orbitR - 7200) < 1 && Math.abs(c.theta0 + c.omega * T0) < 1e-6;
 })());
 ok('K11 beltSpeed is the local circular speed',
    Math.abs(beltSpeed(7200) - Math.sqrt(MU_SUN / 7200)) < 1e-9);

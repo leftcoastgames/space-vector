@@ -333,8 +333,17 @@ for (const target of BODIES) {
 {
     const sp = spawnPoint(T0);
     const ship = { ...sp, av: 0, spool: 0 };
-    const virtual = beltTarget(ship.x, ship.y);
-    const tgt = { ...beltBody, orbitR: virtual.orbitR, theta0: virtual.theta0, r: 0, soi: 0, mu: 0, lowOrbit: 0 };
+    const virtual = beltTarget(ship.x, ship.y, T0);
+    const tgt = { ...beltBody, orbitR: virtual.orbitR, theta0: virtual.theta0, omega: virtual.omega, r: 0, soi: 0, mu: 0, lowOrbit: 0 };
+    // F1c: the engagement contract — the virtual point's angle NOW is the
+    // ship's angle NOW (the nearest donut point), riding its own Kepler rate
+    const vp = bodyPos(tgt, T0);
+    const angErr = Math.abs(Math.atan2(vp.y, vp.x) - Math.atan2(ship.y, ship.x));
+    const radErr = Math.abs(Math.hypot(vp.x, vp.y) - virtual.orbitR);
+    ok('F1c belt target = the nearest donut point at engagement',
+       angErr < 1e-6 && radErr < 1e-6,
+       `angle err ${angErr.toExponential(2)} rad, radius err ${radErr.toExponential(2)} px`);
+    allPass = allPass && angErr < 1e-6 && radErr < 1e-6;
     const r = fly(tgt, ship, T0, { virtual });
     const arr = arrival(tgt, ship, T0 + r.t);
     const arrived = !r.ap.active && arr.rad <= 80 && arr.relv <= 15;
