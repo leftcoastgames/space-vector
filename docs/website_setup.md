@@ -69,10 +69,15 @@ config also has `unlock-server` (pre-boot Dropbear) and `gitea`
 
 ```sh
 docker run -d --name <name>-web --restart unless-stopped --network web \
-  -v ~/opt/web/<dir>:/usr/share/nginx/html:ro nginx:alpine
+  -v ~/opt/web/<dir>:/usr/share/nginx/html:ro \
+  -v ~/opt/web/game-nginx:/etc/nginx/conf.d:ro nginx:alpine
 ```
 
-`deploy.sh` recreates exactly this pattern when a game's container is missing.
+`deploy.sh` recreates exactly this pattern when a game's container is missing —
+and one-time recreates any container that predates the `game-nginx` mount
+(detected via `docker inspect`). The mount is a directory bind mount, so a conf
+change goes live with a cheap `docker exec <name>-web nginx -s reload`
+(deploy.sh runs it on every game deploy).
 Game containers mount their **directory**, so rsynced static files go live
 instantly — no reload. **`site` is the exception**: its `index.html` is a
 SINGLE-FILE bind mount, and rsync replaces the file via rename (new inode) —
@@ -165,16 +170,37 @@ deploy it curl-verifies the public URL from this machine.
 What a game deploy does:
 0. `npm run build` stages `deploy/` — the git-ignored exact mirror of the
    SPACE_VECTOR part of `~/opt/web/` (deploy.sh runs it unless `--no-build`).
+   The build also cache-busts every staged game's `index.html` script srcs
+   (`file.js?v=<content hash>` — a rebuilt module ships under a new URL no
+   cache layer can serve stale) and stages `game-nginx/`.
 1. `rsync -av --delete` of `deploy/<dir>/` → `server:~/opt/web/<dir>/`
-   (`deploy/` is derived from the sources; `--delete` mirrors it exactly).
-2. Creates the game's nginx:alpine container on the `web` network if missing.
-3. Smoke check: the container must see `index.html`, or the script fails.
+   (`deploy/` is derived from the sources; `--delete` mirrors it exactly),
+   then the same for `deploy/game-nginx/`.
+2. Creates the game's nginx:alpine container on the `web` network if missing
+   (html + `game-nginx` mounted read-only at `/etc/nginx/conf.d`); if it is
+   running already: `nginx -s reload` when it has the mount, a one-time
+   recreate when it predates the mount.
+3. Smoke checks: the container must see `index.html` and must answer
+   `Cache-Control: no-cache`, or the script fails.
    This guards against a silent no-op rsync leaving a container over an empty
    dir (that happened once — nginx answers 403, not 404, for a directory
    with no index file).
 4. Prints the public URL.
 
 Before deploying something you're unsure about, run `--dry-run` first.
+
+### Caching: no-cache everywhere + busted srcs
+
+Every arcade origin sends `Cache-Control: no-cache` — hub-web via
+`hub/nginx.conf`, every game container via the shared
+`tools/nginx/game-container.conf` → `deploy/game-nginx/default.conf` (mounted
+at `/etc/nginx/conf.d`). no-cache = store + revalidate: unchanged files come
+back as cheap 304s, changed files come back fresh the moment deploy.sh lands
+them. Belt-and-suspenders on top: the build rewrites each staged index.html's
+local script srcs to `file.js?v=<content hash>`, so a rebuilt module ships
+under a URL no cache layer can ever have seen (an unchanged file keeps its
+URL, so caching keeps working). Runtime asset fetches inside the games (audio,
+etc.) rely on the header alone.
 
 ---
 

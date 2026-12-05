@@ -8,8 +8,9 @@
 #      nginx serves straight from the bind mount, so static files go live
 #      instantly — no rebuild, no reload.
 #   2. A new game also needs its <name>-web nginx:alpine container created once
-#      (this script does it) and a public hostname rule in the Cloudflare
-#      dashboard pointing at http://<container>:80 (done manually).
+#      (this script does it — it mounts the shared no-cache conf,
+#      deploy/game-nginx/, at /etc/nginx/conf.d) and a public hostname rule in
+#      the Cloudflare dashboard pointing at http://<container>:80 (manual).
 #
 # Usage:
 #   ./deploy.sh list                    # show the deployment map
@@ -113,24 +114,54 @@ deploy_game() {
   echo "==> deploy/${remote} -> ${HOST}:${REMOTE_WEB}/${remote}/"
   rsync -av --delete ${DRY_RUN:+--dry-run} --exclude '.*' \
     "${LOCAL_ROOT}/deploy/${remote}/" "${HOST}:${REMOTE_WEB}/${remote}/"
+  # The shared game-container nginx conf (tools/nginx/game-container.conf ->
+  # deploy/game-nginx/default.conf): the Cache-Control no-cache header,
+  # mirroring what hub-nginx does for hub-web. Every <game>-web container
+  # mounts it read-only at /etc/nginx/conf.d.
+  if [ ! -d "${LOCAL_ROOT}/deploy/game-nginx" ]; then
+    echo "ERROR: no staged conf: ${LOCAL_ROOT}/deploy/game-nginx — run npm run build." >&2
+    exit 1
+  fi
+  echo "==> deploy/game-nginx -> ${HOST}:${REMOTE_WEB}/game-nginx/"
+  rsync -av --delete ${DRY_RUN:+--dry-run} --exclude '.*' \
+    "${LOCAL_ROOT}/deploy/game-nginx/" "${HOST}:${REMOTE_WEB}/game-nginx/"
   if [ -n "$DRY_RUN" ]; then
     echo "    (dry run) container ${container} left untouched"
     return
   fi
+  # Container lifecycle. The conf.d mount is a DIRECTORY bind mount, so a conf
+  # change goes live with a cheap nginx -s reload. Containers created before
+  # game-nginx existed have no mount at all — recreate them once (the html
+  # mount is unchanged, so the same files keep serving).
   if ssh "$HOST" "docker inspect '${container}' >/dev/null 2>&1"; then
-    echo "    container ${container} already running"
+    if ssh "$HOST" "docker inspect '${container}' --format '{{range .Mounts}}{{println .Source .Destination}}{{end}}'" \
+        | grep -q 'game-nginx /etc/nginx/conf.d'; then
+      echo "    container ${container} already running (game-nginx mounted) — nginx -s reload"
+      ssh "$HOST" "docker exec '${container}' nginx -s reload"
+    else
+      echo "    container ${container} predates game-nginx — recreating with the conf.d mount..."
+      ssh "$HOST" "docker rm -f '${container}' && docker run -d --name '${container}' --restart unless-stopped \
+        --network web -v '${REMOTE_WEB_ABS}/${remote}:/usr/share/nginx/html:ro' \
+        -v '${REMOTE_WEB_ABS}/game-nginx:/etc/nginx/conf.d:ro' nginx:alpine"
+    fi
   else
-    echo "    creating container ${container} (nginx:alpine on the web network)..."
+    echo "    creating container ${container} (nginx:alpine on the web network, game-nginx mounted)..."
     ssh "$HOST" "docker run -d --name '${container}' --restart unless-stopped \
-      --network web -v '${REMOTE_WEB_ABS}/${remote}:/usr/share/nginx/html:ro' nginx:alpine"
+      --network web -v '${REMOTE_WEB_ABS}/${remote}:/usr/share/nginx/html:ro' \
+      -v '${REMOTE_WEB_ABS}/game-nginx:/etc/nginx/conf.d:ro' nginx:alpine"
   fi
-  echo "    smoke check: ${container} must see index.html..."
-  if ssh "$HOST" "docker exec '${container}' sh -c 'test -f /usr/share/nginx/html/index.html'"; then
-    echo "    live at ${url}"
-  else
+  echo "    smoke checks: ${container} must see index.html and serve no-cache..."
+  if ! ssh "$HOST" "docker exec '${container}' sh -c 'test -f /usr/share/nginx/html/index.html'"; then
     echo "    ERROR: ${container} is up but has no index.html — check the rsync output above." >&2
     exit 1
   fi
+  # header check: wget -S prints the response headers; the grep pattern uses a
+  # dot for the space after the colon so it needs no quoting inside sh -c
+  if ! ssh "$HOST" "docker exec '${container}' sh -c 'wget -S -q -O /dev/null http://127.0.0.1/ 2>&1 | grep -qi cache-control:.no-cache'"; then
+    echo "    ERROR: ${container} is not serving Cache-Control: no-cache — check game-nginx/default.conf." >&2
+    exit 1
+  fi
+  echo "    live at ${url} (index.html ok, no-cache ok)"
   # blackjacko-style verify: hit the public edge from this machine
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url" || true)"
@@ -215,7 +246,7 @@ usage() {
 Deploy macros for the SPACE_VECTOR arcade -> home lab (ssh alias: server).
 
   ./deploy.sh list                   show the deployment map
-  ./deploy.sh <game>                 deploy one game
+  ./deploy.sh <game>                 deploy one game (+ the shared no-cache conf)
   ./deploy.sh site                   deploy the landing page + reload nginx
   ./deploy.sh hub                    deploy the SOLAR SYSTEM hub + its nginx conf
   ./deploy.sh all                    every game, then the site, then the hub

@@ -14,9 +14,13 @@
 // copied over (everything that is not a build input: index.html,
 // phaser4.min.js, *.mp3, ...). The legacy phaser.min.js (v3) stays source-only:
 // nothing loads it, smoke.mjs reads it from the game folder for v3 baselines.
+// Finally the staged index.html's local script srcs are cache-busted
+// (file.js?v=<content hash> — bustScripts below), and game-nginx/ (the shared
+// <game>-web container conf) ships verbatim beside hub-nginx/.
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAMES, remoteOf } from './games.mjs';
@@ -44,6 +48,32 @@ if (!existsSync(TSC)) {
 
 // build inputs never ship; the v3 bundle is a smoke-test baseline, source-only
 const isBuildInput = (f) => f.endsWith('.ts') || f === 'tsconfig.json' || f === 'phaser.min.js';
+
+// cache-bust the staged entry page: every local <script src="*.js"> gets
+// ?v=<first 10 hex of the file's sha256>. A rebuilt module ships under a NEW
+// URL no cache layer can serve stale; an unchanged file keeps its URL, so the
+// browser cache (and its 304s) keeps working. Pairs with the no-cache header
+// the game containers now send (tools/nginx/game-container.conf): the header
+// forces revalidation, the URL change guarantees freshness even where a cache
+// ignores the header. Idempotent — an existing ?v= is stripped before rehash.
+function bustScripts(outDir) {
+    const htmlPath = join(outDir, 'index.html');
+    if (!existsSync(htmlPath)) return 0;
+    let n = 0;
+    const html = readFileSync(htmlPath, 'utf8').replace(
+        /(<script\b[^>]*?\bsrc=")([^"?]+?\.js)(?:\?[^"]*)?(")/g,
+        (tag, open, src, quote) => {
+            if (/^(https?:)?\/\//i.test(src) || src.startsWith('/')) return tag; // external/absolute
+            const file = join(outDir, src);
+            if (!existsSync(file)) return tag; // nothing staged under that src
+            const v = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 10);
+            n++;
+            return `${open}${src}?v=${v}${quote}`;
+        },
+    );
+    writeFileSync(htmlPath, html);
+    return n;
+}
 
 let failed = 0;
 for (const dir of games) {
@@ -87,6 +117,10 @@ for (const dir of games) {
         assets++;
     }
 
+    // cache-bust the staged entry page LAST — every hashed file must be the
+    // bytes actually shipped (sv-embed.js included)
+    const busted = bustScripts(outDir);
+
     // sanity: the staged folder must be exactly modules + runtime assets
     const leaks = readdirSync(outDir).filter((f) => f.endsWith('.ts') || f === 'tsconfig.json');
     if (leaks.length) {
@@ -96,7 +130,7 @@ for (const dir of games) {
     }
 
     const mods = readdirSync(outDir).filter((f) => f.endsWith('.js') && f !== 'phaser4.min.js').length;
-    console.log(`deploy/${remote.padEnd(13)} ${String(mods).padStart(2)} modules + ${assets} assets   (${dir}/ -> ${Date.now() - t0} ms)`);
+    console.log(`deploy/${remote.padEnd(13)} ${String(mods).padStart(2)} modules + ${assets} assets + ${busted} busted srcs   (${dir}/ -> ${Date.now() - t0} ms)`);
 }
 
 // refresh the embed contract in EVERY staged game deploy — even ones this run
@@ -106,6 +140,8 @@ for (const g of GAMES) {
     const outDir = join(DEPLOY, g.remote);
     if (existsSync(outDir)) {
         copyFileSync(EMBED_SRC, join(outDir, 'sv-embed.js'));
+        bustScripts(outDir); // re-hash: the refreshed copy may have new bytes,
+                             // and the src in index.html must follow it
     }
 }
 
@@ -131,6 +167,18 @@ if (failed === 0 && games.length === GAMES.length) {
     mkdirSync(nginxOut, { recursive: true });
     copyFileSync(join(ROOT, 'hub', 'nginx.conf'), join(nginxOut, 'default.conf'));
     console.log('deploy/hub-nginx     1 file     (hub/nginx.conf -> default.conf)');
+}
+
+// game-nginx/ ships verbatim — the shared server block EVERY <game>-web
+// container mounts at /etc/nginx/conf.d/default.conf: the Cache-Control
+// no-cache header, mirroring what hub-nginx does for hub-web (deploy.sh
+// recreates containers that predate the mount)
+if (failed === 0 && games.length === GAMES.length) {
+    const nginxOut = join(DEPLOY, 'game-nginx');
+    rmSync(nginxOut, { recursive: true, force: true });
+    mkdirSync(nginxOut, { recursive: true });
+    copyFileSync(join(TOOLDIR, 'nginx', 'game-container.conf'), join(nginxOut, 'default.conf'));
+    console.log('deploy/game-nginx    1 file     (tools/nginx/game-container.conf -> default.conf)');
 }
 
 console.log(failed ? `RESULT: FAIL (${failed} target(s))` : `RESULT: PASS — deploy/ staged (${games.length} game(s)${games.length === GAMES.length ? ' + site' : ''})`);

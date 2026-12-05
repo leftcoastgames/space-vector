@@ -50,7 +50,11 @@ npm ci && npm run build # install toolchain, stage deploy/ (the build output)
 - `./deploy.sh <game>` builds, then rsyncs `deploy/<dir>/` to
   `server:~/opt/web/<dir>/` with `rsync --delete`; static updates go live
   instantly. The sources in `<game>/` are the source of truth — `deploy/` is
-  derived, and nothing on the server is ever hand-edited.
+  derived, and nothing on the server is ever hand-edited. Stale builds are
+  impossible: every origin sends `Cache-Control: no-cache` (the shared
+  `tools/nginx/game-container.conf` on the game containers, `hub/nginx.conf`
+  on the hub), and the build cache-busts each staged `index.html`'s script
+  srcs (`file.js?v=<content hash>`).
 - New games: add an entry to `GAMES=()` in `deploy.sh`, deploy, then add the
   public hostname in the Cloudflare dashboard. Full checklist in
   `docs/website_setup.md`.
