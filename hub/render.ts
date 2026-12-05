@@ -687,6 +687,30 @@ export function drawStarfield(
     const dirY = speed > 1 ? vy / speed : 0;
     const x0 = Math.floor(view.x / CELL) - 1, x1 = Math.floor((view.x + view.width) / CELL) + 1;
     const y0 = Math.floor(view.y / CELL) - 1, y1 = Math.floor((view.y + view.height) / CELL) + 1;
+    if (streak > 3) {
+        // STREAK PASS AS ONE PATH: the wide zoomed-out view sees ~240 stars,
+        // and a beginPath/strokePath PER STAR was ~240 tessellated commands
+        // per frame — the autopilot scene's whole gate margin. One accumulated
+        // path + ONE stroke = one command; the per-star twinkle alpha flattens
+        // to a single value (streaks read fine uniform at speed).
+        gfx.lineStyle(Math.max(1.2, 1.6 / z), 0xbfd8ff, Math.min(0.95, 0.75 * glow));
+        gfx.beginPath();
+        for (let cx = x0; cx <= x1; cx++) {
+            for (let cy = y0; cy <= y1; cy++) {
+                for (let i = 0; i < PER; i++) {
+                    const hx = hash(cx * 13.37 + cy * 7.77 + i * 3.1);
+                    const hy = hash(cx * 5.19 + cy * 17.3 + i * 9.7);
+                    const sx = (cx + hx) * CELL;
+                    const sy = (cy + hy) * CELL;
+                    const len = streak * (0.45 + 0.55 * hx);
+                    gfx.moveTo(sx, sy);
+                    gfx.lineTo(sx - dirX * len, sy - dirY * len);
+                }
+            }
+        }
+        gfx.strokePath();
+        return;
+    }
     for (let cx = x0; cx <= x1; cx++) {
         for (let cy = y0; cy <= y1; cy++) {
             for (let i = 0; i < PER; i++) {
@@ -696,20 +720,11 @@ export function drawStarfield(
                 const sy = (cy + hy) * CELL;
                 const tw = 0.55 + 0.45 * Math.abs(Math.sin(t * (0.5 + hx * 1.6) + hy * 6.28));
                 const rad = (1 + Math.round(hash(cx * 2.1 + cy * 3.3 + i * 4.2))) / z;
-                if (streak > 3) {
-                    const len = streak * (0.45 + 0.55 * hx);
-                    gfx.lineStyle(Math.max(1.2, 1.6 / z), 0xbfd8ff, Math.min(0.95, (tw + 0.2) * glow));
-                    gfx.beginPath();
-                    gfx.moveTo(sx, sy);
-                    gfx.lineTo(sx - dirX * len, sy - dirY * len);
-                    gfx.strokePath();
-                } else {
-                    // squares, not circles: at 1-2 px a dot is a dot, and a rect
-                    // is one quad where a circle tessellates to ~10 segments
-                    const r2 = rad * 2;
-                    gfx.fillStyle(0xbfd8ff, Math.min(0.9, tw * glow));
-                    gfx.fillRect(sx - rad, sy - rad, r2, r2);
-                }
+                // squares, not circles: at 1-2 px a dot is a dot, and a rect
+                // is one quad where a circle tessellates to ~10 segments
+                const r2 = rad * 2;
+                gfx.fillStyle(0xbfd8ff, Math.min(0.9, tw * glow));
+                gfx.fillRect(sx - rad, sy - rad, r2, r2);
             }
         }
     }
