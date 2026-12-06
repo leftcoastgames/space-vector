@@ -24,5 +24,15 @@ declare global {
         setMusicVol?(p: number): void;
         /** Effects volume 0..1. Absent until the scene registers it; index.html calls it only `if (window.setFxVol)`. */
         setFxVol?(p: number): void;
+        /** Shared pad (sv-embed.js v3): analog joystick, GENESIS buttons, aim. */
+        svPad?: {
+            state(): {
+                x: number;
+                y: number;
+                held(id: string): boolean;
+                aim(): { x: number; y: number };
+            };
+            setVisible(v: boolean): void;
+        };
     }
 }

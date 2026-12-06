@@ -39,17 +39,11 @@
             margin-top: 6px; font-size: 12px; color: #4d7a7a;
         }
         #volume-row input[type=range] { width: 110px; accent-color: #ff8800; }
-        #rotate-hint {
-            display: none; position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
-            background: rgba(5, 10, 16, 0.9); border: 1px solid #00ffcc; color: #00ffcc;
-            font-size: 13px; padding: 6px 14px; z-index: 200; pointer-events: none;
-        }
-        @media (orientation: portrait) { #rotate-hint { display: block; } }
     </style>
     <script src="sv-embed.js"></script>
     <script src="phaser4.min.js"></script>
 </head>
-<body data-sv-game="perilune" data-sv-buttons="start:START">
+<body data-sv-game="perilune" data-sv-buttons="start:START:SPACE" data-sv-touch-hint="TOUCH SCREEN TO FIRE">
     <div id="game-wrapper">
         <div class="stats-container" data-sv-hud>
             <div>SCORE: <span id="score-text">0</span></div>
@@ -70,7 +64,6 @@
         <label>MUSIC <input type="range" id="vol-music" min="0" max="100" value="30"></label>
         <label>FX <input type="range" id="vol-fx" min="0" max="100" value="100"></label>
     </div>
-    <div id="rotate-hint">ROTATE FOR BEST EXPERIENCE</div>
 
     <script>
         window.gameLoaded = false;

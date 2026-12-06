@@ -153,6 +153,9 @@ export class PeriluneScene extends Phaser.Scene {
     /** One Key per name of 'W,A,S,D,SPACE,ENTER' (see addKeys above). */
     declare keys: Record<string, Phaser.Input.Keyboard.Key>;
     declare crossX: number;
+    /** START/confirm + FIRE edges from the shared pad (docs §12). */
+    declare confirmLatch: boolean;
+    declare fireLatch: boolean;
     declare crossY: number;
     declare hasMouse: boolean;
     /** The pointer that is down right now; null while none is. */
@@ -843,8 +846,28 @@ export class PeriluneScene extends Phaser.Scene {
         let dt = Math.min(delta / 1000, 0.05);
         this.t = time / 1000;
 
-        if (this.gameState === 'READY' && (this.keys.SPACE.isDown || this.keys.ENTER.isDown)) {
+        // shared pad (docs §12): START synthesizes SPACE; FIRE fires at the
+        // reticle; the gamepad right stick walks the reticle (svPad.aim)
+        const pad = window.svPad?.state?.() ?? null;
+        const confirmDown = this.keys.SPACE.isDown || this.keys.ENTER.isDown;
+        if (this.gameState === 'READY' && confirmDown) {
             this.startGame();
+        } else if (this.gameState === 'GAMEOVER' && confirmDown && !this.confirmLatch) {
+            this.scene.restart();
+        }
+        this.confirmLatch = confirmDown;
+        if (pad) {
+            const aim = pad.aim();
+            if (Math.abs(aim.x) > 0.15 || Math.abs(aim.y) > 0.15) {
+                this.crossX = Phaser.Math.Clamp(this.crossX + aim.x * 420 * dt, 0, W);
+                this.crossY = Phaser.Math.Clamp(this.crossY + aim.y * 420 * dt, 0, H);
+            }
+            const fireHeld = pad.held('fire');
+            if (fireHeld && !this.fireLatch && this.gameState === 'PLAYING') {
+                if (this.crossY > this.shotFloorY(this.crossX)) this.fireCannon(this.crossX, this.crossY);
+                else this.fireMissile(this.crossX, this.crossY);
+            }
+            this.fireLatch = fireHeld;
         }
 
         // The camera never waits

@@ -117,6 +117,15 @@ export class HubSound {
         o.stop(t + 0.5);
     }
 
+    /** Zero the engine/RCS loops immediately — the game overlay owns the
+     * audio from here (ducking alone leaves the hum looping faintly). */
+    quiet(): void {
+        if (!this.ok()) return;
+        const t = this.ctx!.currentTime;
+        if (this.engineGain) this.engineGain.gain.setTargetAtTime(0, t, 0.05);
+        if (this.rcsGain) this.rcsGain.gain.setTargetAtTime(0, t, 0.05);
+    }
+
     /** Steady engine bed, brightness rising with the spool. */
     setEngine(spool: number): void {
         if (!this.ok()) return;

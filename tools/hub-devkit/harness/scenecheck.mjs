@@ -156,13 +156,17 @@ try {
 
     // S4: hover captured just off the surface -> prompt shows; T docks;
     // thrust undocks (planets prompt + dock on capture, not on a band)
+    // the planet banner lives on the hub scene (the DOM overlay is gone)
+    const bannerState = () => page.evaluate(() => {
+        const sc = window.svGame && window.svGame.scene ? window.svGame.scene.getScenes()[0] : null;
+        const b = sc && sc.banner;
+        return b ? { shown: b.visible === true, text: String(b.text || '') } : { shown: false, text: '' };
+    });
     await hoverAt(home, 15, 0);
     await page.waitForTimeout(600);
-    const promptShown = await page.evaluate(() => {
-        const el = document.getElementById('hub-prompt');
-        return !!el && el.classList.contains('show') && el.textContent.includes('POINT DEFENSE');
-    });
-    ok('S4 interact prompt shows', promptShown);
+    const bn4 = await bannerState();
+    const promptShown = bn4.shown && bn4.text.includes('POINT DEFENSE');
+    ok('S4 interact prompt shows', promptShown, `banner="${bn4.text}" shown=${bn4.shown}`);
     await holdKey('t', 200);                       // explicit dock keypress
     await page.waitForTimeout(400);
     const sh4 = await page.evaluate(() => {
@@ -212,11 +216,8 @@ try {
     // opens the panel — docking is the price of admission to the station
     await hoverAt(station, 55, 0);                // prompt band, outside the dock band
     await page.waitForTimeout(600);
-    const bandOk = await page.evaluate(() => {
-        const el = document.getElementById('hub-prompt');
-        return !!el && el.classList.contains('show');
-    });
-    ok('S5b station prompt shows in the band', bandOk);
+    const bn5 = await bannerState();
+    ok('S5b station prompt shows in the band', bn5.shown, `banner="${bn5.text}" shown=${bn5.shown}`);
     await holdKey('Space');
     await page.waitForTimeout(400);
     const stDockOpen = await page.evaluate(() => window.solarDebug.state());
@@ -261,23 +262,17 @@ try {
     await placeNear(home, 600, 260, mAng + 180);     // inside the SOI, anti-moon side
     await page.waitForTimeout(600);
     const stFly = await page.evaluate(() => window.solarDebug.state());
-    const promptFly = await page.evaluate(() => {
-        const el = document.getElementById('hub-prompt');
-        return !!el && el.classList.contains('show');
-    });
-    ok('S7 unbound flyby: in SOI but no prompt', stFly.soi === 'pointdefense' && !promptFly && !stFly.dockedTo,
-       `soi=${stFly.soi}, prompt=${promptFly}`);
+    const bnFly = await bannerState();
+    ok('S7 unbound flyby: in SOI but no prompt', stFly.soi === 'pointdefense' && !bnFly.shown && !stFly.dockedTo,
+       `soi=${stFly.soi}, banner shown=${bnFly.shown}`);
     // matched: re-place with ZERO relative velocity — bound instantly, no
     // servo timing to race — and the prompt must appear
     await placeNear(home, 600, 0, mAng + 180);
     await page.waitForTimeout(700);
     const stCap = await page.evaluate(() => window.solarDebug.state());
-    const promptCap = await page.evaluate(() => {
-        const el = document.getElementById('hub-prompt');
-        return !!el && el.classList.contains('show');
-    });
-    ok('S7 matched -> captured -> prompt shows', !stCap.matching && promptCap,
-       `matching=${stCap.matching}, prompt=${promptCap}`);
+    const bnCap = await bannerState();
+    ok('S7 matched -> captured -> prompt shows', !stCap.matching && bnCap.shown,
+       `matching=${stCap.matching}, banner shown=${bnCap.shown}`);
     await holdKey('t', 200);                    // dockable now
     await page.waitForFunction(() => window.solarDebug.state().dockedTo === 'pointdefense', null, { polling: 300, timeout: 6000 }).catch(() => {});
     const sh7 = await page.evaluate(() => {
@@ -421,11 +416,9 @@ try {
     const phixBody = BODIES.find((x) => x.id === 'phix');
     await hoverAt(phixBody, 15, 0);
     await page.waitForTimeout(600);
-    const promptShown2 = await page.evaluate(() => {
-        const el = document.getElementById('hub-prompt');
-        return !!el && el.classList.contains('show');
-    });
-    ok('S12 captured at phix — interact prompt shows', promptShown2);
+    const bn12 = await bannerState();
+    ok('S12 captured at phix — interact prompt shows', bn12.shown && bn12.text === 'FIRE to PLAY PHIX',
+       `banner="${bn12.text}" shown=${bn12.shown}`);
     await holdKey('Space');
     await page.waitForTimeout(600);
     const overlayOpen = await page.evaluate(() => document.getElementById('hub-overlay')?.classList.contains('open') === true);
@@ -451,17 +444,15 @@ try {
     // handshake (sv:ready) flips the overlay badge to RUNNING
     await page.waitForFunction(() => document.getElementById('hub-overlay-state')?.textContent === 'RUNNING', null, { polling: 200, timeout: 9000 }).catch(() => {});
     const s12c = await page.evaluate(() => {
-        const prompt = document.getElementById('hub-prompt');
-        const ov = document.getElementById('hub-overlay');
+        const sc = window.svGame && window.svGame.scene ? window.svGame.scene.getScenes()[0] : null;
+        const b = sc && sc.banner;
         return {
-            promptShown: prompt?.classList.contains('show') === true,
-            zOv: parseFloat(getComputedStyle(ov).zIndex),
-            zP: parseFloat(getComputedStyle(prompt).zIndex),
+            promptShown: !!b && b.visible === true,
             badge: document.getElementById('hub-overlay-state')?.textContent,
         };
     });
-    ok('S12c the interact prompt stays under the game (hidden while the overlay is open)',
-       s12c.promptShown === false && s12c.zOv > s12c.zP, `prompt=${s12c.promptShown} z=${s12c.zOv}>${s12c.zP}`);
+    ok('S12c the banner stays hidden while the game overlay is open',
+       s12c.promptShown === false, `banner shown=${s12c.promptShown}`);
     ok('S12c boot handshake flips the badge to RUNNING', s12c.badge === 'RUNNING', `badge="${s12c.badge}"`);
 
     // S12b: embedded phix must use the relaxed wrapper cap (standalone caps at

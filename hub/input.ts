@@ -1,27 +1,24 @@
 // Solar System hub — input. Desktop: platinumbelt's keyboard model (WASD
 // RCS, Q/E rotate, SHIFT main engine, SPACE fire, R ping, T match speed,
-// ESC menu, arrows+Enter navigate the fast-travel menu). Touch: drag
-// anywhere = virtual joystick, ENG/FIRE/MATCH/PING pad buttons; a tap
-// (short, still) targets whatever it lands on. Only modal surfaces (the
-// station panel, later the game viewports) lock flight input — the
-// fast-travel menu deliberately does not.
+// ESC menu, arrows+Enter navigate the fast-travel menu). Touch: the shared
+// contract pad (sv-embed v3) — analog joystick + ROT L/ROT R + ENG/FIRE/
+// MATCH/PING in the GENESIS grid; the hub consumes svPad state only
+// (data-sv-keys="off" — no synthetic keys here, the fast-travel menu arrows
+// stay keyboard-only). A tap (short, still) on the canvas targets whatever
+// it lands on. Only modal surfaces (the station panel, the game overlay)
+// lock flight input — the fast-travel menu deliberately does not.
 
 import type { InputFrame } from './system.js';
 
 type KeyRecord = Record<string, Phaser.Input.Keyboard.Key>;
 
-/** Active virtual joystick pointer state. */
-interface JoyState {
-    id: number;
-    ox: number;
-    oy: number;
+/** The slice of the contract pad the hub reads (window.svPad.state()). */
+interface PadState {
     x: number;
     y: number;
-    downT: number;
+    held(id: string): boolean;
 }
 
-const JOY_RANGE = 70;   // px from origin to full deflection (platinumbelt)
-const DEADZONE = 14;
 const TAP_MS = 250;
 const TAP_PX = 9;
 const CAPTURE = 'W,A,S,D,Q,E,SHIFT,SPACE,R,T,ESC';
@@ -29,24 +26,23 @@ const CAPTURE = 'W,A,S,D,Q,E,SHIFT,SPACE,R,T,ESC';
 export class HubInput {
     keys: KeyRecord | null = null;
     coarse: boolean;
-    joy: JoyState | null = null;
     /** True only while a modal surface (station panel, game overlay) owns
      * input. The fast-travel menu deliberately does NOT lock flight. */
     inputLocked = false;
     onMenu: () => void = (): void => {};
 
     private kb: Phaser.Input.Keyboard.KeyboardPlugin | null = null;
-    private mainHeld = false;
-    private fireQueued = false;
-    private pingQueued = false;
-    private matchQueued = false;
     private tapQueued: { x: number; y: number } | null = null;
+    private tapDown: { x: number; y: number; t: number } | null = null;
     private spLatched = false;
     private pLatched = false;
     private tLatched = false;
     private upLatched = false;
     private downLatched = false;
     private okLatched = false;
+    private padFireLatched = false;
+    private padPingLatched = false;
+    private padMatchLatched = false;
 
     constructor(scene: Phaser.Scene) {
         this.coarse = window.matchMedia('(pointer: coarse)').matches;
@@ -58,69 +54,38 @@ export class HubInput {
             kb.on('keydown-ESC', (): void => this.onMenu());
         }
 
-        // drag anywhere = joystick; a short still press = targeting tap
+        // a short still press = targeting tap. The pad zones are DOM overlays,
+        // so their presses never reach the canvas — no accidental targets.
         scene.input.on('pointerdown', (p: Phaser.Input.Pointer): void => {
             if (this.inputLocked) return;
-            this.joy = { id: p.id, ox: p.x, oy: p.y, x: p.x, y: p.y, downT: performance.now() };
+            this.tapDown = { x: p.x, y: p.y, t: performance.now() };
         });
-        scene.input.on('pointermove', (p: Phaser.Input.Pointer): void => {
-            if (!this.joy || p.id !== this.joy.id) return;
-            this.joy.x = p.x;
-            this.joy.y = p.y;
-        });
-        const endJoy = (p: Phaser.Input.Pointer): void => {
-            if (!this.joy || p.id !== this.joy.id) return;
-            const held = performance.now() - this.joy.downT;
-            const moved = Math.hypot(p.x - this.joy.ox, p.y - this.joy.oy);
+        const endTap = (p: Phaser.Input.Pointer): void => {
+            if (!this.tapDown) return;
+            const held = performance.now() - this.tapDown.t;
+            const moved = Math.hypot(p.x - this.tapDown.x, p.y - this.tapDown.y);
             if (held < TAP_MS && moved < TAP_PX) this.tapQueued = { x: p.x, y: p.y };
-            this.joy = null;
+            this.tapDown = null;
         };
-        scene.input.on('pointerup', endJoy);
-        scene.input.on('pointerupoutside', endJoy);
+        scene.input.on('pointerup', endTap);
+        scene.input.on('pointerupoutside', endTap);
+    }
 
-        // pad buttons (DOM, outside the canvas)
-        this.hold('btn-eng', (v) => { this.mainHeld = v; });
-        this.tap('btn-fire', () => { this.fireQueued = true; });
-        this.tap('btn-ping', () => { this.pingQueued = true; });
-        this.tap('btn-match', () => { this.matchQueued = true; });
+    /** The contract pad's state slice (null before sv-embed boots). */
+    private padState(): PadState | null {
+        const w = window as unknown as { svPad?: { state(): PadState } };
+        try { return w.svPad ? w.svPad.state() : null; } catch (e) { return null; }
     }
 
     /** While a modal surface owns input, drop Phaser's preventDefault
-     * captures so text fields (the station callsign) receive every letter,
-     * and clear any held pad state. */
+     * captures so text fields (the station callsign) receive every letter. */
     setInputLocked(locked: boolean): void {
         this.inputLocked = locked;
         if (locked) {
-            this.mainHeld = false;
             this.kb?.removeCapture(CAPTURE);
         } else {
             this.kb?.addCapture(CAPTURE);
         }
-    }
-
-    private hold(id: string, cb: (v: boolean) => void): void {
-        const el = document.getElementById(id);
-        if (!el) return;
-        const down = (e: Event): void => {
-            e.preventDefault();
-            if (this.inputLocked) { el.classList.remove('held'); cb(false); return; }
-            cb(true);
-            el.classList.add('held');
-        };
-        const up = (e: Event): void => { e.preventDefault(); cb(false); el.classList.remove('held'); };
-        el.addEventListener('pointerdown', down);
-        el.addEventListener('pointerup', up);
-        el.addEventListener('pointerleave', up);
-        el.addEventListener('pointercancel', up);
-    }
-
-    private tap(id: string, cb: () => void): void {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.addEventListener('pointerdown', (e: Event): void => {
-            e.preventDefault();
-            if (!this.inputLocked) cb();
-        });
     }
 
     /** Consume one frame of input plus the fire / ping / match / tap edges
@@ -135,7 +100,7 @@ export class HubInput {
     } {
         const k = this.keys;
         let rx = 0, ry = 0, rot = 0;
-        let main = this.mainHeld;
+        let main = false;
 
         if (k && !this.inputLocked) {
             if (k.W.isDown) ry -= 1;
@@ -147,33 +112,38 @@ export class HubInput {
             if (k.SHIFT.isDown) main = true;
         }
 
-        // joystick overrides the keys on touch
-        if (this.joy && !this.inputLocked) {
-            const dx = this.joy.x - this.joy.ox;
-            const dy = this.joy.y - this.joy.oy;
-            const d = Math.hypot(dx, dy);
-            if (d > DEADZONE) {
-                const m = Math.min(1, (d - DEADZONE) / JOY_RANGE);
-                rx = (dx / d) * m;
-                ry = (dy / d) * m;
+        // the contract pad: analog joystick overrides the keys on touch;
+        // ENG is a hold, FIRE/PING/MATCH are edges — all through svPad state
+        const pad = this.padState();
+        if (pad && !this.inputLocked) {
+            const m = Math.hypot(pad.x, pad.y);
+            if (m > 0.15) {
+                rx = pad.x / Math.max(1, m);
+                ry = pad.y / Math.max(1, m);
             }
+            if (pad.held('eng')) main = true;
+            if (pad.held('rotl')) rot -= 1;
+            if (pad.held('rotr')) rot += 1;
         }
 
         // match speed (T), edge-latched like platinumbelt's key edges
         const tDown = !!k && k.T.isDown;
-        const match = (tDown && !this.tLatched) || this.matchQueued;
+        const padMatch = !!pad && pad.held('match');
+        const match = (tDown && !this.tLatched) || (padMatch && !this.padMatchLatched);
         this.tLatched = tDown;
-        this.matchQueued = false;
+        this.padMatchLatched = padMatch;
 
-        // fire / ping edges: key latches OR pad taps
+        // fire / ping edges: key latches OR pad holds
         const spDown = !!k && k.SPACE.isDown;
-        const fire = (spDown && !this.spLatched) || this.fireQueued;
+        const padFire = !!pad && pad.held('fire');
+        const fire = (spDown && !this.spLatched) || (padFire && !this.padFireLatched);
         this.spLatched = spDown;
-        this.fireQueued = false;
+        this.padFireLatched = padFire;
         const rDown = !!k && k.R.isDown;
-        const ping = (rDown && !this.pLatched) || this.pingQueued;
+        const padPing = !!pad && pad.held('ping');
+        const ping = (rDown && !this.pLatched) || (padPing && !this.padPingLatched);
         this.pLatched = rDown;
-        this.pingQueued = false;
+        this.padPingLatched = padPing;
 
         // fast-travel menu edges: arrows move the row, Enter launches — the
         // flight keys stay live while the menu is open

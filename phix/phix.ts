@@ -78,6 +78,9 @@ class PhixScene extends Phaser.Scene {
     declare slowDrawSpeed: number;
 
     declare cursors: Phaser.Types.Input.Keyboard.CursorKeys;
+    /** SPACE/ENTER — the confirm keys (pad START synthesizes SPACE, docs §12). */
+    declare menuKeys: Record<string, Phaser.Input.Keyboard.Key>;
+    declare menuLatch: boolean;
     declare sparks: Spark[];
     declare phixes: Phix[];
     declare soundManager: SoundManager;
@@ -172,6 +175,8 @@ class PhixScene extends Phaser.Scene {
 
             // The keyboard plugin always exists unless the game config disables it.
             this.cursors = this.input.keyboard!.createCursorKeys();
+            this.menuKeys = this.input.keyboard!.addKeys('SPACE,ENTER') as Record<string, Phaser.Input.Keyboard.Key>;
+            this.menuLatch = false;
 
             this.sparks = [];
             this.phixes = [];
@@ -408,6 +413,18 @@ class PhixScene extends Phaser.Scene {
     }
 
     override update(time: number, delta: number): void {
+        // confirm path (docs §12): the pad's START button synthesizes SPACE —
+        // one confirm for keyboard, pad and gamepad on every screen
+        const sp = this.menuKeys.SPACE.isDown;
+        const en = this.menuKeys.ENTER.isDown;
+        if ((sp || en) && !this.menuLatch) {
+            this.menuLatch = true;
+            if (this.gameState === 'READY') this.startButton.emit('pointerdown');
+            else if (this.gameState === 'GAMEOVER') this.restartButton.emit('pointerdown');
+            else if (this.gameState === 'LEVELCLEAR') this.nextLevelButton.emit('pointerdown');
+        }
+        if (!sp && !en) this.menuLatch = false;
+
         if (this.gameState === 'DYING' || this.gameState === 'GAMEOVER' || this.gameState === 'LEVELCLEAR') return;
 
         if (this.gameState === 'RESPAWNING') {

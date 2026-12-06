@@ -111,7 +111,8 @@ class HubScene extends Phaser.Scene {
     declare bodyHighlight: Map<string, number>;
     declare bodyArt: Map<string, BodyArt>;
     declare belt: BeltHandle;
-    declare el: { prompt: HTMLElement | null; hud: HTMLElement | null; sunAlert: HTMLElement | null; minimap: HTMLCanvasElement | null };
+    declare el: { hud: HTMLElement | null; sunAlert: HTMLElement | null; minimap: HTMLCanvasElement | null };
+    declare banner: Phaser.GameObjects.Text;
     declare mmT: number;
     declare menuT: number;
     declare hudText: string;
@@ -180,7 +181,6 @@ class HubScene extends Phaser.Scene {
         // DOM refs cached once (plan §4.5) — the per-frame getElementById
         // walk went away with them; text writes below are on-change only
         this.el = {
-            prompt: document.getElementById('hub-prompt'),
             hud: document.getElementById('hub-hud-speed'),
             sunAlert: document.getElementById('hub-sunalert'),
             minimap: document.getElementById('minimap') as HTMLCanvasElement | null,
@@ -211,6 +211,12 @@ class HubScene extends Phaser.Scene {
         this.bodyArt = new Map(BODIES.filter((b) => b.kind !== 'belt').map((b) => [b.id, bakeBody(this, b, 'body-' + b.id)]));
         this.worldGfx = this.add.graphics().setDepth(5);
         this.labels = makeLabels(this);
+        // the planet banner (docs §11): FIRE to PLAY X / X COMING SOON / ???? —
+        // sits ON the planet (tracks its body), constant screen size via 1/zoom
+        this.banner = this.add.text(0, 0, '', {
+            fontFamily: 'Courier New', fontSize: '13px', color: '#7dffb0',
+            backgroundColor: 'rgba(5, 10, 16, 0.7)', padding: { x: 10, y: 6 },
+        }).setOrigin(0.5, 1).setDepth(6).setVisible(false);
 
         this.snd = new HubSound();
         this.input2 = new HubInput(this);
@@ -224,6 +230,24 @@ class HubScene extends Phaser.Scene {
         for (let i = 0; i < n; i++) this.ghosts.push(makeGhost(i, t0));
 
         this.buildMenu();
+        // the reserved slot (docs §12): the minimap lives above the buttons
+        // while the pad is on; back to its fixed corner when the pad is off.
+        // sv:pad fires from the contract's applyVisibility — after this module
+        // executes (deferred) and before/with DOMContentLoaded.
+        const mmSlot = (): void => {
+            const mm = document.getElementById('minimap');
+            if (!mm) return;
+            const slot = document.getElementById('sv-slot');
+            if (document.body.classList.contains('sv-pad-on') && slot) slot.appendChild(mm);
+            else document.body.appendChild(mm);
+        };
+        mmSlot();
+        document.addEventListener('sv:pad', mmSlot);
+        // the SOI chip opens the fast-travel menu — the touch path's way in
+        // (rows and the FAST TRAVEL button are ordinary tappable elements)
+        document.getElementById('hub-soi')?.addEventListener('click', (): void => {
+            if (!this.stationOpen) this.toggleMenu();
+        });
         this.buildStationPanel();
         // normal camera from frame one: the spawn sits 300 px behind the
         // station, so the station is already in frame at rest zoom (the old
@@ -609,6 +633,7 @@ class HubScene extends Phaser.Scene {
         this.park = parkSnapshot(this.ship, Date.now() / 1000);
         this.input2.setInputLocked(true);     // the hub's own flight idles underneath
         this.snd.duck(true);
+        this.snd.quiet();                     // the loops must not hum under the game
         const f = this.overlayFrame();
         if (!f) return;
         const bar = document.getElementById('hub-overlay-title');
@@ -768,10 +793,10 @@ class HubScene extends Phaser.Scene {
         host.innerHTML = '';
         const coarse = window.matchMedia('(pointer: coarse)').matches;
         const defs = coarse
-            ? [['DRAG', 'MANEUVER'], ['ENG', 'MAIN ENGINE'], ['FIRE', 'TARGET / PLAY'], ['PING', 'RADAR'], ['MATCH', 'MATCH SPEED']]
+            ? [['DRAG', 'MANEUVER'], ['ROT L / ROT R', 'ROTATE'], ['ENG', 'MAIN ENGINE'], ['FIRE', 'TARGET / PLAY'], ['PING', 'RADAR'], ['MATCH', 'MATCH SPEED']]
             : [['W A S D', 'MANEUVER'], ['Q E', 'ROTATE'], ['SHIFT', 'MAIN ENGINE'], ['SPACE', 'FIRE / DOCK MENU'], ['R', 'RADAR PING'], ['T', 'MATCH SPEED / DOCK'], ['ESC', 'FAST TRAVEL MENU']];
         const ids = coarse
-            ? ['wasd', 'shift', 'fire', 'ping', 'match']
+            ? ['wasd', 'qe', 'shift', 'fire', 'ping', 'match']
             : ['wasd', 'qe', 'shift', 'fire', 'ping', 'match', 'esc'];
         this.ctlLines = defs.map(([key, act], i) => {
             const el = document.createElement('div');
@@ -1215,15 +1240,19 @@ class HubScene extends Phaser.Scene {
             ctx.fillRect(0, 0, 128, 128);
         });
         this.mkTex('comet-tail', 256, 64, (ctx) => {
-            // horizontal falloff (bright at the head, gone at the tip) masked
-            // by a vertical soft profile — a tapering streak, same recipe as
-            // the anamorphic flare streak
-            const h = ctx.createLinearGradient(0, 0, 256, 0);
-            h.addColorStop(0, 'rgba(223,238,255,0.85)');
-            h.addColorStop(0.35, 'rgba(190,228,255,0.45)');
-            h.addColorStop(1, 'rgba(159,220,255,0)');
-            ctx.fillStyle = h;
-            ctx.fillRect(0, 0, 256, 64);
+            // a true taper: the streak's half-height shrinks head→tip
+            // ((1-u)^1.25), brightness falls off faster ((1-u)^1.6), and the
+            // leading ~6px fade in so the head is ROUND — the old texture was
+            // a straight-edged rectangle (hard vertical cut at the head). The
+            // palette lerps head-blue toward tip-cyan like before.
+            for (let x = 0; x < 256; x++) {
+                const u = x / 255;
+                const half = 30 * Math.pow(1 - u, 1.25);
+                const a = 0.85 * Math.pow(1 - u, 1.6) * Math.min(1, (x + 2) / 6);
+                const r = Math.round(223 - 64 * u), g2 = Math.round(238 - 18 * u);
+                ctx.fillStyle = 'rgba(' + r + ',' + g2 + ',255,' + a.toFixed(3) + ')';
+                ctx.fillRect(x, 32 - half, 1, half * 2);
+            }
             ctx.globalCompositeOperation = 'destination-in';
             const v = ctx.createLinearGradient(0, 0, 0, 64);
             v.addColorStop(0, 'rgba(0,0,0,0)');
@@ -1619,7 +1648,7 @@ class HubScene extends Phaser.Scene {
         this.perfPush('pred', performance.now() - pm);
         pm = performance.now();
 
-        let promptName = '';
+        const banner: { txt: string; at: { x: number; y: number } | null } = { txt: '', at: null };
         let planetMs = 0;
         let labelMs = 0;
         const view = cam.worldView;
@@ -1664,7 +1693,8 @@ class HubScene extends Phaser.Scene {
             lab.sub.setPosition(p.x, p.y + b.r + 12 + 15 / z).setScale(1 / z).setVisible(vis && detail || (b.kind === 'station' && sub !== ''));
             lab.sub.setText(sub);
             if (this.promptBody === b || this.dockedTo === b.id) {
-                promptName = b.name;
+                banner.txt = bannerCopy(b);
+                banner.at = { x: p.x, y: p.y - b.r };
                 g.lineStyle(1.5, 0xffffff, 0.5 + 0.3 * Math.sin(t * 5));
                 g.strokeCircle(p.x, p.y, b.r + 14 + 3 * Math.sin(t * 5));
             }
@@ -1731,17 +1761,28 @@ class HubScene extends Phaser.Scene {
         pm = performance.now();
 
         // DOM overlays — cached refs, write-on-change text, 10 Hz minimap
-        const prompt = this.el.prompt;
-        if (prompt) {
-            const show = (this.promptBody || this.dockedTo) && !this.stationOpen && !(this.overlayGame && !this.overlayPaused);
-            prompt.classList.toggle('show', !!show);
-            const promptText = `SPACE / TAP — ${promptName || ''}`;
-            if (show && prompt.textContent !== promptText) prompt.textContent = promptText;
+        // the planet banner: constant screen size, riding its body — the old
+        // full-screen SPACE / TAP overlay is gone (docs §11)
+        if (this.banner) {
+            const showBanner = !!(this.promptBody || this.dockedTo) && !this.stationOpen && !(this.overlayGame && !this.overlayPaused);
+            // the belt is an annulus with no single anchor — its banner is a
+            // TOP-CENTER SCREEN-SPACE banner instead of a body rider
+            const beltBanner = this.promptBody?.kind === 'belt';
+            this.banner.setText(banner.txt);
+            this.banner.setScrollFactor(beltBanner ? 0 : 1);
+            if (beltBanner) {
+                this.banner.setPosition(cam.width / 2, 78);
+                this.banner.setScale(1);
+            } else if (banner.at) {
+                this.banner.setPosition(banner.at.x, banner.at.y - 14);
+                this.banner.setScale(1 / cam.zoom);
+            }
+            this.banner.setVisible(showBanner && (beltBanner || !!banner.at));
         }
         const hud = this.el.hud;
         if (hud) {
             const nm = this.dockedTo ? bodyById(this.dockedTo).name : (soiAtTable(eph, this.ship.x, this.ship.y) || { name: 'DEEP SPACE' }).name;
-            const hudText = `${nm} · ${Math.round(speed)} px/s`;
+            const hudText = `${nm} • ${Math.round(speed)} px/s`;
             if (hud.textContent !== hudText) hud.textContent = hudText;
         }
         const sunAlert = this.el.sunAlert;
@@ -1763,6 +1804,13 @@ class HubScene extends Phaser.Scene {
         this.drawFlare(t);
         this.perfPush('flare', performance.now() - pm);
     }
+}
+
+// planet-banner copy (docs §11): the exact construction for every body
+function bannerCopy(b: BodyDef): string {
+    if (b.soon) return b.name === '????' ? '????' : `${b.name} COMING SOON`;
+    if (b.kind === 'station') return 'FIRE to PLAY NUMERO';   // the station's own button says NUMERO
+    return `FIRE to PLAY ${b.name}`;
 }
 
 // ------------------------------------------------------------ boot ---
@@ -1789,7 +1837,10 @@ try {
     const webglOk = !!(trial.getContext('webgl2') || trial.getContext('webgl'));
     if (reducedMotion) throw new Error('prefers-reduced-motion — taking the calm path (the list)');
     if (!webglOk) throw new Error('WebGL unavailable in this browser');
-    new Phaser.Game(config);
+    const game = new Phaser.Game(config);
+    // the contract's scale.refresh() hook (window.svGame) — the hub plays by
+    // the same embed rules now that it owns a 4:3 root of its own
+    (window as unknown as { svGame?: unknown }).svGame = game;
 } catch (e) {
     window.showFatalError(String(e));
 }

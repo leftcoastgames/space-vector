@@ -12,6 +12,12 @@ interface Window {
     showFatalError(message: string): void;
     /** On-screen D-pad maintained by index.html's touch controls. */
     svPad?: {
-        state(): { x: number; y: number; held(id: string): boolean };
+        state(): {
+            x: number;
+            y: number;
+            held(id: string): boolean;
+            aim(): { x: number; y: number };
+        };
+        setVisible(v: boolean): void;
     };
 }

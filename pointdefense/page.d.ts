@@ -8,4 +8,14 @@ interface Window {
     updateStats(score: number, high: number, cities: number, wave: number): void;
     /** Replaces the page with "FATAL: <message>". */
     showFatalError(message: string): void;
+    /** Shared pad (sv-embed.js v3): analog joystick, GENESIS buttons, aim. */
+    svPad?: {
+        state(): {
+            x: number;
+            y: number;
+            held(id: string): boolean;
+            aim(): { x: number; y: number };
+        };
+        setVisible(v: boolean): void;
+    };
 }

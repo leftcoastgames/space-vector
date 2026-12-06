@@ -364,14 +364,14 @@ with zero assets. Two colors per planet, taken from the game's own palette:
   multiplayer upgrade is out of scope for now). Embedding + pause there is phase-5
   material. Ship customization (section 15) lives on the station too — hub-side panel.
 
-### 11.1 The game embed contract, v1
+### 11.1 The game embed contract, v3
 
 One file — `tools/embed/sv-embed.js` — stamped **byte-identical** into every game's
-deploy folder by `tools/build.mjs` (embedtest verifies the copies). A game includes it
-from `<head>` and declares geometry with data attributes; no bespoke caps, shims or
-hand constants per game (that era produced: only-phix-loads routing, HUD rows clipped
-by the hub bar, an 800 px canvas in a 1080 p frame, and a pause that could not silence
-Platinum Belt's private AudioContext).
+deploy folder **and the hub** by `tools/build.mjs` (embedtest verifies the copies).
+A page includes it from `<head>` and declares geometry, buttons and hints with data
+attributes; no bespoke caps, shims or hand constants per game (that era produced:
+only-phix-loads routing, HUD rows clipped by the hub bar, an 800 px canvas in a
+1080 p frame, and a pause that could not silence Platinum Belt's private AudioContext).
 
 | Clause | Game declares | sv-embed.js provides |
 |---|---|---|
@@ -379,7 +379,7 @@ Platinum Belt's private AudioContext).
 | Boot | `<body data-sv-game="…">`, sets `window.gameLoaded` | polls and posts `sv:ready {game}`; posts `sv:fatal` only when a `[data-sv-fatal]` element is **marked** (`dataset.svFatal='1'` by `showFatalError`) — a loading label alone is not an error |
 | Pause | `window.svGame` | `sv:pause`/`sv:resume`: loop sleep/wake, scenes via ScenePlugin, and **suspend/resume of every registered AudioContext** (`svGame.sound.context` + private ones in `window.svAudioContexts` — Platinum Belt registers its own; Phaser's manager is gesture-locked, the raw context follows the hub's gesture) |
 | Scores | `window.svScore(n)` helper (direct posts keep working) | hub keeps a top-10 `YOU` history per game (`solar.scores.<id>`, seeded from the game's best) shown on the **planet board** — a scale-free DAILY/YOU panel beside the selected planet; `DAILY` fills with `hubd` (phase 3); the ESC menu meta is flight info only |
-| Touch | `data-sv-buttons="eng:ENG,…"` on `<body>` | the contract BUILDS the shared pad — joystick zone left, buttons right (portrait: band under the game; landscape: flanking columns); `window.svPad.state()` → `{x, y, held(id)}` is identical standalone and embedded; games' bespoke touch DOM deleted (Slice C done) |
+| Touch | `data-sv-buttons="id:LABEL[:KEY],…"` + `data-sv-touch-hint="…"` on `<body>` | the contract BUILDS the shared pad (v3): GENESIS grid — 3 across × 3 down, filled `1 2 5 / 3 4 6 / 7 8 9`, unused slots hidden; a declared `:KEY` is dispatched as real keydown/keyup while held (one button path serves keyboard games); the joystick quantizes to 8-way and dispatches BOTH WASD and arrows (`data-sv-keys="off"` opts out — the hub consumes the analog state); gamepad: left stick/d-pad = joystick, A/B/X/Y+LB/RB/LT/RT = buttons in order, right stick = `svPad.state().aim()`, Start = show/hide; `window.svPad.state()` → `{x, y, held(id), aim()}` identical standalone and embedded |
 | ESC | never reaches the game: the hub captures it on both windows | open → pause+hide; **parked → chip arms (`ESC AGAIN TO END`, 4 s) → second ESC ends** — pause/arm/end/menu is keyboard-only |
 | Focus | — | the hub focuses the frame on open **and** resume (no click to retake control) and reclaims it on pause |
 | Boot watchdog | — | 15 s without `sv:ready` → `✕ FAILED TO LOAD` badge instead of a black frame |
@@ -396,31 +396,74 @@ routing in memory.
 **Contract tests**: `tools/hub-devkit/harness/embedtest.mjs` — every game × three
 viewports (1280×800, 900×900, 430×860): ready handshake, maximal root box with zero
 HUD clipping, pause suspends loop + all contexts, resume restores, keyboard delivery
-after focus, svScore round-trip, byte-identical contract file. scenecheck keeps the
-hub-side probes (overlay open/close, prompt suppression, focus, ESC chain, boards).
+after focus, svScore round-trip, byte-identical contract file (games + hub). The v3
+pass adds: GENESIS fill-slot geometry per game, synthetic WASD+arrow dispatch and
+release from a deflected joystick, touch tooltips, and the PAD show/hide toggle
+(touch default-on persisting across reload; desktop default-off revealing the side
+columns — hub parity: ENG/FIRE/MATCH/PING). scenecheck keeps the hub-side probes
+(overlay open/close, prompt suppression, focus, ESC chain, boards).
 
 ## 12. Standard touch layout (overlay + hub flight)
 
-Detection: `(pointer: coarse)` means touch; orientation by viewport aspect.
-Desktop/laptop: game fitted to the full window, **no visible controls**.
+Detection: `(pointer: coarse)` means touch; orientation by viewport aspect. The PAD
+toggle (bottom-right corner, every device) reveals or hides the controls; the choice
+persists in localStorage (`sv.pad: auto|on|off` — default auto = visible on touch
+only) and is shared hub ↔ games (same origin). Gamepad input works while hidden.
 
 ```text
-TOUCH portrait (h > w)        TOUCH landscape (w > h)       DESKTOP
+TOUCH portrait (h > w)        TOUCH / revealed landscape   DESKTOP (pad hidden)
 +----------------+            +------+ +--------------+   +----------------+
-| game,          | width-fit  | pad  | | game,        |   | game fitted to |
-| top            |            | left | | height-fit,  |   | the full window|
-+----------------+            |      | | centered     |   | (no controls)  |
-| pad,           |            +------+ +--------------+   +----------------+
-| underneath     |            pad on either side
-+----------------+
+| game,          | width-fit  | HUD  | | game,        |   | game fitted to |
+| TOP            |            | rows | | height-fit,  |   | the full window|
++----------------+            +------+ | centered     |   +----------------+
+| HUD rows       |            | joy  | +--------------+
+| (under game)   |            | zone |        | buttons
++------+ +------+            +------+        | (GENESIS grid,
+| joy  | | tip +|            right column    | 1 2 5 / 3 4 6 / 7 8 9)
+| zone | | btns |            left column
+| (L)  | | (R)  |
++------+ +------+
+  pad band under the game      sides flanking the game
 ```
 
-- **Shared pad module** (hub-owned CSS/TS; games opt in via the overlay): virtual
-  joystick (drag anywhere = RCS), **ENG**, **FIRE/A**, **PING**, **PAUSE**. The hub's
-  own flight uses the same pad — one muscle-memory set site-wide.
-- Games' existing bespoke touch DOM (platinumbelt GBA layout, phix d-pad, perilune
-  volume row) is **replaced by the shared pad in overlay mode only**; keyboard/mouse
-  behavior is untouched. Ported game-by-game with harnesses green, like the TS port.
+- **One shared pad module** (`sv-embed.js` v3 — the same file games embed): the hub
+  includes it too; its flight consumes the analog `svPad` state + GENESIS button
+  holds (ENG hold, FIRE/PING/MATCH edges). `data-sv-keys="off"` on the hub — no
+  synthetic keys there, so the fast-travel menu arrows stay keyboard-only. One
+  muscle-memory set site-wide; the toggle persists across hub and games.
+- **Genesis buttons**: each page declares `id:LABEL[:KEY]`; the grid fills
+  `1 2 5 / 3 4 6 / 7 8 9` and unused slots stay hidden (2 buttons = one row of two,
+  4 = a 2×2 block). A declared KEY is dispatched as a real keydown/keyup pair while
+  the button is held — keyboard-only prompts (PRESS R…) gain a button path for free.
+- **Joystick**: dynamic stick in its zone (portrait: bottom-left quadrant; landscape:
+  left column). Quantized 8-way it dispatches synthetic keydown/keyup for WASD and
+  arrows together — audited: every game ORs its movement schemes, so no double-count.
+  Analog deflection stays available to bridged games via `svPad.state()`.
+- **Gamepad**: left stick + d-pad = joystick (mirrored into the zone), A/B/X/Y +
+  LB/RB/LT/RT = declared buttons in order, right stick = `aim()` (crosshair for
+  PeriLune/Point Defense), Start = show/hide.
+- **Touch-play tooltips**: pages declare `data-sv-touch-hint="TOUCH SCREEN TO FIRE"`
+  — rendered above the buttons (Point Defense, PeriLune). Games whose only control
+  was a canvas tap gained button paths: Point Defense reads START/FIRE holds (fire
+  at the crosshair, which the right stick or last tap moves); PeriLune reads FIRE
+  (fire at the reticle) and its START now actually works (v2 declared it; nothing
+  read it); phix confirms START/GAME OVER/NEXT LEVEL with SPACE/ENTER.
+- **Reserved slot** (`#sv-slot`): the standard region ABOVE the tip + buttons
+  (both pad arrangements) where a page may reparent compact elements — the hub's
+  minimap is the first occupant (`sv:pad` events tell the page when to move it;
+  pad off → it returns to its fixed corner). Hidden when empty or pad-off.
+- **Hub chips** (anchored inside the 4:3 root, identical on every device): top-left
+  = `{SOI} • {velocity}` + "Click/Tap Here for Fast Travel" (opens the menu — rows
+  and FAST TRAVEL are tappable); bottom-left = "Click/Tap Here for a Game List".
+  The hub pad is ROT L/ROT R + ENG/FIRE/MATCH/PING (rotation via `held()` — the
+  hub consumes no synthetic keys).
+- **Planet banner** (replaces the old full-screen SPACE / TAP overlay): copy ON the
+  prompt body, constant screen size, tracks it — `FIRE to PLAY {NAME}` (playable),
+  `{NAME} COMING SOON` (soon, named), `????` (concealed). Same in every context.
+- **Stick re-center**: release always restores the resting center (the dynamic
+  origin's inline left/top is cleared) — the ghost never parks at the last touch.
+- Games' existing bespoke touch DOM stays deleted (Slice C); keyboard/mouse behavior
+  is untouched on desktop unless the pad is revealed.
 
 ## 13. Presence (`hubd`)
 

@@ -282,6 +282,9 @@ class PointDefenseScene extends Phaser.Scene {
     declare predictor: TargetPrediction;
     declare hasMouse: boolean;
     declare crossX: number;
+    /** START/FIRE edges from the shared pad (docs §12 — no keyboard here). */
+    declare startLatch: boolean;
+    declare fireLatch: boolean;
     declare crossY: number;
     declare titleText: Phaser.GameObjects.Text;
     declare promptText: Phaser.GameObjects.Text;
@@ -634,6 +637,26 @@ class PointDefenseScene extends Phaser.Scene {
 
     override update(time: number, delta: number): void {
         let dt = Math.min(delta / 1000, 0.05);
+        // shared pad (docs §12): START/confirm, FIRE at the crosshair, and the
+        // gamepad right stick walks the crosshair (svPad.aim) — this game has
+        // no keyboard at all, so the pad is its only button path
+        const pad = window.svPad?.state?.() ?? null;
+        if (pad) {
+            const aim = pad.aim();
+            if (Math.abs(aim.x) > 0.15 || Math.abs(aim.y) > 0.15) {
+                this.crossX = Phaser.Math.Clamp(this.crossX + aim.x * 420 * dt, 0, W);
+                this.crossY = Phaser.Math.Clamp(this.crossY + aim.y * 420 * dt, 0, SHOT_FLOOR_Y);
+            }
+            const startHeld = pad.held('start');
+            if (startHeld && !this.startLatch) {
+                if (this.gameState === 'READY') this.startGame();
+                else if (this.gameState === 'GAMEOVER') this.scene.restart({ level: 1, score: 0 });
+            }
+            this.startLatch = startHeld;
+            const fireHeld = pad.held('fire');
+            if (fireHeld && !this.fireLatch && this.gameState === 'PLAYING') this.onPointerDown(this.crossX, this.crossY);
+            this.fireLatch = fireHeld;
+        }
         this.drawCursor(time, dt);
         this.twinkle.update(time, dt);
         this.sand.update(time, dt);

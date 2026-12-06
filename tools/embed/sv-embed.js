@@ -1,32 +1,45 @@
-// sv-embed.js — the Solar System game embed contract, v2.
-// Stamped verbatim into every game's deploy folder by tools/build.mjs (the
-// copies must stay byte-identical); the games include it from <head>:
+// sv-embed.js — the Solar System game embed contract, v3.
+// Stamped verbatim into every game deploy AND the hub by tools/build.mjs (the
+// copies must stay byte-identical); a page includes it from <head>:
 //   <script src="sv-embed.js"></script>
-// A game declares its geometry and pad on its markup and nothing else:
-//   <body data-sv-game="phix" data-sv-buttons="eng:ENG,fire:FIRE">
-//     <div data-sv-hud>…DOM HUD row (stats, ore bar, volume)…</div>
+// A page declares its geometry, buttons and hints on its markup and nothing else:
+//   <body data-sv-game="phix" data-sv-buttons="start:START:SPACE,slow:SLOW:SHIFT"
+//         data-sv-touch-hint="TOUCH SCREEN TO FIRE" data-sv-keys="off">
+//     <div data-sv-hud>…DOM HUD row…</div>
 //     <div data-sv-root data-sv-aspect="4/3">…Phaser parent…</div>
 //
-// What it provides (docs/solar_system.md §11.1, v2):
-//   LAYOUT   — 4:3 everywhere: data-sv-root is sized to the largest 4:3 box
-//              inside the SAFE AREA (1% of the window on every side — nothing
-//              ever abuts an edge), minus the measured HUD rows. Modes (the
-//              hub's rule, §12): coarse pointer + orientation.
-//                desktop          game fills the safe area, no pad
-//                touch portrait   HUD → game (width-fit) → pad band below
-//                touch landscape  joy left | game (height-fit) | buttons right
-//              Convergence: if anything overflows the safe area, the root
-//              shrinks until the whole flow fits — no per-game caps or hand
-//              constants, and the same rule applies standalone.
-//   PAD      — in touch modes the contract builds the shared pad: a dynamic
-//              joystick zone (press anywhere in it, stick appears there) and
-//              the declared buttons. Games read window.svPad.state():
-//                { x, y }     joystick, −1..1 (0,0 released)
-//                held(id)     button held?  (id = the declared key)
-//              Standalone pages get the identical pad. The games' own bespoke
-//              touch DOM is deleted; the pad replaces it (Slice C, §12).
+// What it provides (docs/solar_system.md §11.1 v3, §12):
+//   LAYOUT   — 4:3 games: data-sv-root is the largest 4:3 box inside the SAFE
+//              AREA (1% of the window per side), arranged by mode (coarse
+//              pointer + orientation; the pad can be revealed on desktop too):
+//                portrait pad     game TOP width-fit, HUD rows UNDER it, pad
+//                                 band under that — joystick bottom-LEFT
+//                                 quadrant, buttons bottom-RIGHT quadrant
+//                landscape pad    HUD rows + joystick LEFT column, game
+//                                 centered height-fit, touch tip + buttons
+//                                 RIGHT column — nothing above the game
+//                desktop, pad off game fills the safe area, HUD above (classic)
+//              The hub (no data-sv-root) keeps its full-bleed canvas; the pad
+//              is a fixed overlay in the same quadrants/columns.
+//   PAD      — universal controls in a GENESIS grid: 3 across × 3 down,
+//              filled 1 2 5 / 3 4 6 / 7 8 9, unused slots hidden. Buttons are
+//              declared `id:LABEL[:KEY]` — while held, KEY is dispatched as a
+//              real keydown/keyup pair, so one button path serves every game
+//              that reads a keyboard. The joystick quantizes to 8-way and
+//              dispatches BOTH WASD and arrows, so it drives every movement
+//              scheme equally. data-sv-keys="off" opts a page out (the hub
+//              consumes the analog state instead — synthetic arrows must not
+//              fight its fast-travel menu).
+//   GAMEPAD  — standard mapping: left stick + d-pad = joystick, A/B/X/Y +
+//              LB/RB/LT/RT = declared buttons in declaration order, right
+//              stick = aim (window.svPad.state().aim()), Start = show/hide.
+//   SHOW/HIDE— the PAD toggle (bottom-right corner, EVERY device) hides or
+//              reveals the virtual controls; persisted in localStorage
+//              (sv.pad: auto|on|off — default auto = visible on touch only).
+//              Same-origin storage keeps hub and games in agreement; gamepad
+//              input keeps working while hidden.
 //   PAUSE    — sv:pause / sv:resume from the same-origin hub: loop sleep/wake,
-//              scenes via ScenePlugin, and suspend/resume of EVERY registered
+//              scenes via ScenePlugin, suspend/resume of EVERY registered
 //              AudioContext (window.svAudioContexts for private ones).
 //   HANDSHAKE— posts sv:ready {game} once window.gameLoaded is true; posts
 //              sv:fatal {message} when a marked [data-sv-fatal] element gets
@@ -44,82 +57,234 @@
 
     var touch = window.matchMedia('(pointer: coarse)').matches || /[?&]touch/.test(location.search);
 
+    // ---- pad visibility: auto = touch only; on/off override (localStorage) --
+    var padPref = 'auto';
+    try { padPref = localStorage.getItem('sv.pad') || 'auto'; } catch (e) { /* storage off */ }
+    function padOn() {
+        if (padPref === 'on') return true;
+        if (padPref === 'off') return false;
+        return touch;
+    }
+
     // ---- safe area: 1% of the window on every side -------------------------
     function safeW() { return window.innerWidth * 0.98; }
     function safeH() { return window.innerHeight * 0.98; }
 
+    // ---- synthetic keyboard (docs §12: one pad, every key scheme) ----------
+    // Real KeyboardEvent objects with keyCode/which defined (Phaser's Key
+    // objects read event.keyCode; the init dict cannot set it).
+    var KEYMAP = {
+        'ArrowLeft':  { key: 'ArrowLeft', code: 'ArrowLeft', kc: 37 },
+        'ArrowRight': { key: 'ArrowRight', code: 'ArrowRight', kc: 39 },
+        'ArrowUp':    { key: 'ArrowUp', code: 'ArrowUp', kc: 38 },
+        'ArrowDown':  { key: 'ArrowDown', code: 'ArrowDown', kc: 40 },
+        'a': { key: 'a', code: 'KeyA', kc: 65 },
+        'd': { key: 'd', code: 'KeyD', kc: 68 },
+        's': { key: 's', code: 'KeyS', kc: 83 },
+        'w': { key: 'w', code: 'KeyW', kc: 87 },
+        'q': { key: 'q', code: 'KeyQ', kc: 81 },
+        'e': { key: 'e', code: 'KeyE', kc: 69 },
+        'r': { key: 'r', code: 'KeyR', kc: 82 },
+        't': { key: 't', code: 'KeyT', kc: 84 },
+        'f': { key: 'f', code: 'KeyF', kc: 70 },
+        'Shift': { key: 'Shift', code: 'ShiftLeft', kc: 16 },
+        ' ': { key: ' ', code: 'Space', kc: 32 },
+        'Enter': { key: 'Enter', code: 'Enter', kc: 13 }
+    };
+    function lookupKey(name) {
+        var k = KEYMAP[name];
+        if (k) return k;
+        // declared keys arrive in author spelling ('Q', 'SPACE', 'SHIFT',
+        // 'ENTER', 'ESC') — match case-insensitively with word aliases
+        var up = String(name).toUpperCase();
+        var alias = { 'SPACE': ' ', 'SHIFT': 'Shift', 'ENTER': 'Enter', 'ESC': 'Escape', 'CTRL': 'Control', 'ALT': 'Alt' };
+        if (alias[up] && KEYMAP[alias[up]]) return KEYMAP[alias[up]];
+        for (var kk in KEYMAP) if (kk.toUpperCase() === up) return KEYMAP[kk];
+        return null;
+    }
+    function sendKey(name, down) {
+        var b = document.body;
+        if (b && b.dataset.svKeys === 'off') return;   // the hub consumes analog state
+        var k = lookupKey(name);
+        if (!k) return;
+        var e = new KeyboardEvent(down ? 'keydown' : 'keyup', { key: k.key, code: k.code, bubbles: true, cancelable: true });
+        try {
+            Object.defineProperty(e, 'keyCode', { get: function () { return k.kc; } });
+            Object.defineProperty(e, 'which', { get: function () { return k.kc; } });
+        } catch (err) { /* legacy engines: key/code still flow */ }
+        // dispatched on DOCUMENT: it bubbles up to window, so listeners at
+        // either level receive it (Phaser's manager target varies by version)
+        document.dispatchEvent(e);
+    }
+
     // ---- layout ------------------------------------------------------------
+    // Arrangements (docs §12): 'stack' = HUD above game, pad off (desktop
+    // classic) · 'top' = game top width-fit, HUD under, pad band under that
+    // (portrait: joystick bottom-LEFT quadrant, buttons bottom-RIGHT) ·
+    // 'sides' = HUD+joystick left column, game centered, tip + buttons right
+    // column (landscape, and desktop with the pad revealed).
+    var arrangement = '';
+
+    function arrange() {
+        var root = document.querySelector('[data-sv-root]');
+        var rows = Array.prototype.slice.call(document.querySelectorAll('[data-sv-hud]'));
+        var main = document.getElementById('sv-main');
+        var joy = document.getElementById('sv-joy');
+        var tip = document.getElementById('sv-tip');
+        var btns = document.getElementById('sv-btns');
+        var wrap = document.getElementById('sv-btnwrap');
+        var sideL = document.getElementById('sv-side-l');
+        var sideR = document.getElementById('sv-side-r');
+        var padrow = document.getElementById('sv-padrow');
+        var slot = document.getElementById('sv-slot');
+        var want;
+        if (!padOn()) want = 'stack';
+        else want = document.body.classList.contains('sv-sides') ? 'sides' : 'top';
+        if (want === arrangement) return;
+        if (!main) return;
+        arrangement = want;
+        if (want === 'stack') {
+            if (root) rows.forEach(function (r) { main.insertBefore(r, root); });
+            // pad-off normalization: gather the tip + buttons into the wrap so
+            // no pad element is ever an orphaned body child (the wrap itself
+            // is hidden when the pad is off)
+            wrap.appendChild(tip);
+            wrap.appendChild(btns);
+            if (slot) wrap.insertBefore(slot, tip);
+        } else if (want === 'top') {
+            if (root) main.insertBefore(root, main.firstChild);
+            main.appendChild(padrow);                        // pad band joins the column
+            rows.forEach(function (r) { main.insertBefore(r, padrow); });
+            padrow.appendChild(joy);                         // joystick: LEFT half
+            padrow.appendChild(wrap);                        // buttons: RIGHT half
+            wrap.appendChild(tip);                           // move first…,
+            wrap.appendChild(btns);
+            wrap.insertBefore(slot, tip);                    // …then slot above
+        } else if (want === 'sides') {
+            sideL.appendChild(joy);                          // joy first: rows slot in before it
+            rows.forEach(function (r) { sideL.insertBefore(r, joy); });
+            sideR.appendChild(tip);                          // move first…,
+            sideR.appendChild(btns);
+            sideR.insertBefore(slot, tip);                   // …then slot above
+            if (root) {
+                main.insertBefore(sideL, root);   // left column before the root
+                main.appendChild(sideR);          // right column last
+            } else {
+                main.appendChild(sideL);
+                main.appendChild(sideR);
+            }
+        }
+    }
     function relayout() {
+        applyMode();
+        arrange();   // the hub returns below — its fixed zones still need arranging
         var root = document.querySelector('[data-sv-root]');
         if (!root) return;
         var parts = (root.getAttribute('data-sv-aspect') || '4/3').split('/');
         var aspect = (parseFloat(parts[0]) || 4) / (parseFloat(parts[1]) || 3);
-        var hud = 0;
         var rows = document.querySelectorAll('[data-sv-hud]');
+        var hudH = 0;
         var visRows = 0;
         for (var i = 0; i < rows.length; i++) {
             var cs = getComputedStyle(rows[i]);
             if (cs.display === 'none' || rows[i].offsetHeight === 0) continue;
-            hud += rows[i].offsetHeight + parseFloat(cs.marginTop || '0') + parseFloat(cs.marginBottom || '0');
+            hudH += rows[i].offsetHeight + parseFloat(cs.marginTop || '0') + parseFloat(cs.marginBottom || '0');
             visRows++;
         }
         // rows also sit `gap: 8px` apart inside the column: the column's
         // children are [rows..., root] so there are rows.length gaps
-        if (visRows > 0) hud += visRows * 8;
-        var padEl = document.getElementById('sv-pad');
-        var padH = 0;
-        if (touch && padEl) {
-            var pcs = getComputedStyle(padEl);
-            padH = padEl.offsetHeight + parseFloat(pcs.marginTop || '0') + parseFloat(pcs.marginBottom || '0');
+        if (visRows > 0) hudH += visRows * 8;
+        arrange();
+
+        var sides = document.body.classList.contains('sv-sides');
+        var on = padOn();
+        var main = document.getElementById('sv-main');
+        // explicit px height for the column — percentage chains (main 100% of
+        // body of html) resolve unreliably mid-flex on real devices
+        if (main) main.style.height = on ? Math.floor(safeH()) + 'px' : '';
+        var w, h, checks;
+        if (on && sides) {
+            // sides: root is height-fit and centered between the columns —
+            // width-capped FIRST, then height follows the aspect (never grow
+            // the width past the column budget in the convergence loop)
+            var sideW = Math.max(150, Math.min(safeW() * 0.2, 260));
+            document.documentElement.style.setProperty('--sv-side-w', sideW + 'px');
+            var maxW = safeW() - 2 * sideW - 24;
+            h = Math.min(safeH(), maxW / aspect);
+            w = Math.min(maxW, h * aspect);
+            checks = [root];
+            if (main) checks.push(main);
+        } else if (on) {
+            // portrait pad band: game WIDTH-FIT on top — the game NEVER
+            // shrinks (shrinking re-wraps the HUD rows taller and spirals the
+            // binary search into its floor); the band flexes to absorb every
+            // leftover pixel below the HUD rows (no dead gap)
+            h = safeW() / aspect;
+            w = safeW();
+            checks = [root];
+            if (main) checks.push(main);
+        } else {
+            // stack (pad off): rows above the game — reserve the flex gaps too,
+            // or the centered column overflows its top edge by one gap
+            var availW = safeW();
+            var availH = safeH() - hudH - 16;
+            w = availW; h = w / aspect;
+            if (h > availH) { h = availH; w = h * aspect; }
+            checks = [root];
+            if (main) checks.push(main);
         }
-        var availW = safeW();
-        var availH = safeH() - hud - padH;
-        // landscape: the joy/buttons zones flank the game — reserve their width
-        if (touch && document.body.classList.contains('sv-landscape')) {
-            var jw = (document.getElementById('sv-joy') || {}).offsetWidth || 0;
-            var bw = (document.getElementById('sv-btns') || {}).offsetWidth || 0;
-            availW -= jw + bw + 24;
-        }
-        availW = Math.max(120, availW); availH = Math.max(90, availH);
-        var w = availW, h = w / aspect;
-        if (h > availH) { h = availH; w = h * aspect; }
         w = Math.max(0, Math.floor(w)); h = Math.max(0, Math.floor(h));
-        // converge on the real symptom: root, HUD rows and the pad must all sit
-        // inside the safe area (absorbs margins, gaps — no hand constants)
+        window.__svDbg = { sides: sides, on: on, hudH: Math.round(hudH * 10) / 10, visRows: visRows, w: w, h: h, arr: arrangement, iw: window.innerWidth, ih: window.innerHeight };
+        // converge: binary-search the largest 4:3 box whose whole flow (rows,
+        // pad, main column) sits inside the safe area — robust against the HUD
+        // re-wrap spiral (a narrower root can make the HUD rows taller, so the
+        // overflow is NOT monotonic in h and fixed-step descent undershoots)
         var loW = window.innerWidth * 0.01, loH = window.innerHeight * 0.01;
         var hiW = window.innerWidth - loW, hiH = window.innerHeight - loH;
-        var prevWorst = Infinity;
-        for (var k = 0; k < (layoutSettled ? 5 : 0); k++) {
-            root.style.width = w + 'px';
-            root.style.height = h + 'px';
-            var worst = 0;
-            var checks = Array.prototype.slice.call(rows);
-            checks.push(root);
-            if (padEl) checks.push(padEl);
-            if (touch) {
-                var tbs = document.querySelectorAll('.sv-tbtn');
-                for (var ti = 0; ti < tbs.length; ti++) checks.push(tbs[ti]);
+        if (layoutSettled && !on) {   // stack only: sides is exact, portrait never overflows
+            var flowWorst = function (hh) {
+                var ww = Math.floor(hh * aspect);
+                // the HUD rows track --sv-root-w — they must follow the probe
+                // width, or the search measures a stale (over-wide) layout
+                document.documentElement.style.setProperty('--sv-root-w', ww + 'px');
+                root.style.width = ww + 'px';
+                root.style.height = Math.floor(hh) + 'px';
+                var worst = 0;
+                for (var j = 0; j < checks.length; j++) {
+                    var rc = checks[j].getBoundingClientRect();
+                    if (rc.bottom > hiH) worst = Math.max(worst, rc.bottom - hiH);
+                    if (rc.top < loH) worst = Math.max(worst, loH - rc.top);
+                    if (rc.right > hiW) worst = Math.max(worst, rc.right - hiW);
+                    if (rc.left < loW) worst = Math.max(worst, loW - rc.left);
+                }
+                return worst;
+            };
+            if (flowWorst(h) > 0.5) {
+                var bHi = h, bLo = Math.max(0, Math.floor(h * 0.4));
+                for (var k = 0; k < 9 && bHi - bLo > 1; k++) {
+                    var mid = (bLo + bHi) / 2;
+                    if (flowWorst(mid) <= 0.5) bLo = mid;
+                    else bHi = mid;
+                }
+                h = bLo;
+                w = Math.floor(h * aspect);
             }
-            for (var j = 0; j < checks.length; j++) {
-                var rc = checks[j].getBoundingClientRect();
-                if (rc.bottom > hiH) worst = Math.max(worst, rc.bottom - hiH);
-                if (rc.top < loH) worst = Math.max(worst, loH - rc.top);
-                if (rc.right > hiW) worst = Math.max(worst, rc.right - hiW);
-                if (rc.left < loW) worst = Math.max(worst, loW - rc.left);
-            }
-            if (worst <= 0.5) break;
-            // shrinking the root can't fix every overflow (e.g. a pad item with
-            // its own fixed size): stop instead of collapsing to zero
-            if (worst >= prevWorst - 0.5) break;
-            prevWorst = worst;
-            h = Math.max(0, h - Math.ceil(worst) - 1);
-            w = Math.floor(h * aspect);
         }
         var changed = root.style.width !== w + 'px' || root.style.height !== h + 'px';
         root.style.width = w + 'px';
         root.style.height = h + 'px';
+        // the live budget, for tests — re-measured AFTER convergence: a
+        // narrower root can re-wrap the HUD rows, so the budget moves
+        var hudH2 = 0;
+        for (var m2 = 0; m2 < rows.length; m2++) {
+            var cs2 = getComputedStyle(rows[m2]);
+            if (cs2.display === 'none' || rows[m2].offsetHeight === 0) continue;
+            hudH2 += rows[m2].offsetHeight + parseFloat(cs2.marginTop || '0') + parseFloat(cs2.marginBottom || '0');
+        }
+        if (visRows > 0) hudH2 += visRows * 8;
         document.documentElement.style.setProperty('--sv-root-w', w + 'px');
-        window.__svAvailW = availW; window.__svAvailH = availH;   // the live budget, for tests
+        window.__svAvailW = on && sides ? maxW : safeW();
+        window.__svAvailH = on ? (sides ? safeH() : safeH() - hudH2 - 16) : safeH() - hudH2 - 16;
         // tell Phaser the parent changed: Scale.FIT measured it at boot (before
         // this contract sized it) and only re-fits on its own refresh — without
         // this the canvas keeps its boot size and overflows the root (the
@@ -132,21 +297,43 @@
         }
     }
 
-    // ---- pad build + modes (touch only) ------------------------------------
-    var joyX = 0, joyY = 0, held = {};
+    // ---- pad build (GENESIS grid) + gamepad + toggle ------------------------
+    // Structure (arrange() reparents per mode): #sv-padrow (portrait band) ·
+    // #sv-side-l / #sv-side-r (landscape columns) · #sv-joy zone ·
+    // #sv-btnwrap (#sv-tip + #sv-btns) · #sv-pad-toggle (always, every device).
+    var joyX = 0, joyY = 0, aimX = 0, aimY = 0, held = {};
+    var joyEl = null, stickEl = null, lastJoySource = '';
+    var btnIds = [];
+    // GENESIS fill order: 1 2 5 / 3 4 6 / 7 8 9 (row, col) per button index
+    var GEN = [[1, 1], [1, 2], [2, 1], [2, 2], [1, 3], [2, 3], [3, 1], [3, 2], [3, 3]];
+
     function buildPad() {
-        if (!touch) return;
-        var btns = (document.body && document.body.dataset.svButtons) || '';
-        var pad = document.createElement('div');
-        pad.id = 'sv-pad';
+        var body = document.body;
+        if (!body) return;
+        var btnsDecl = (body.dataset.svButtons || '').trim();
+
         var joy = document.createElement('div');
         joy.id = 'sv-joy';
+        joyEl = joy;
         var stick = document.createElement('div');
         stick.id = 'sv-stick';
+        stickEl = stick;
         joy.appendChild(stick);
-        var wrap = document.createElement('div');
-        wrap.id = 'sv-btns';
-        btns.split(',').forEach(function (pair) {
+        // quadrant direction markers (docs §12): light up while that way is held
+        [['up', '▲'], ['down', '▼'], ['left', '◀'], ['right', '▶']].forEach(function (d) {
+            var a = document.createElement('div');
+            a.className = 'sv-qn sv-qn-' + d[0];
+            a.textContent = d[1];
+            joy.appendChild(a);
+        });
+
+        var tip = document.createElement('div');
+        tip.id = 'sv-tip';
+        tip.textContent = body.dataset.svTouchHint || '';
+
+        var btns = document.createElement('div');
+        btns.id = 'sv-btns';
+        btnsDecl.split(',').forEach(function (pair) {
             var kv = pair.split(':');
             var id = (kv[0] || '').trim();
             if (!id) return;
@@ -154,20 +341,76 @@
             b.className = 'sv-tbtn';
             b.dataset.id = id;
             b.textContent = (kv[1] || id).trim();
-            wrap.appendChild(b);
+            var key = (kv[2] || '').trim();
+            if (key) b.dataset.key = key;   // synthesized while held (docs §12)
+            btns.appendChild(b);
+            btnIds.push(id);
         });
-        pad.appendChild(joy);
-        pad.appendChild(wrap);
-        document.body.appendChild(pad);
+        // GENESIS grid: track count follows the used fill slots (unused hidden)
+        var rows = 0, cols = 0;
+        for (var i = 0; i < Math.min(btns.children.length, GEN.length); i++) {
+            rows = Math.max(rows, GEN[i][0]);
+            cols = Math.max(cols, GEN[i][1]);
+        }
+        btns.style.gridTemplateColumns = 'repeat(' + cols + ', auto)';
+        btns.style.gridTemplateRows = 'repeat(' + rows + ', auto)';
+        for (var b2 = 0; b2 < Math.min(btns.children.length, GEN.length); b2++) {
+            btns.children[b2].style.gridRow = String(GEN[b2][0]);
+            btns.children[b2].style.gridColumn = String(GEN[b2][1]);
+        }
+
+        var wrap = document.createElement('div');
+        wrap.id = 'sv-btnwrap';
+        var sideL = document.createElement('div');
+        sideL.id = 'sv-side-l';
+        var sideR = document.createElement('div');
+        sideR.id = 'sv-side-r';
+        var padrow = document.createElement('div');
+        padrow.id = 'sv-padrow';
+        // the RESERVED SLOT (docs §12): a standard region above the buttons
+        // where games may reparent compact elements (the hub's minimap is the
+        // first occupant). Hidden when empty or when the pad is off.
+        var slot = document.createElement('div');
+        slot.id = 'sv-slot';
+        // NOTE: no #sv-main here — restructure() already created the single
+        // layout column; arrange() moves the padrow into IT (a second
+        // #sv-main would fork the layout and split the height budget)
+
+        var toggle = document.createElement('button');
+        toggle.id = 'sv-pad-toggle';
+        toggle.type = 'button';
+        toggle.textContent = 'PAD';
+        toggle.title = 'show / hide virtual controls (gamepad Start also toggles)';
+        toggle.setAttribute('aria-pressed', String(padOn()));
+        toggle.addEventListener('click', function () { setPadVisible(!padOn()); });
+
+        body.appendChild(sideL);
+        body.appendChild(sideR);
+        body.appendChild(padrow);
+        body.appendChild(slot);
+        body.appendChild(wrap);
+        body.appendChild(joy);
+        body.appendChild(tip);
+        body.appendChild(btns);
+        body.appendChild(toggle);
+        window.addEventListener('storage', function (e) {
+            // same-origin agreement: the hub's toggle propagates to open games
+            if (e.key === 'sv.pad' && (e.newValue === 'on' || e.newValue === 'off' || e.newValue === 'auto')) {
+                padPref = e.newValue;
+                applyVisibility();
+            }
+        });
+
         var ox = 0, oy = 0, active = false;
         joy.addEventListener('pointerdown', function (e) {
             active = true;
             ox = e.clientX; oy = e.clientY;
-            joy.setPointerCapture(e.pointerId);
+            try { joy.setPointerCapture(e.pointerId); } catch (err) { /* detached */ }
             stick.style.opacity = '1';
             var jb = joy.getBoundingClientRect();
             stick.style.left = (e.clientX - jb.left - 21) + 'px';
             stick.style.top = (e.clientY - jb.top - 21) + 'px';
+            lastJoySource = 'touch';
             e.preventDefault();
         });
         joy.addEventListener('pointermove', function (e) {
@@ -176,52 +419,181 @@
             var len = Math.hypot(dx, dy), R = 60;
             if (len > R) { dx = dx / len * R; dy = dy / len * R; }
             stick.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-            joyX = dx / R; joyY = dy / R;
+            setJoy(dx / R, dy / R, 'touch');
             e.preventDefault();
         });
         var release = function () {
-            active = false; joyX = 0; joyY = 0;
+            active = false;
             stick.style.transform = 'translate(0,0)';
             stick.style.opacity = '0.35';
+            // the dynamic stick origin came from inline left/top — clear it so
+            // the CSS resting position (dead center) takes over again
+            stick.style.left = '';
+            stick.style.top = '';
+            setJoy(0, 0, 'touch');
         };
         joy.addEventListener('pointerup', release);
         joy.addEventListener('pointercancel', release);
-        wrap.addEventListener('pointerdown', function (e) {
+        btns.addEventListener('pointerdown', function (e) {
             var b = e.target.closest('.sv-tbtn');
             if (!b) return;
-            held[b.dataset.id] = true;
-            b.classList.add('held');
+            setBtnHeld(b.dataset.id, true);
             e.preventDefault();
         });
         var unheld = function (e) {
             var b = e.target.closest('.sv-tbtn');
             if (!b) return;
-            held[b.dataset.id] = false;
-            b.classList.remove('held');
+            setBtnHeld(b.dataset.id, false);
         };
-        wrap.addEventListener('pointerup', unheld);
-        wrap.addEventListener('pointercancel', unheld);
-        wrap.addEventListener('pointerleave', unheld);
+        btns.addEventListener('pointerup', unheld);
+        btns.addEventListener('pointercancel', unheld);
+        btns.addEventListener('pointerleave', unheld);
     }
+
+    // button hold state + the declared KEY synthesized while held
+    function setBtnHeld(id, v) {
+        if (held[id] === v) return;
+        held[id] = v;
+        var b = document.querySelector('.sv-tbtn[data-id="' + id + '"]');
+        if (b) b.classList.toggle('held', v);
+        if (b && b.dataset.key) sendKey(b.dataset.key, v);
+    }
+
+    // joystick state + 8-way synthetic keys (WASD AND arrows — every movement
+    // scheme answers; audited: every game ORs its schemes, so no double-count)
+    var dirKeys = {
+        left: ['ArrowLeft', 'a'], right: ['ArrowRight', 'd'],
+        up: ['ArrowUp', 'w'], down: ['ArrowDown', 's']
+    };
+    var dirState = { left: false, right: false, up: false, down: false };
+    function setDir(dir, want) {
+        if (dirState[dir] === want) return;
+        dirState[dir] = want;
+        // quadrant feedback: the chevron lights while that way is held, plus a
+        // short haptic tick on every sector change (touch + gamepad paths)
+        if (joyEl) joyEl.classList.toggle('on-' + dir, want);
+        if (want && navigator.vibrate) {
+            try { navigator.vibrate(12); } catch (e) { /* unsupported */ }
+        }
+        for (var i = 0; i < dirKeys[dir].length; i++) sendKey(dirKeys[dir][i], want);
+    }
+    function setJoy(x, y, source) {
+        // a gamepad release must not clobber an active touch drag
+        if (source === 'gamepad' && Math.hypot(x, y) === 0 && lastJoySource !== 'gamepad') return;
+        lastJoySource = source;
+        joyX = x; joyY = y;
+        setDir('left', x < -0.5);
+        setDir('right', x > 0.5);
+        setDir('up', y < -0.5);
+        setDir('down', y > 0.5);
+        mirrorStick();
+    }
+    // the gamepad's stick mirrors into the zone so touch and pad agree visually
+    function mirrorStick() {
+        if (!joyEl || !stickEl || lastJoySource !== 'gamepad') return;
+        var jb = joyEl.getBoundingClientRect();
+        if (jb.width === 0) return;   // pad hidden right now
+        var m = Math.hypot(joyX, joyY);
+        stickEl.style.left = (jb.width / 2 - 21 + (m > 0.05 ? joyX * 40 : 0)) + 'px';
+        stickEl.style.top = (jb.height / 2 - 21 + (m > 0.05 ? joyY * 40 : 0)) + 'px';
+        stickEl.style.transform = 'translate(0,0)';
+        stickEl.style.opacity = m > 0.05 ? '1' : '0.35';
+    }
+    // ---- show / hide (every device; gamepad Start also toggles) -------------
+    function setPadVisible(v) {
+        padPref = v ? 'on' : 'off';
+        try { localStorage.setItem('sv.pad', padPref); } catch (e) { /* storage off */ }
+        applyVisibility();
+    }
+    function applyVisibility() {
+        var on = padOn();
+        var t = document.getElementById('sv-pad-toggle');
+        if (t) {
+            t.classList.toggle('off', !on);
+            t.setAttribute('aria-pressed', String(on));
+        }
+        arrangement = '';   // force arrange() to re-run for the new mode
+        applyMode();
+        relayout();
+        // tell the page (the hub reparents its minimap into the slot)
+        try { document.dispatchEvent(new CustomEvent('sv:pad', { detail: { on: on } })); } catch (e) { /* old engines */ }
+    }
+
+    // ---- gamepad (standard mapping, docs §12) --------------------------------
+    var gpActive = false, gpStartLatch = false;
+    function gpPoll() {
+        if (!gpActive) return;
+        var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        var gp = null, i;
+        for (i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { gp = pads[i]; break; }
+        if (!gp) { gpActive = false; setJoy(0, 0, 'gamepad'); return; }
+        var lx = gp.axes[0] || 0, ly = gp.axes[1] || 0;
+        if (Math.hypot(lx, ly) < 0.18) { lx = 0; ly = 0; }
+        if (gp.buttons[14] && gp.buttons[14].pressed) lx = -1;
+        if (gp.buttons[15] && gp.buttons[15].pressed) lx = 1;
+        if (gp.buttons[12] && gp.buttons[12].pressed) ly = -1;
+        if (gp.buttons[13] && gp.buttons[13].pressed) ly = 1;
+        setJoy(lx, ly, 'gamepad');
+        var rx = gp.axes[2] || 0, ry = gp.axes[3] || 0;
+        aimX = Math.abs(rx) > 0.15 ? rx : 0;
+        aimY = Math.abs(ry) > 0.15 ? ry : 0;
+        var order = [0, 1, 2, 3, 4, 5, 6, 7];   // A B X Y LB RB LT RT
+        for (var b = 0; b < order.length && b < btnIds.length; b++) {
+            var st = gp.buttons[order[b]];
+            setBtnHeld(btnIds[b], !!(st && (st.pressed || st.value > 0.5)));
+        }
+        var st9 = !!(gp.buttons[9] && gp.buttons[9].pressed);
+        if (st9 && !gpStartLatch) setPadVisible(!padOn());
+        gpStartLatch = st9;
+        if (window.requestAnimationFrame) window.requestAnimationFrame(gpPoll);
+        else window.setTimeout(gpPoll, 16);
+    }
+    window.addEventListener('gamepadconnected', function () {
+        if (!gpActive) { gpActive = true; gpPoll(); }
+    });
+    window.addEventListener('gamepaddisconnected', function () {
+        var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        var any = false;
+        for (var i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) any = true;
+        if (!any) { gpActive = false; setJoy(0, 0, 'gamepad'); }
+    });
+    // a pad already paired at load never fires gamepadconnected — sweep once
+    window.setTimeout(function () {
+        var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        for (var i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { gpActive = true; gpPoll(); break; }
+    }, 600);
+
     window.svPad = {
         state: function () {
             var o = window.__svPadTest;   // harness hook: {x, y, held:{id:true}}
-            return o ? { x: o.x || 0, y: o.y || 0, held: function (id) { return !!(o.held && o.held[id]); } }
-                     : { x: joyX, y: joyY, held: function (id) { return !!held[id]; } };
+            if (o) return {
+                x: o.x || 0, y: o.y || 0,
+                held: function (id) { return !!(o.held && o.held[id]); },
+                aim: function () { return { x: 0, y: 0 }; }
+            };
+            return {
+                x: joyX, y: joyY,
+                held: function (id) { return !!held[id]; },
+                aim: function () { return { x: aimX, y: aimY }; }
+            };
         },
+        setVisible: function (v) { setPadVisible(!!v); }
     };
 
-    // wrap HUD rows + the root into #sv-main (the layout's central column)
+    // wrap HUD rows + the root into #sv-main (the layout's central column).
+    // The hub (no data-sv-hud, no data-sv-root) skips this entirely — its pad
+    // zones are fixed overlays and nothing may restyle its full-bleed canvas.
     function restructure() {
+        var first = document.querySelector('[data-sv-hud]') || document.querySelector('[data-sv-root]');
+        if (!first) return;
         var main = document.createElement('div');
         main.id = 'sv-main';
-        var first = document.querySelector('[data-sv-hud]') || document.querySelector('[data-sv-root]');
         // hoist the column to body level: wrappers that used to own the layout
         // (e.g. a height:100% page frame) collapse instead of pinning the pad
         var anc = [];
-        var a = first ? first.parentElement : null;
+        var a = first.parentElement;
         while (a && a !== document.body) { anc.push(a); a = a.parentElement; }
-        if (first && first.parentNode) first.parentNode.insertBefore(main, first);
+        if (first.parentNode) first.parentNode.insertBefore(main, first);
         document.querySelectorAll('[data-sv-hud]').forEach(function (r) { main.appendChild(r); });
         var root = document.querySelector('[data-sv-root]');
         if (root) main.appendChild(root);
@@ -236,40 +608,76 @@
     // ---- mode classes + contract style -------------------------------------
     var applyMode = function () {
         if (!document.body) return;   // head-time call: body not parsed yet
+        // re-evaluate every call: a head-time matchMedia can be premature on
+        // some mobile browsers (wrong pointer class before first layout)
+        touch = window.matchMedia('(pointer: coarse)').matches || /[?&]touch/.test(location.search);
         var land = touch && window.innerWidth >= window.innerHeight;
         document.body.classList.toggle('sv-touch', touch);
         document.body.classList.toggle('sv-landscape', land);
         document.body.classList.toggle('sv-portrait', touch && !land);
+        document.body.classList.toggle('sv-pad-on', padOn());
+        // sides arrangement: pad visible AND (landscape OR desktop — a desktop
+        // player who reveals the pad gets the side columns too)
+        document.body.classList.toggle('sv-sides', padOn() && (land || !touch));
     };
     var style = document.createElement('style');
     style.textContent =
         'html, body { height: 100%; overflow: hidden; }' +
-        'body { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1%; box-sizing: border-box; gap: 8px; }' +
+        'body { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1vh 1vw; box-sizing: border-box; gap: 8px; }' +
         '[data-sv-root] { position: relative; margin: 0; flex: 0 0 auto; }' +
-        '#sv-pad { display: none; }' +
-        'body.sv-portrait { flex-direction: column; }' +
-        'body.sv-portrait #sv-main { order: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; }' +
-        'body.sv-portrait #sv-joy { order: 2; }' +
-        'body.sv-portrait #sv-btns { order: 3; display: flex; flex-wrap: wrap; justify-content: center; max-width: 98%; }' +
-        'body.sv-landscape { flex-direction: row; }' +
-        'body.sv-landscape #sv-joy { order: 1; align-self: center; }' +
-        'body.sv-landscape #sv-main { order: 2; display: flex; flex-direction: column; align-items: center; gap: 8px; }' +
-        'body.sv-landscape #sv-btns { order: 3; align-self: center; flex-direction: column; flex-wrap: wrap; max-height: 96%; }' +
-        'body.sv-touch #sv-joy, body.sv-touch #sv-btns, body.sv-touch #sv-main { flex-shrink: 0; }' +
-        (touch ? '#sv-pad { display: contents; }' : '#sv-joy, #sv-btns { display: none !important; }') +
-        '#sv-joy { position: relative; width: 132px; height: 132px; border-radius: 50%;' +
-        ' background: rgba(17,34,51,0.55); border: 2px solid #2a4a66; touch-action: none; }' +
+        '#sv-main { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }' +
+        'body.sv-pad-on #sv-main { height: 100%; }' +
+        '#sv-side-l, #sv-side-r { display: none; flex: 0 0 auto; flex-direction: column; width: var(--sv-side-w, 220px); height: 100%; box-sizing: border-box; min-height: 0; }' +
+        'body.sv-sides #sv-main { flex-direction: row; justify-content: center; height: 100%; }' +
+        'body.sv-sides #sv-side-l, body.sv-sides #sv-side-r { display: flex; }' +
+        'body.sv-sides #sv-side-l { gap: 8px; }' +
+        'body.sv-sides #sv-side-l [data-sv-hud] { width: 100% !important; max-width: 100% !important; margin: 0 !important; flex: 0 0 auto; }' +
+        'body.sv-sides #sv-side-r { align-items: center; justify-content: center; gap: 8px; }' +
+        '#sv-joy { position: relative; border: 2px dashed rgba(0, 255, 204, 0.25); border-radius: 12px; background: rgba(17, 34, 51, 0.35); touch-action: none; }' +
+        '#sv-joy::before { content: ""; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px;' +
+        ' margin: -32px 0 0 -32px; border: 2px solid rgba(0, 255, 204, 0.18); border-radius: 50%; pointer-events: none; }' +
         '#sv-stick { position: absolute; width: 42px; height: 42px; border-radius: 50%;' +
-        ' background: #00ffcc; opacity: 0.35; left: 45px; top: 45px; transform: translate(0,0); pointer-events: none; }' +
+        ' background: #00ffcc; opacity: 0.35; left: calc(50% - 21px); top: calc(50% - 21px); transform: translate(0,0); pointer-events: none; }' +
+        '.sv-qn { position: absolute; font-size: 14px; line-height: 14px; color: rgba(0, 255, 204, 0.3); pointer-events: none; }' +
+        '.sv-qn-up { top: 6%; left: 50%; margin-left: -7px; }' +
+        '.sv-qn-down { bottom: 6%; left: 50%; margin-left: -7px; }' +
+        '.sv-qn-left { left: 5%; top: 50%; margin-top: -7px; }' +
+        '.sv-qn-right { right: 5%; top: 50%; margin-top: -7px; }' +
+        '#sv-joy.on-up .sv-qn-up, #sv-joy.on-down .sv-qn-down,' +
+        '#sv-joy.on-left .sv-qn-left, #sv-joy.on-right .sv-qn-right { color: #00ffcc; }' +
+        '#sv-btnwrap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; }' +
+        '#sv-tip { font-size: 11px; letter-spacing: 1px; color: #7a9bbd; text-align: center; }' +
+        '#sv-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }' +
         '.sv-tbtn { background: #111; color: #00ffcc; border: 1px solid #2a4a66; border-radius: 8px;' +
-        ' font-family: inherit; font-size: 14px; letter-spacing: 1px; padding: 14px 18px;' +
+        ' font-family: inherit; font-size: 12px; letter-spacing: 1px; padding: 12px 6px; white-space: nowrap;' +
+        ' overflow: hidden; text-overflow: ellipsis;' +
         ' user-select: none; -webkit-user-select: none; touch-action: manipulation; cursor: pointer; }' +
-        '.sv-tbtn.held { background: #00ffcc; color: #111; }';
+        '.sv-tbtn.held { background: #00ffcc; color: #111; }' +
+        '#sv-padrow { display: flex; width: 100%; flex: 1 1 auto; min-height: 130px; gap: 10px; }' +
+        '#sv-padrow #sv-joy { flex: 1 1 50%; height: 100%; }' +
+        '#sv-padrow #sv-btnwrap { flex: 1 1 50%; }' +
+        // the reserved slot: game elements (minimap etc.) sit above the buttons
+        '#sv-slot { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; min-height: 0; }' +
+        '#sv-slot:empty { display: none; }' +
+        '#sv-slot > * { max-width: 100%; }' +
+        'body.sv-sides #sv-joy { flex: 1 1 auto; width: 100%; }' +
+        'body.sv-sides #sv-btnwrap { width: 100%; }' +
+        'body.sv-sides #sv-padrow { display: none !important; }' +
+        'body.sv-sides #sv-btnwrap { display: none !important; }' +
+        '#sv-pad-toggle { position: fixed; right: 10px; bottom: 10px; z-index: 60; background: rgba(17,34,51,0.7);' +
+        ' color: #7a9bbd; border: 1px solid #2a4a66; border-radius: 8px; font-family: inherit; font-size: 11px;' +
+        ' letter-spacing: 1px; padding: 6px 10px; cursor: pointer; }' +
+        '#sv-pad-toggle:hover { color: #00ffcc; }' +
+        '#sv-pad-toggle.off { color: #7a9bbd; border-style: dashed; }' +
+        'body:not(.sv-pad-on) #sv-joy, body:not(.sv-pad-on) #sv-btnwrap,' +
+        'body:not(.sv-pad-on) #sv-btns, body:not(.sv-pad-on) #sv-tip,' +
+        'body:not(.sv-pad-on) #sv-slot,' +
+        'body:not(.sv-pad-on) #sv-padrow, body:not(.sv-pad-on) #sv-side-l, body:not(.sv-pad-on) #sv-side-r { display: none !important; }';
     document.head.appendChild(style);
     applyMode();
     var layoutSettled = false;
     var init = function () {
-        restructure(); buildPad(); applyMode(); relayout();
+        restructure(); buildPad(); applyVisibility(); relayout();
         // observe the BODY: the html box never changes, but the game's HUD
         // rows and canvas take their real sizes after first paint — the
         // contract must re-fit when they do (the phix-first-load bug)
@@ -329,7 +737,16 @@
         try { window.parent.postMessage({ type: 'sv:score', score: Math.round(score) }, location.origin); } catch (e) { /* standalone */ }
     };
     var ready = false, fatalPosted = false;
+    var lastTestVector = null;
     setInterval(function () {
+        var o = window.__svPadTest;
+        if (o) {
+            setJoy(o.x || 0, o.y || 0, 'test');   // harness vectors dispatch the synthetic keys too
+            lastTestVector = o;
+        } else if (lastTestVector && lastJoySource === 'test') {
+            setJoy(0, 0, 'test');                 // hook removed: release what it held
+            lastTestVector = null;
+        }
         if (!embed) return;
         if (!ready && window.gameLoaded) {
             ready = true;
