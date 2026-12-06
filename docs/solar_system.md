@@ -458,8 +458,9 @@ TOUCH portrait (h > w)        TOUCH / revealed landscape   DESKTOP (pad hidden)
   The hub pad is ROT L/ROT R + ENG/FIRE/MATCH/PING (rotation via `held()` — the
   hub consumes no synthetic keys).
 - **Planet banner** (replaces the old full-screen SPACE / TAP overlay): copy ON the
-  prompt body, constant screen size, tracks it — `FIRE to PLAY {NAME}` (playable),
-  `{NAME} COMING SOON` (soon, named), `????` (concealed). Same in every context.
+  prompt body, constant screen size, tracks it — `Fire to customize your ship`
+  (station), `FIRE to PLAY {NAME}` (playable), `{NAME} COMING SOON` (soon, named),
+  `????` (concealed). Same in every context.
 - **Stick re-center**: release always restores the resting center (the dynamic
   origin's inline left/top is cleared) — the ghost never parks at the last touch.
 - Games' existing bespoke touch DOM stays deleted (Slice C); keyboard/mouse behavior

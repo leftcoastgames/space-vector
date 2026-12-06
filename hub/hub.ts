@@ -1809,7 +1809,7 @@ class HubScene extends Phaser.Scene {
 // planet-banner copy (docs §11): the exact construction for every body
 function bannerCopy(b: BodyDef): string {
     if (b.soon) return b.name === '????' ? '????' : `${b.name} COMING SOON`;
-    if (b.kind === 'station') return 'FIRE to PLAY NUMERO';   // the station's own button says NUMERO
+    if (b.kind === 'station') return 'Fire to customize your ship';
     return `FIRE to PLAY ${b.name}`;
 }
 
