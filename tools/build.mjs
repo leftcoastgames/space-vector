@@ -75,6 +75,59 @@ function bustScripts(outDir) {
     return n;
 }
 
+// cache-bust the MODULE GRAPH: every relative import specifier in the staged
+// JS gets ?v=<content hash of the imported file's FINAL bytes> — the same
+// recipe as bustScripts, but for `from './x.js'`. Without it a browser can
+// mix a fresh importer (its src is hash-busted) with a stale cached
+// dependency: the mixed-graph crash class (this.snd.quiet is not a function).
+// Dependencies finalize BEFORE their importers (topological), so every hash
+// is the sha256 of the bytes actually shipped. Idempotent — existing ?v= is
+// stripped before rehash. Cycle-guarded: a cyclic edge falls back to the
+// pre-rewrite hash (no cycles exist in this codebase).
+function bustImports(outDir) {
+    const js = readdirSync(outDir).filter((f) => f.endsWith('.js'));
+    const jsSet = new Set(js);
+    const raw = {};
+    const finalContent = {};
+    const finalHash = {};
+    const inProgress = new Set();
+    const rawOf = (f) => {
+        if (raw[f] === undefined) raw[f] = readFileSync(join(outDir, f), 'utf8');
+        return raw[f];
+    };
+    const hashOf = (f) => {
+        if (finalHash[f]) return finalHash[f];
+        if (inProgress.has(f)) return createHash('sha256').update(rawOf(f)).digest('hex').slice(0, 10);
+        inProgress.add(f);
+        const content = fileContent(f);
+        inProgress.delete(f);
+        finalContent[f] = content;
+        finalHash[f] = createHash('sha256').update(content).digest('hex').slice(0, 10);
+        return finalHash[f];
+    };
+    const fileContent = (f) => {
+        if (finalContent[f] !== undefined) return finalContent[f];
+        return rawOf(f).replace(
+            /(\bfrom\s*|\bimport\s*)(['"])(\.\/[^'"]+?\.js)(?:\?[^'"]*)?\2/g,
+            (m, kw, q, spec) => {
+                const dep = spec.slice(2);
+                if (!jsSet.has(dep)) return m;   // not staged here: leave as-is
+                return `${kw}${q}./${dep}?v=${hashOf(dep)}${q}`;
+            },
+        );
+    };
+    let n = 0;
+    for (const f of js) {
+        const before = rawOf(f);
+        const after = fileContent(f);
+        if (after !== before) {
+            writeFileSync(join(outDir, f), after);
+            n++;
+        }
+    }
+    return n;
+}
+
 let failed = 0;
 for (const dir of games) {
     const remote = remoteOf(dir);
@@ -108,17 +161,19 @@ for (const dir of games) {
         assets++;
     }
 
-    // the embed contract ships with every game (byte-identical copies;
-    // embedtest.mjs verifies), never with the hub itself — and a PARTIAL
-    // build must still refresh the copies in the games it didn't stage,
-    // or their contracts go stale (the "only phix loads" class of bug)
-    if (dir !== 'hub') {
-        copyFileSync(EMBED_SRC, join(outDir, 'sv-embed.js'));
-        assets++;
-    }
+    // the embed contract ships with EVERY page — games AND the hub (v3: the
+    // hub owns its pad via the same module) — byte-identical copies;
+    // embedtest.mjs verifies, and a PARTIAL build must still refresh the
+    // copies in the games it didn't stage, or their contracts go stale (the
+    // "only phix loads" class of bug)
+    copyFileSync(EMBED_SRC, join(outDir, 'sv-embed.js'));
+    assets++;
 
     // cache-bust the staged entry page LAST — every hashed file must be the
-    // bytes actually shipped (sv-embed.js included)
+    // bytes actually shipped (sv-embed.js included). The module graph busts
+    // FIRST (its specifiers change file bytes), the entry page re-hashes the
+    // final bytes after them.
+    const imp = bustImports(outDir);
     const busted = bustScripts(outDir);
 
     // sanity: the staged folder must be exactly modules + runtime assets
@@ -130,18 +185,18 @@ for (const dir of games) {
     }
 
     const mods = readdirSync(outDir).filter((f) => f.endsWith('.js') && f !== 'phaser4.min.js').length;
-    console.log(`deploy/${remote.padEnd(13)} ${String(mods).padStart(2)} modules + ${assets} assets + ${busted} busted srcs   (${dir}/ -> ${Date.now() - t0} ms)`);
+    console.log(`deploy/${remote.padEnd(13)} ${String(mods).padStart(2)} modules + ${assets} assets + ${busted} busted srcs + ${imp} busted imports   (${dir}/ -> ${Date.now() - t0} ms)`);
 }
 
-// refresh the embed contract in EVERY staged game deploy — even ones this run
-// didn't build — so a partial build can never leave a stale contract behind
+// refresh the embed contract in EVERY staged deploy — even ones this run
+// didn't build (the hub included — it owns its pad via the same module) —
+// so a partial build can never leave a stale contract behind
 for (const g of GAMES) {
-    if (g.dir === 'hub') continue;
     const outDir = join(DEPLOY, g.remote);
     if (existsSync(outDir)) {
         copyFileSync(EMBED_SRC, join(outDir, 'sv-embed.js'));
-        bustScripts(outDir); // re-hash: the refreshed copy may have new bytes,
-                             // and the src in index.html must follow it
+        bustImports(outDir);  // module graph first: refreshed specifiers change bytes…
+        bustScripts(outDir);  // …then the entry srcs re-hash the final bytes
     }
 }
 
