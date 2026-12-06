@@ -20,8 +20,10 @@ export interface Vec2 {
     y: number;
 }
 
-/** Seeded random source: each call returns a number in [0, 1). */
-type Rng = () => number;
+// seeded RNG shared arcade-wide (same seed, same belt layout every run);
+// re-exported for models.ts / hivestrike.ts, which import it from here
+export { mulberry32 } from './sv-core.js';
+export type { Rng } from './sv-core.js';
 
 export const NEAR = 0.25;     // metres in front of the lens
 export const FOG = 2400;      // depth where the phosphor fades to floor
@@ -142,13 +144,4 @@ export function ringY(verts: Vec3[], cx: number, cy: number, cz: number, r: numb
     return start;
 }
 
-// seeded RNG (mulberry32) — same belt layout every run for a given wave
-export function mulberry32(seed: number): Rng {
-    let t = seed >>> 0;
-    return function (): number {
-        t += 0x6D2B79F5;
-        let r = Math.imul(t ^ (t >>> 15), 1 | t);
-        r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
-        return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-    };
-}
+// seeded RNG lives in sv-core (re-exported above)

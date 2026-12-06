@@ -10,7 +10,8 @@
 //     longer save the hull (burn by here or crash)
 // The dust field is rendered ABOVE this layer: kicked-up dust occludes the
 // prediction, so you fly the final approach by feel with fouled sensors.
-import { THRESH, LAND_VERDICTS, WINGTIP_Y } from './lander.js';
+import { LAND_VERDICTS, WINGTIP_Y, landingVerdict, hullVerdict, angleNorm } from './lander.js';
+import { twinkle } from './sv-core.js';
 import { LEVELS } from './terrain.js';
 import type { RegolithScene } from './regolith.js';
 
@@ -156,28 +157,12 @@ export class Predictor {
     }
 
     // ----- verdict classification of a touchdown state -----
+    // Both delegates below read lander.ts's ONE classifier — the live
+    // touchdown and the prediction cannot disagree about a verdict.
 
     verdictAt(x: number, y: number, vx: number, vy: number, angle: number): number {
-        let terrain = this.scene.terrain;
-        let level = LEVELS[this.scene.level];
-        let tilt = Math.abs(angleNorm(angle));
-        let vS = vy, hS = Math.abs(vx);
-        if (vS > 110 || tilt > 60 * Math.PI / 180) return LAND_VERDICTS.VCRASHED;
-
-        let onZone = false;
-        if (level.pads && level.pads.length > 0) {
-            for (let p of level.pads) if (x >= p.x0 && x <= p.x1) onZone = true;
-        }
-        if (level.target) {
-            let d = Math.hypot(x - level.target.cx, y - level.target.cy);
-            if (d <= level.target.r) onZone = true;
-        }
-        let slope = terrain.slopeAt(x | 0, 6);
-        let slopePenalty = Math.abs(slope) / 6;
-        if (!onZone) return LAND_VERDICTS.VOFFTARGET;
-        if (vS > THRESH.vDamage || hS > THRESH.hDamage || tilt > THRESH.tiltDamage || slopePenalty > THRESH.slopeDamage) return LAND_VERDICTS.VDAMAGED;
-        if (vS > THRESH.vLand || hS > THRESH.hLand || tilt > THRESH.tiltLand || slopePenalty > THRESH.slopeOK) return LAND_VERDICTS.VDAMAGED;
-        return LAND_VERDICTS.VSAFE;
+        return landingVerdict(this.scene.terrain, LEVELS[this.scene.level], x, y,
+            vx, vy, Math.abs(angleNorm(angle)));
     }
 
     // hull-only verdict (ignores the landing zone): used by the PNR search,
@@ -185,15 +170,7 @@ export class Predictor {
     // is the question. Zone success is judged separately at the impact marker,
     // so off-zone paths still get honest burn deadlines.
     verdictAtHull(x: number, _y: number, vx: number, vy: number, angle: number): number {
-        let terrain = this.scene.terrain;
-        let tilt = Math.abs(angleNorm(angle));
-        let vS = vy, hS = Math.abs(vx);
-        if (vS > 110 || tilt > 60 * Math.PI / 180) return LAND_VERDICTS.VCRASHED;
-        let slope = terrain.slopeAt(x | 0, 6);
-        let slopePenalty = Math.abs(slope) / 6;
-        if (vS > THRESH.vDamage || hS > THRESH.hDamage || tilt > THRESH.tiltDamage || slopePenalty > THRESH.slopeDamage) return LAND_VERDICTS.VDAMAGED;
-        if (vS > THRESH.vLand || hS > THRESH.hLand || tilt > THRESH.tiltLand || slopePenalty > THRESH.slopeOK) return LAND_VERDICTS.VDAMAGED;
-        return LAND_VERDICTS.VSAFE;
+        return hullVerdict(this.scene.terrain, x, vx, vy, Math.abs(angleNorm(angle)));
     }
 
     // ----- retro-burn outcome: "if I burn max retro starting NOW at (x,y,v,angle)" -----
@@ -322,7 +299,7 @@ export class Predictor {
             while (dist >= DOT_SPACING) dist -= DOT_SPACING;
             while (this.dotTwinkles.length <= dotIdx) this.dotTwinkles.push(mkTwinkle());
             let tp = this.dotTwinkles[dotIdx];
-            let a = tp.min + (tp.max - tp.min) * (0.5 + 0.5 * Math.sin(t * tp.speed + tp.phase));
+            let a = twinkle(t, tp.phase, tp.speed, tp.min, tp.max);
             // segment color: cyan while a clean landing is still reachable,
             // yellow past the damage boundary, orange past the crash boundary
             // (changes exactly at the PNR diamonds). Sizes divide by the live
@@ -426,11 +403,4 @@ export class Predictor {
         }
         return { reached: false, fuelLeftKg: Math.max(0, fuel), frac: 0 };
     }
-}
-
-function angleNorm(a: number): number {
-    let x = a % (Math.PI * 2);
-    if (x > Math.PI) x -= Math.PI * 2;
-    if (x < -Math.PI) x += Math.PI * 2;
-    return x;
 }

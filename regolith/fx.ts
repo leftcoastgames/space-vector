@@ -1,4 +1,5 @@
 // Regolith - Background FX Module (twinkling stars, pad beacons, HUD glow)
+import { twinkle } from './sv-core.js';
 import { W, H } from './terrain.js';
 import type { RegolithScene } from './regolith.js';
 
@@ -43,7 +44,7 @@ export class TwinkleFX {
     }
 
     twinkle(t: number, p: Twinkle): number {
-        return p.min + (p.max - p.min) * (0.5 + 0.5 * Math.sin(t * p.speed + p.phase));
+        return twinkle(t, p.phase, p.speed, p.min, p.max);
     }
 
     createStars(count: number): void {

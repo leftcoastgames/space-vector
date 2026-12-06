@@ -1,17 +1,8 @@
 // Sound Module - Web Audio API direct buffer writing, single-channel arcade priority system
+import { soundContext, resumeContext } from './sv-core.js';
 
 /** Channels of the single-voice priority system. */
 type SoundName = 'launch' | 'explosion' | 'batteryHit' | 'cityHit' | 'victory' | 'gameover' | 'click';
-
-/**
- * Phaser types scene.sound as a union of its three sound managers and only the
- * Web Audio one has a context, so `scene.sound.context` does not type-check.
- * Returns exactly what that expression reads (undefined without Web Audio).
- */
-function soundContext(scene: Phaser.Scene): AudioContext | undefined {
-    const sound = scene.sound;
-    return 'context' in sound ? sound.context : undefined;
-}
 
 /**
  * Synthesizes every effect straight into AudioBuffers and plays them through a
@@ -98,7 +89,7 @@ export class SoundManager {
     }
 
     resume(): void {
-        if (!this.disabled && this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        if (!this.disabled) resumeContext(this.ctx);
     }
 
     hardStopCurrent(): void {

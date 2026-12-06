@@ -2,7 +2,7 @@
 // Sticky asteroids as granular rigid bodies, fault-line mining, entropy that
 // the player manufactures. Classic loop: split, expose, graze, collect.
 
-import { makeAsteroid, makeShip, seedPgm, drawPgms, SHIP_PTS, SHIP_PIPS, RCS_PORTS } from './bodies.js';
+import { makeAsteroid, makeShip, seedPgm, drawPgms, SHIP_PTS, SHIP_PIPS, RCS_PORTS, WORLD, WORLD_Y } from './bodies.js';
 import { stepBodies, collideBodies, updateGravel, drawGravel, applyExplosion, spawnGravel, applyMagnetism, TUNE } from './physics.js';
 import { initBullets, updateBullets, drawBullets, drawWhisker, fireBullet } from './bullets.js';
 // (PING was imported here but never used; noUnusedLocals forces its removal)
@@ -13,6 +13,7 @@ import { ShotSolver } from './solver.js';
 // (perfTime was imported here but never used; noUnusedLocals forces its removal)
 import { PERF_ON, perfReset, perfSnapshot } from './perf.js';
 import { syncOutlines } from './outline.js';
+import { loadHighScore, saveHighScore, assetError, fatal, errorMessage } from './sv-core.js';
 import type { RigidBody, Vec, PgmPiece } from './bodies.js';
 import type { Gravel } from './physics.js';
 import type { Bullet } from './bullets.js';
@@ -162,8 +163,7 @@ class CollisteroidsScene extends Phaser.Scene {
 
     preload(): void {
         this.load.on('loaderror', (file: Phaser.Loader.File): void => {
-            console.error('Phaser asset failed to load:', file.src);
-            window.showFatalError('Asset: ' + file.src);
+            assetError(file);
         });
     }
 
@@ -180,12 +180,8 @@ class CollisteroidsScene extends Phaser.Scene {
             this.shotsFired = 0;
             this.shotSplits = 0;
             this.nextBonusAt = BONUS_AT;
-            this.highScore = 0;
-            try {
-                let hs = localStorage.getItem('collisteroidsHighScore');
-                if (hs === null) hs = localStorage.getItem('veinHighScore'); // pre-rename save
-                this.highScore = parseInt(hs || '0', 10) || 0;
-            } catch (e) {}
+            // 'veinHighScore' rescues the pre-rename save (read-only)
+            this.highScore = loadHighScore('collisteroidsHighScore', 'veinHighScore');
 
             this.makeTextures();
             this.makeStars();
@@ -261,8 +257,7 @@ class CollisteroidsScene extends Phaser.Scene {
             };
         } catch (err) {
             console.error('Scene create() failed:', err);
-            // the thrower's message is what index.html shows; anything else stringifies as before
-            window.showFatalError((err as Error).message);
+            fatal(errorMessage(err));
         }
     }
 
@@ -342,8 +337,10 @@ class CollisteroidsScene extends Phaser.Scene {
         let placed = 0, guard = 0;
         let positions: Vec[] = [];
         while (placed < specs.length && guard++ < 400) {
-            let x = 80 + Math.random() * 640, y = 80 + Math.random() * 640;
-            if (Math.hypot(x - 400, y - 400) < 200) continue;
+            // field margins (the torus is 800x600: y must stay inside WORLD_Y
+            // or a spawn lands below the playable band, wrapped out of view)
+            let x = 80 + Math.random() * (WORLD - 160), y = 80 + Math.random() * (WORLD_Y - 160);
+            if (Math.hypot(x - WORLD / 2, y - WORLD_Y / 2) < 200) continue;
             let ok = true;
             for (let p of positions) if (Math.hypot(x - p.x, y - p.y) < 200) { ok = false; break; }
             if (!ok) continue;
@@ -376,7 +373,7 @@ class CollisteroidsScene extends Phaser.Scene {
     calmestPocket(): Vec {
         let best: Vec | null = null, bestScore = -1e9;
         for (let i = 0; i < 30; i++) {
-            let x = 70 + Math.random() * 660, y = 70 + Math.random() * 660;
+            let x = 70 + Math.random() * (WORLD - 140), y = 70 + Math.random() * (WORLD_Y - 140);
             let score = 1e9;
             for (let b of this.bodies) {
                 if (b.destroyed || b.isShip) continue;
@@ -386,7 +383,7 @@ class CollisteroidsScene extends Phaser.Scene {
             }
             if (score > bestScore) { bestScore = score; best = { x, y }; }
         }
-        return best || { x: 400, y: 400 };
+        return best || { x: WORLD / 2, y: WORLD_Y / 2 };
     }
 
     // (initial was never read; noUnusedParameters forces the underscore)
@@ -461,8 +458,7 @@ class CollisteroidsScene extends Phaser.Scene {
                 this.hideCtlGlyphs();
                 if (this.score > this.highScore) {
                     this.highScore = this.score;
-                    try { localStorage.setItem('collisteroidsHighScore', String(this.highScore)); } catch (e) {}
-                    try { if (window.parent !== window) parent.postMessage({ type: 'sv:score', score: this.highScore }, location.origin); } catch (e) { /* not embedded */ }
+                    saveHighScore('collisteroidsHighScore', this.highScore);
                 }
                 this.refreshHUD();
                 this.gameOverText.setVisible(true);
@@ -643,12 +639,7 @@ class CollisteroidsScene extends Phaser.Scene {
                 let pulse = 0.8 + 0.35 * Math.sin(t * 2 * Math.PI + f.img.phase);
                 // wrap-ghost beacons: a piece straddling its body's torus seam
                 // shows on both sides (motes wrap at the screen edge)
-                let ox = body.x < body.wrapMin + body.boundR ? body.period : (body.x > body.wrapMax - body.boundR ? -body.period : 0);
-                let oy = body.y < body.wrapMinY + body.boundR ? body.periodY : (body.y > body.wrapMaxY - body.boundR ? -body.periodY : 0);
-                let need: number[][] = [];
-                if (ox) need.push([sx + ox, sy]);
-                if (oy) need.push([sx, sy + oy]);
-                if (ox && oy) need.push([sx + ox, sy + oy]);
+                let need: number[][] = body.seamGhosts().map(([gx, gy]) => [sx + gx, sy + gy]);
                 while (f.ghosts.length < need.length) {
                     f.ghosts.push(this.add.image(0, 0, 'flare').setTint(0xffd76e).setBlendMode(Phaser.BlendModes.ADD).setDepth(6));
                 }
@@ -691,7 +682,7 @@ class CollisteroidsScene extends Phaser.Scene {
 
     debugStress(n: number): number {
         for (let i = 0; i < n; i++) {
-            let x = 100 + Math.random() * 600, y = 100 + Math.random() * 600;
+            let x = 100 + Math.random() * (WORLD - 200), y = 100 + Math.random() * (WORLD_Y - 200);
             let body = makeAsteroid(this, x, y, 26 + Math.random() * 30,
                 (Math.random() - 0.5) * 160, (Math.random() - 0.5) * 160,
                 (Math.random() - 0.5) * 2);
@@ -756,14 +747,7 @@ class CollisteroidsScene extends Phaser.Scene {
             x: this.ship!.x + ox + (p[0] * c - p[1] * s),
             y: this.ship!.y + oy + (p[0] * s + p[1] * c)   // same ship invariant as the comment above
         });
-        let gx0 = this.ship.x < this.ship.wrapMin + this.ship.boundR ? this.ship.period
-            : (this.ship.x > this.ship.wrapMax - this.ship.boundR ? -this.ship.period : 0);
-        let gy0 = this.ship.y < this.ship.wrapMinY + this.ship.boundR ? this.ship.periodY
-            : (this.ship.y > this.ship.wrapMaxY - this.ship.boundR ? -this.ship.periodY : 0);
-        const offs: number[][] = [[0, 0]];
-        if (gx0) offs.push([gx0, 0]);
-        if (gy0) offs.push([0, gy0]);
-        if (gx0 && gy0) offs.push([gx0, gy0]);
+        const offs: number[][] = this.ship.seamGhosts();
         for (const [ox, oy] of offs) {
             g.lineStyle(2, 0x5fff8a, blink);
             const pts = SHIP_PTS.map(p => toWorld(p, ox, oy));
@@ -816,7 +800,6 @@ class CollisteroidsScene extends Phaser.Scene {
         const g = this.warnGfx;
         g.clear();
         if (this.gameState !== 'PLAYING') return;
-        const W = this.W;
         for (const b of this.bodies) {
             if (b.destroyed || b.isShip || b.rockCount === 0) continue;
             const spd = Math.hypot(b.vx, b.vy);
@@ -825,9 +808,11 @@ class CollisteroidsScene extends Phaser.Scene {
             const a = Math.floor(t * 3.5 + b.id * 0.37) % 2 === 0 ? 0.85 : 0.2;   // hard blink, vector-monitor style
             g.fillStyle(0xff3020, a);
             for (let d = 12; d <= 1000; d += 12) {
-                let px = (b.x + dx * d) % W, py = (b.y + dy * d) % W;
-                if (px < 0) px += W;
-                if (py < 0) py += W;
+                // the torus periods: x wraps at WORLD, y at WORLD_Y (the field
+                // is 4:3 — the old `% W` on y marched chevrons off the map)
+                let px = (b.x + dx * d) % WORLD, py = (b.y + dy * d) % WORLD_Y;
+                if (px < 0) px += WORLD;
+                if (py < 0) py += WORLD_Y;
                 g.fillRect(Math.round(px) - 1, Math.round(py) - 1, 2, 2);
                 if (d % 160 === 0) {
                     // flanking chevron pairs, pointing along the direction of travel

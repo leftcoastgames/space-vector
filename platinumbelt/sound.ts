@@ -3,6 +3,7 @@
 // engines, thrusters, shots, impacts scaled by impulse, splits, chimes, pings.
 
 import type { CollisteroidsScene } from './collisteroids.js';
+import { createAudioGraph, resumeContext } from './sv-core.js';
 
 /**
  * The manager as seen once _ok() holds. resume() creates the master gain
@@ -52,27 +53,14 @@ export class SoundManager {
         if (this._dead) return;
         if (this.ctx && this.ctx.state === 'closed') { this.ctx = null; this.engineSrc = null; }
         if (!this.ctx) {
-            try {
-                let AC = window.AudioContext || window.webkitAudioContext;
-                if (!AC) return;
-                this.ctx = new AC();
-                // embed contract (docs/solar_system.md 11.1): private contexts
-                // register so the hub's pause suspends them too — Phaser's own
-                // context (if any) is picked up automatically
-                const w = window as unknown as { svAudioContexts?: AudioContext[] };
-                w.svAudioContexts = w.svAudioContexts || [];
-                if (!w.svAudioContexts.includes(this.ctx)) w.svAudioContexts.push(this.ctx);
-                this.master = this.ctx.createGain();
-                this.master.gain.value = 0.8;
-                let comp = this.ctx.createDynamicsCompressor();
-                this.master.connect(comp);
-                comp.connect(this.ctx.destination);
-            } catch (e) { this.ctx = null; }
+            // sv-core builds the graph AND registers the context for the hub's
+            // pause contract (window.svAudioContexts — embed §11.1)
+            const g = createAudioGraph();
+            if (!g) return;
+            this.ctx = g.ctx;
+            this.master = g.master;
         }
-        if (this.ctx && this.ctx.state === 'suspended') {
-            let p = this.ctx.resume();
-            if (p && p.catch) p.catch((): void => {});
-        }
+        resumeContext(this.ctx);
     }
 
     destroy(): void {

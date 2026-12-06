@@ -278,6 +278,24 @@ export class RigidBody {
         }
     }
 
+    /**
+     * Ghost positions for drawing a body that straddles the torus seam: the
+     * body's own spot ([0, 0]) plus one entry per seam its bounding circle
+     * reaches, so a hull at an edge shows on both sides and the wrap stays
+     * unobservable. Every seam-ghost renderer reads this — one table, not five
+     * hand-rolled copies of the same ternary pair.
+     */
+    seamGhosts(): [number, number][] {
+        const ox = this.x < this.wrapMin + this.boundR ? this.period : (this.x > this.wrapMax - this.boundR ? -this.period : 0);
+        const oy = this.y < this.wrapMinY + this.boundR ? this.periodY : (this.y > this.wrapMaxY - this.boundR ? -this.periodY : 0);
+        const offs: [number, number][] = [[0, 0]];
+        if (ox) offs.push([ox, 0]);
+        if (oy) offs.push([0, oy]);
+        if (ox && oy) offs.push([ox, oy]);
+        return offs;
+    }
+
+
     recompute(): void {
         if (!PERF_ON) return this._recompute();
         const t0 = performance.now();
@@ -885,8 +903,6 @@ export function drawPgms(scene: CollisteroidsScene, gfx: Phaser.GameObjects.Grap
     gfx.clear();
     for (let body of scene.bodies) {
         if (body.destroyed || !body.pgms.length) continue;
-        let ox = body.x < body.boundR ? WORLD : (body.x > WORLD - body.boundR ? -WORLD : 0);
-        let oy = body.y < body.boundR ? WORLD_Y : (body.y > WORLD_Y - body.boundR ? -WORLD_Y : 0);
         for (let p of body.pgms) {
             if (!p.exposed) continue;
             let phase = p.id * 1.7;
@@ -895,10 +911,9 @@ export function drawPgms(scene: CollisteroidsScene, gfx: Phaser.GameObjects.Grap
             gfx.fillStyle(warm ? 0xffd24a : 0xfff3b0, a);
             for (let c of p.cells) {
                 let w = body.l2w(c.x, c.y);
-                gfx.fillRect(w.x - 2, w.y - 2, 4, 4);
-                if (ox) gfx.fillRect(w.x + ox - 2, w.y - 2, 4, 4);
-                if (oy) gfx.fillRect(w.x - 2, w.y + oy - 2, 4, 4);
-                if (ox && oy) gfx.fillRect(w.x + ox - 2, w.y + oy - 2, 4, 4);
+                for (const [gx, gy] of body.seamGhosts()) {
+                    gfx.fillRect(w.x + gx - 2, w.y + gy - 2, 4, 4);
+                }
             }
         }
     }

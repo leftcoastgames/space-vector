@@ -10,6 +10,7 @@ import { Missile, Explosion, BLAST_R, Shell, simulateMissilePath, LOCK_RADIUS } 
 import { Rock } from './rocks.js';
 import { Starfield, Ridges, FloatText, WheelProp } from './effects.js';
 import { SoundManager } from './sound.js';
+import { loadHighScore, saveHighScore, assetError, fatal, errorMessage } from './sv-core.js';
 import type { DriveInput } from './lander.js';
 import type { Bird } from './enemies.js';
 import type { MissileTarget } from './missiles.js';
@@ -179,8 +180,7 @@ export class PeriluneScene extends Phaser.Scene {
 
     preload(): void {
         this.load.on('loaderror', (file: Phaser.Loader.File): void => {
-            console.error('Phaser asset failed to load:', file.src);
-            window.showFatalError('Asset: ' + file.src);
+            assetError(file);
         });
         this.load.audio('music', 'lunar-joyride.mp3');
     }
@@ -206,7 +206,7 @@ export class PeriluneScene extends Phaser.Scene {
             this.lives = 3;
             this.wave = 0;
             this.squadCount = 0;
-            try { this.hi = parseInt(localStorage.getItem('lpHighScore') || '0', 10) || 0; } catch (e) { this.hi = 0; }
+            this.hi = loadHighScore('lpHighScore');
 
             this.road = new Road(this);
             this.starfield = new Starfield(this);
@@ -379,8 +379,7 @@ export class PeriluneScene extends Phaser.Scene {
             window.gameLoaded = true;
         } catch (err) {
             console.error('Scene create() failed:', err);
-            // the throw sites in here only throw Error objects (that is what `err.message` relied on)
-            window.showFatalError((err as Error).message);
+            fatal(errorMessage(err));
         }
     }
 
@@ -752,8 +751,7 @@ export class PeriluneScene extends Phaser.Scene {
         let final = this.score + dist;
         if (final > this.hi) {
             this.hi = final;
-            try { localStorage.setItem('lpHighScore', String(this.hi)); } catch (e) {}
-            try { if (window.parent !== window) parent.postMessage({ type: 'sv:score', score: this.hi }, location.origin); } catch (e) { /* not embedded */ }
+            saveHighScore('lpHighScore', this.hi);
         }
         this.gameOverText.setVisible(true);
         this.finalText.setText('FINAL SCORE ' + final + '  =  ' + this.score + ' + ' + dist + 'm')
@@ -1039,4 +1037,6 @@ const config: Phaser.Types.Core.GameConfig = {
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
 };
 
+// the contract's game handle (window.svGame): the hub's overlay drives
+// scale.refresh() through it and embedtest reads it headlessly
 (window as unknown as { svGame?: unknown }).svGame = new Phaser.Game(config);

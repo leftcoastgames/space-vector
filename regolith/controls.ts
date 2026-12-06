@@ -13,9 +13,13 @@ const TUNE_CTRL = {
     joyRange: 70    // px of travel for full deflection
 };
 
+// DRILL long-press threshold (§6.5): holding the pad button at least this
+// long is a jettison hold; a shorter press toggles auto-drill
+const DRILL_LONG_PRESS_MS = 600;
+
 // The scene as the controls see it: tryPing is optional here so the original's
 // `if (this.scene.tryPing)` probe below stays a probe (the scene always has it)
-type ControlsScene = Pick<RegolithScene, 'gameState'> & { tryPing?: RegolithScene['tryPing'] };
+type ControlsScene = Pick<RegolithScene, 'gameState' | 'drillEnabled'> & { tryPing?: RegolithScene['tryPing'] };
 
 /** The keys addKeys() created, by name. */
 type KeySet = Record<string, Phaser.Input.Keyboard.Key>;
@@ -48,13 +52,11 @@ export class Controls {
     declare keys: KeySet | null;
     declare joy: Joystick | null;          // active joystick pointer state
     declare onAdvance: (() => void) | null;    // menu tap-through (set by the scene)
-    declare drillLongTimer: number | null | undefined;   // DRILL long-press timer (created on pointerdown)
-
-    declare engHeld: boolean;       // ENG touch button
-    declare rotLeftHeld: boolean;   // rotate-left touch button
-    declare rotRightHeld: boolean;  // rotate-right touch button
-    declare jetTouch: boolean;      // DRILL long-press holds jettison (§6.5)
-    declare _padStab: boolean;      // shared-pad STAB edge tracker
+    declare _padStab: boolean;             // shared-pad STAB edge tracker
+    // DRILL pad button press state, frame-polled in sample() (§6.5):
+    declare _padDrill: boolean;            // held right now
+    declare _padDrillDownAt: number;       // performance.now() at press; 0 = up
+    declare _padDrillLong: boolean;        // true once the hold crossed DRILL_LONG_PRESS_MS
     declare drillEnabled: boolean;  // DRILL tap toggles auto-drill
     // rotation auto-stabilization (PB's "simulated friction", rotation
     // half only): brakes angular velocity with attitude authority once
@@ -67,11 +69,10 @@ export class Controls {
         this.joy = null;          // active joystick pointer state
         this.onAdvance = null;    // menu tap-through (set by the scene)
 
-        this.engHeld = false;       // ENG touch button
-        this.rotLeftHeld = false;   // rotate-left touch button
-        this.rotRightHeld = false;  // rotate-right touch button
-        this.jetTouch = false;      // DRILL long-press holds jettison (§6.5)
         this._padStab = false;
+        this._padDrill = false;
+        this._padDrillDownAt = 0;
+        this._padDrillLong = false;
         this.drillEnabled = true;   // DRILL tap toggles auto-drill
 
         // rotation auto-stabilization (PB's "simulated friction", rotation
@@ -93,48 +94,10 @@ export class Controls {
         scene.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
         scene.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onUp(p));
 
-        this.wireDom();
-    }
-
-    wireDom(): void {
-        let hold = (btn: HTMLElement | null, set: (v: boolean) => void): void => {
-            if (!btn) return;
-            let on = (e: Event): void => { e.preventDefault(); e.stopPropagation(); set(true); btn.classList.add('held'); };
-            let off = (e: Event): void => { e.preventDefault(); e.stopPropagation(); set(false); btn.classList.remove('held'); };
-            btn.addEventListener('pointerdown', on);
-            btn.addEventListener('pointerup', off);
-            btn.addEventListener('pointercancel', off);
-            btn.addEventListener('pointerleave', off);
-        };
-        hold(document.getElementById('btn-engine'), (v) => this.engHeld = v);
-        hold(document.getElementById('btn-rot-left'), (v) => this.rotLeftHeld = v);
-        hold(document.getElementById('btn-rot-right'), (v) => this.rotRightHeld = v);
-        let stabBtn = document.getElementById('btn-stab');
-        if (stabBtn) stabBtn.addEventListener('pointerdown', (e: Event): void => {
-            e.preventDefault(); e.stopPropagation(); this.toggleStab();
-        });
+        // the shared contract pad owns the buttons (docs/solar_system.md §12)
+        // — sv-embed builds them from data-sv-buttons; these keep their labels
+        // showing live state
         this.syncStabButton();
-
-        // DRILL button (§6.5): tap toggles auto-drill, long-press (>=600ms)
-        // holds jettison -- "jettison on long-press of DRILL". Keyboard
-        // players need neither: the drill engages on its own and J jettisons.
-        const drillBtn = document.getElementById('btn-drill');
-        if (drillBtn) {
-            let t0 = 0, longFired = false;
-            drillBtn.addEventListener('pointerdown', (e: Event): void => {
-                e.preventDefault(); e.stopPropagation();
-                t0 = performance.now(); longFired = false;
-                this.drillLongTimer = setTimeout((): void => { longFired = true; this.jetTouch = true; }, 600);
-            });
-            const drillUp = (): void => {
-                if (this.drillLongTimer) { clearTimeout(this.drillLongTimer); this.drillLongTimer = null; }
-                if (t0 && !longFired) { this.drillEnabled = !this.drillEnabled; this.syncDrillButton(); }
-                this.jetTouch = false;
-                t0 = 0;
-            };
-            drillBtn.addEventListener('pointerup', drillUp);
-            drillBtn.addEventListener('pointerleave', drillUp);
-        }
         this.syncDrillButton();
     }
 
@@ -144,8 +107,10 @@ export class Controls {
         this.syncStabButton();
     }
 
+    // The pad buttons (built by sv-embed.js from data-sv-buttons) get live
+    // labels: the touch affordance shows the same state the keyboard reads.
     syncStabButton(): void {
-        let btn = document.getElementById('btn-stab');
+        let btn = document.querySelector('.sv-tbtn[data-id="stab"]');
         if (btn) {
             btn.textContent = 'STAB: ' + (this.stab ? 'ON' : 'OFF');
             btn.classList.toggle('off', !this.stab);
@@ -153,10 +118,10 @@ export class Controls {
     }
 
     syncDrillButton(): void {
-        const btn = document.getElementById('btn-drill');
+        let btn = document.querySelector('.sv-tbtn[data-id="drill"]');
         if (btn) {
-            btn.textContent = 'DRILL: ' + (this.drillEnabled ? 'ON' : 'OFF');
-            btn.classList.toggle('off', !this.drillEnabled);
+            btn.textContent = 'DRILL: ' + (this.scene.drillEnabled ? 'ON' : 'OFF');
+            btn.classList.toggle('off', !this.scene.drillEnabled);
         }
     }
 
@@ -204,8 +169,6 @@ export class Controls {
             if (this.keys.Q.isDown) rot -= 1;
             if (this.keys.E.isDown) rot += 1;
         }
-        if (this.rotLeftHeld) rot -= 1;
-        if (this.rotRightHeld) rot += 1;
         if (padHeld('rotl')) rot -= 1;
         if (padHeld('rotr')) rot += 1;
 
@@ -215,10 +178,27 @@ export class Controls {
         if (stabNow && !this._padStab) {
             this.stab = !this.stab;
             try { localStorage.setItem('regolithStab', this.stab ? 'on' : 'off'); } catch (e) { /* ignore */ }
+            this.syncStabButton();
         }
         this._padStab = stabNow;
 
-        let thrust = ((this.keys && this.keys.SHIFT.isDown) || this.engHeld || padHeld('eng')) ? 1 : 0;
+        // DRILL pad button (§6.5): press-edge toggles auto-drill; a hold of
+        // >= DRILL_LONG_PRESS_MS jettisons for as long as it is held. Keyboard
+        // players need neither: the drill engages on its own and J jettisons.
+        const drillNow = padHeld('drill');
+        if (drillNow && !this._padDrill) {
+            this._padDrillDownAt = performance.now();
+            this._padDrillLong = false;
+        } else if (!drillNow && this._padDrill) {
+            if (!this._padDrillLong) { this.scene.drillEnabled = !this.scene.drillEnabled; this.syncDrillButton(); }
+            this._padDrillDownAt = 0;
+            this._padDrillLong = false;
+        } else if (drillNow && !this._padDrillLong && performance.now() - this._padDrillDownAt >= DRILL_LONG_PRESS_MS) {
+            this._padDrillLong = true;
+        }
+        this._padDrill = drillNow;
+
+        let thrust = ((this.keys && this.keys.SHIFT.isDown) || padHeld('eng')) ? 1 : 0;
 
         let rcsX = 0, rcsY = 0; // screen space -1..1
         if (this.keys) {
@@ -248,7 +228,7 @@ export class Controls {
             const pl = Math.hypot(pad.x, pad.y) || 1;
             rcsX = pad.x / pl; rcsY = pad.y / pl;
         }
-        return { rot, thrust, rcsX, rcsY, jet: !!(this.jetTouch || (this.keys && this.keys.J && this.keys.J.isDown)) };
+        return { rot, thrust, rcsX, rcsY, jet: !!(this._padDrillLong || (this.keys && this.keys.J && this.keys.J.isDown)) };
     }
 
     showJoystick(): void {

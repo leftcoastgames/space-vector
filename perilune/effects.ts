@@ -1,6 +1,7 @@
 // PeriLune - Effects Module
 // Starfield, parallax ridge lines, floating text, runaway wheel props,
 // laser sights and strafe beam flashes.
+import { twinkle } from './sv-core.js';
 import type { PeriluneScene } from './perilune.js';
 
 /** One vertex of a ridge-line polygon (screen space). */
@@ -48,7 +49,7 @@ export class Starfield {
         let cam = this.scene.camX * 0.04;
         for (let s of this.stars) {
             let x = ((s.x - cam) % this.scene.W + this.scene.W) % this.scene.W;
-            let a = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
+            let a = twinkle(t, s.phase, s.speed, 0.4, 1.0);
             g.fillStyle(s.color, a);
             g.fillRect(x, s.y, s.size, s.size);
         }

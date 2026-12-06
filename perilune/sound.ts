@@ -2,19 +2,10 @@
 // The engine is a continuous saw voice whose pitch tracks the throttle spool:
 // you can hear the motor wind up long before you feel the pull.
 import type { PeriluneScene } from './perilune.js';
+import { soundContext, resumeContext } from './sv-core.js';
 
 /** Channels of the single-voice priority system (the keys of `priorities`). */
 type SoundName = 'launch' | 'warn' | 'clank' | 'thump' | 'chain' | 'boom' | 'beam' | 'capture' | 'death' | 'clear' | 'gameover' | 'cannon';
-
-/**
- * Phaser types scene.sound as a union of its three sound managers and only the
- * Web Audio one has a context, so `scene.sound.context` does not type-check.
- * Returns exactly what that expression reads (undefined without Web Audio).
- */
-function soundContext(scene: Phaser.Scene): AudioContext | undefined {
-    const sound = scene.sound;
-    return 'context' in sound ? sound.context : undefined;
-}
 
 /**
  * Three continuous voices (engine saw, suspension creak, regolith hiss) plus
@@ -120,7 +111,7 @@ export class SoundManager {
 
     /** Resumes a context the browser suspended; called from a user gesture. */
     resume(): void {
-        if (!this.disabled && this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        if (!this.disabled) resumeContext(this.ctx);
     }
 
     /** True when `name` outranks (or equals) the channel currently playing. */

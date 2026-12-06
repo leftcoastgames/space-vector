@@ -1,4 +1,5 @@
 // Point Defense - Target Prediction Module
+import { twinkle } from './sv-core.js';
 import type { Battery, PointDefenseScene } from './pointdefense.js';
 const W = 800;
 
@@ -255,7 +256,7 @@ export class TargetPrediction {
         for (let i = 1; i <= n; i++) {
             let f = (i * DOT_SPACING) / dist;
             let tp = this.dotTwinkles[i - 1];
-            let a = tp.min + (tp.max - tp.min) * (0.5 + 0.5 * Math.sin(t * tp.speed + tp.phase));
+            let a = twinkle(t, tp.phase, tp.speed, tp.min, tp.max);
             this.g.fillStyle(PREVIEW_COLOR, a);
             this.g.fillRect(Math.round(mx + dx * f) - 1, Math.round(my + dy * f) - 1, 2, 2);
         }

@@ -4,6 +4,7 @@ import { SoundManager } from './sound.js';
 import { TwinkleFX } from './twinklefx.js';
 import { TargetPrediction, MISSILE_SPEED, BLAST, SW_MULT, SW_TIME, SW_LIFE_DIV, SW_ALPHA, SW_FADE_AT } from './targetprediction.js';
 import { Sand, MOUNTAIN_H } from './sand.js';
+import { loadHighScore, saveHighScore, assetError, fatal, errorMessage, twinkle } from './sv-core.js';
 import type { Enemy } from './enemies.js';
 import type { BlastType } from './targetprediction.js';
 import type { Twinkle } from './twinklefx.js';
@@ -300,8 +301,7 @@ class PointDefenseScene extends Phaser.Scene {
 
     preload(): void {
         this.load.on('loaderror', (file: Phaser.Loader.File): void => {
-            console.error('Phaser asset failed to load:', file.src);
-            window.showFatalError('Asset: ' + file.src);
+            assetError(file);
         });
     }
 
@@ -309,8 +309,7 @@ class PointDefenseScene extends Phaser.Scene {
         try {
             this.level = data.level || 1;
             this.score = data.score || 0;
-            this.highScore = 0;
-            try { this.highScore = parseInt(localStorage.getItem('pdHighScore') || '0', 10) || 0; } catch (e) {}
+            this.highScore = loadHighScore('pdHighScore');
 
             this.gameState = 'READY';
             this.groundY = GROUND_Y;
@@ -396,7 +395,7 @@ class PointDefenseScene extends Phaser.Scene {
         } catch (err) {
             console.error('Scene create() failed:', err);
             // what this block throws is Error objects (SoundManager's `new Error`, Phaser, browser APIs), all with .message as the original assumes
-            window.showFatalError((err as Error).message);
+            fatal(errorMessage(err));
         }
     }
 
@@ -482,6 +481,11 @@ class PointDefenseScene extends Phaser.Scene {
     }
 
     nextWave(): void {
+        // pending combo chains finalize at the wave they were earned in, then
+        // the map clears: a leftover entry must never finalize against the
+        // NEXT wave's score multiplier (the old inflation bug)
+        this.finalizeCombos();
+        this.combos.clear();
         this.level++;
         this.bonusText.setVisible(false);
         
@@ -512,8 +516,7 @@ class PointDefenseScene extends Phaser.Scene {
     saveHighScore(): void {
         if (this.score > this.highScore) {
             this.highScore = this.score;
-            try { localStorage.setItem('pdHighScore', String(this.highScore)); } catch (e) {}
-            try { if (window.parent !== window) parent.postMessage({ type: 'sv:score', score: this.highScore }, location.origin); } catch (e) { /* not embedded */ }
+            saveHighScore('pdHighScore', this.highScore);
         }
     }
 
@@ -756,7 +759,7 @@ class PointDefenseScene extends Phaser.Scene {
                 target = v * h;
             }
             d.level += (target - d.level) * ease;
-            let flicker = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * d.speed + d.phase));
+            let flicker = twinkle(t, d.phase, d.speed, 0.3, 1.0);
             let a = d.level * flicker;
             if (a < 0.01) continue;
             this.uiG.fillStyle(0x00ffff, a);
@@ -852,4 +855,6 @@ const config: Phaser.Types.Core.GameConfig = {
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
 };
 
+// the contract's game handle (window.svGame): the hub's overlay drives
+// scale.refresh() through it and embedtest reads it headlessly
 (window as unknown as { svGame?: unknown }).svGame = new Phaser.Game(config);

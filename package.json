@@ -5,8 +5,15 @@
   "description": "SPACE_VECTOR arcade: TypeScript sources and build scripts for the six Phaser 4 games",
   "scripts": {
     "build": "node tools/build.mjs",
-    "typecheck": "tsc -p phix/tsconfig.json --noEmit && tsc -p pointdefense/tsconfig.json --noEmit && tsc -p platinumbelt/tsconfig.json --noEmit && tsc -p perilune/tsconfig.json --noEmit && tsc -p regolith/tsconfig.json --noEmit && tsc -p hivestrike/tsconfig.json --noEmit && tsc -p hub/tsconfig.json --noEmit",
-    "audit": "node tools/tsaudit.mjs"
+    "typecheck": "tsc -p phix/tsconfig.json --noEmit && tsc -p pointdefense/tsconfig.json --noEmit && tsc -p platinumbelt/tsconfig.json --noEmit && tsc -p perilune/tsconfig.json --noEmit && tsc -p regolith/tsconfig.json --noEmit && tsc -p hivestrike/tsconfig.json --noEmit && tsc -p hub/tsconfig.json --noEmit && tsc -p shared/tsconfig.json --noEmit",
+    "audit": "node tools/tsaudit.mjs",
+    "smoke": "node tools/smoke.mjs",
+    "pb:simtrace": "node tools/simtrace.mjs --expect tools/platinumbelt-devkit/results/simtrace-baseline.txt",
+    "pb:solvertest": "node tools/solvertest.mjs",
+    "pb:fragtest": "node tools/fragtest.mjs",
+    "pb:outlinetest": "node tools/outlinetest.mjs",
+    "pb:seamtest": "node tools/seamtest.mjs",
+    "pb:pgmleaktest": "node tools/pgmleaktest.mjs"
   },
   "devDependencies": {
     "phaser": "4.2.1",

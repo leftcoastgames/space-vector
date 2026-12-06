@@ -102,26 +102,21 @@ export function drawReveals(scene: CollisteroidsScene, gfx: Phaser.GameObjects.G
         let faultAlpha = b.flash > 0
             ? Math.min(1, b.flash * 1.6)
             : 0.9 * Math.min(1, b.revealT / (FAULT_REVEAL - PING.flashTime));
-        let ox = b.x < b.wrapMin + b.boundR ? b.period : (b.x > b.wrapMax - b.boundR ? -b.period : 0);
-        let oy = b.y < b.wrapMinY + b.boundR ? b.periodY : (b.y > b.wrapMaxY - b.boundR ? -b.periodY : 0);
         let line = (x1: number, y1: number, x2: number, y2: number, color: number, alpha: number, width: number): void => {
-            gfx.lineStyle(width || 1, color, alpha);
-            gfx.lineBetween(x1, y1, x2, y2);
-            if (ox) gfx.lineBetween(x1 + ox, y1, x2 + ox, y2);
-            if (oy) gfx.lineBetween(x1, y1 + oy, x2, y2 + oy);
-            if (ox && oy) gfx.lineBetween(x1 + ox, y1 + oy, x2 + ox, y2 + oy);
+            for (const [gx, gy] of b.seamGhosts()) {
+                gfx.lineStyle(width || 1, color, alpha);
+                gfx.lineBetween(x1 + gx, y1 + gy, x2 + gx, y2 + gy);
+            }
         };
         let rect = (x: number, y: number, w: number, h: number, color: number, alpha: number, strokeOnly: boolean): void => {
-            if (strokeOnly) {
-                gfx.lineStyle(1, color, alpha);
-                gfx.strokeRect(x, y, w, h);
-                if (ox) gfx.strokeRect(x + ox, y, w, h);
-                if (oy) gfx.strokeRect(x, y + oy, w, h);
-            } else {
-                gfx.fillStyle(color, alpha);
-                gfx.fillRect(x, y, w, h);
-                if (ox) gfx.fillRect(x + ox, y, w, h);
-                if (oy) gfx.fillRect(x, y + oy, w, h);
+            for (const [gx, gy] of b.seamGhosts()) {
+                if (strokeOnly) {
+                    gfx.lineStyle(1, color, alpha);
+                    gfx.strokeRect(x + gx, y + gy, w, h);
+                } else {
+                    gfx.fillStyle(color, alpha);
+                    gfx.fillRect(x + gx, y + gy, w, h);
+                }
             }
         };
         if (showFaults) {

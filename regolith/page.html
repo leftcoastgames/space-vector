@@ -1,0 +1,33 @@
+<!-- Regolith page fragment — build.mjs wraps this in the shared shell
+     (tools/page.mjs). -->
+<title>Regolith</title>
+<style>
+  :root { --sv-bg: #000; }
+  #stats { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; gap: 24px; }
+  #stats b { color: #ffffff; }
+  #volume-control { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; align-items: center; gap: 8px; }
+  #vol-slider { vertical-align: middle; accent-color: #00ffcc; }
+
+  /* virtual joystick overlay: drag anywhere on the field = screen-space RCS */
+  #game-outer { position: relative; }
+  #hint { color: #7a9bbd; font-size: 12px; letter-spacing: 1px; }
+  @media (pointer: coarse) { #hint { display: none; } }  /* keyboard help — touch uses the contract pad */
+</style>
+<body data-sv-game="regolith" data-sv-buttons="rotl:ROT L:Q,eng:ENG:SHIFT,rotr:ROT R:E,stab:STAB,drill:DRILL">
+<div id="page">
+  <div id="stats" data-sv-hud>
+    <span>SCORE <b id="score" data-sv-stat>0</b></span>
+    <span>HIGH <b id="high" data-sv-stat>0</b></span>
+    <span>SORTIE <b id="sortie" data-sv-stat>1</b></span>
+    <span>SECTOR <b id="level" data-sv-stat>1</b></span>
+  </div>
+  <div id="game-outer">
+    <div id="game-container" data-sv-root data-sv-aspect="4/3"></div>
+  </div>
+  <div id="volume-control" data-sv-hud>
+    <label for="vol-slider">VOL</label>
+    <input type="range" id="vol-slider" min="0" max="100" value="70">
+  </div>
+  <div id="hint">Q/E ROTATE &nbsp;·&nbsp; WASD RCS &nbsp;·&nbsp; SHIFT ENGINE &nbsp;·&nbsp; T STAB &nbsp;·&nbsp; R RESTART</div>
+</div>
+</body>

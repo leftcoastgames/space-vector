@@ -19,6 +19,7 @@ import { Starfield } from './starfield.js';
 import { Controls } from './controls.js';
 import { SoundManager } from './sound.js';
 import { Hud } from './hud.js';
+import { loadHighScore, saveHighScore, fatal, errorMessage } from './sv-core.js';
 import type { Vec2, Vec3 } from './math3d.js';
 import type { Model, RockModel } from './models.js';
 
@@ -38,8 +39,6 @@ export interface Shooter {
     fireFn?: FireFn | null;
     aimX?: number;
     aimY?: number;
-    // Bolt speed of pylons / turrets / towers (300); absent on drones, which fall back to droneBoltSpeed.
-    rwrSpeed?: number;
     // wall side (±1): only turrets and pylons carry it
     side?: number;
 }
@@ -239,9 +238,9 @@ const SHIP_CAP = 4;
 // ---- perf logger (Platinum Belt's pattern: ?perf=1 to arm) ----
 const PERF_ON = typeof location !== 'undefined' && /[?&]perf=1/.test(location.search);
 window.__hitchLog = [];
-// (a module-level `_fps` was declared here and assigned in update() but
-// never read: removed, noUnusedLocals)
-let _lastNow = 0, _frames = 0, _fpsT = 0;
+// (a module-level `_fps` was declared here once and never read: removed,
+// noUnusedLocals. The HUD fps lives on the scene — see update().)
+let _lastNow = 0;
 
 function perfFrame(now: number, simMs: number): void {
     if (!PERF_ON) return;
@@ -352,8 +351,8 @@ class HiveStrikeScene extends Phaser.Scene {
     declare _laps: number;
     // Assigned in _gameOver() and never read back.
     declare goText: Phaser.GameObjects.Text;
-    // Set at the top of every update(); _frameLines by _render() (`|| 0` on
-    // the very first updateUI() call), this._fps is never assigned anywhere.
+    // Set at the top of every update(); _frameLines by _render(); _fps from
+    // the loop's measured rate for the HUD readout.
     declare _lastDt: number;
     declare _frameLines: number | undefined;
     declare _fps: number | undefined;
@@ -377,9 +376,7 @@ class HiveStrikeScene extends Phaser.Scene {
                 this.score = 0;
                 this.wave = 1;
                 this.ships = 3;
-                this.highScore = 0;
-                try { this.highScore = parseInt(localStorage.getItem('hiveStrikeHighScore') || '0', 10) || 0; }
-                catch (e) { /* storage blocked (sandboxed iframe / file://) — high score off */ }
+                this.highScore = loadHighScore('hiveStrikeHighScore');
 
                 // rail: the camera flies forward at a base speed; spool rises
                 // slightly with steer for feel. World scrolls TOWARD camera.
@@ -1112,9 +1109,8 @@ class HiveStrikeScene extends Phaser.Scene {
         this.add.text(W / 2, 340, 'PRESS R TO RESTART',
             { fontFamily: 'Courier New', fontSize: '14px', color: '#7dffb0', letterSpacing: 2 })
             .setOrigin(0.5).setDepth(13);
-        try { localStorage.setItem('hiveStrikeHighScore', String(Math.max(this.highScore, this.score))); }
-        catch (e) { /* storage blocked — high score off */ }
         if (this.score > this.highScore) this.highScore = this.score;
+        saveHighScore('hiveStrikeHighScore', this.highScore);
     }
 
     // hit the player: a shield breaks — the biggest thump + shake in the
@@ -1143,7 +1139,11 @@ class HiveStrikeScene extends Phaser.Scene {
     // the RWR never arms at a ghost.
     _rwrArm(e: Shooter, fireFn: FireFn): void {
         const cam = this.cam;
-        const speed = e.rwrSpeed || this.droneBoltSpeed;
+        // every enemy bolt flies at droneBoltSpeed (the flight loop advances
+        // them all with it), so the committed aim must be computed for exactly
+        // that speed — the old per-shooter rwrSpeed=300 lied about the
+        // intercept the shot could actually deliver
+        const speed = this.droneBoltSpeed;
         const lead = (e.p.z - cam.z) / speed;
         e.armed = true;
         e.armT = RWR_ARM;
@@ -1203,19 +1203,17 @@ class HiveStrikeScene extends Phaser.Scene {
         const dt = Math.min(delta / 1000, 0.05);
         const t = time / 1000;
         this._lastDt = dt;
+        // the HUD's FPS readout (the field was read with `|| 0` but never
+        // assigned — a dead display)
+        this._fps = Math.round(this.game.loop.actualFps);
         try {
             this._step(dt, t);
             this._render(t);
         } catch (err) {
             console.error('update() failed:', err);
-            // thrown values are read Error-like: a non-object throw has no .message (undefined), as in the JS
-            if (window.showFatalError) window.showFatalError(String(err && (err as Error).message || err));
+            fatal(errorMessage(err));
         }
-        if (PERF_ON) {
-            perfFrame(performance.now(), performance.now() - simT0);
-            _frames++; _fpsT += dt;
-            if (_fpsT >= 1) { _frames = 0; _fpsT = 0; }
-        }
+        if (PERF_ON) perfFrame(performance.now(), performance.now() - simT0);
     }
 
     _step(dt: number, t: number): void {
@@ -1303,14 +1301,6 @@ class HiveStrikeScene extends Phaser.Scene {
             // the chamber is a sphere ~±300m: soft clamp at its skin
             const rr = Math.hypot(this.cam.x, this.cam.y);
             if (rr > 300) { this.cam.x *= 300 / rr; this.cam.y *= 300 / rr; }
-            const M = 60;
-            this.reticle.x = Math.max(M, Math.min(W - M, W / 2 + sx * (W / 2 - M)));
-            this.reticle.y = Math.max(M, Math.min(H - M, H / 2 - sy * (H / 2 - M)));
-            this.reticleLag.x += (this.reticle.x - this.reticleLag.x) * Math.min(1, dt * 14);
-            this.reticleLag.y += (this.reticle.y - this.reticleLag.y) * Math.min(1, dt * 14);
-            if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 1.4);
-            if (this.invuln > 0) this.invuln -= dt;
-            this._stepBarrels(dt);
 
             // ---- pylons: fire when in range; despawn behind ----
             for (const pn of this.pylons) {
@@ -1321,7 +1311,6 @@ class HiveStrikeScene extends Phaser.Scene {
                 pn.fireCool -= dt;
                 if (pn.armed) { this._rwrStep(pn, dt); continue; }
                 if (rel > 240 && rel < 1700 && pn.fireCool <= 0) {
-                    pn.rwrSpeed = 300;
                     this._rwrArm(pn, (pp, ax, ay) => this._pylonFire(pp, ax, ay));
                     pn.fireCool = PYLON_CD[this.reactorDiff] + Math.random() * 0.5;
                 }
@@ -1381,14 +1370,6 @@ class HiveStrikeScene extends Phaser.Scene {
             if (this.cam.x < -(CANYON_HALF_W - 30)) this.cam.x = -(CANYON_HALF_W - 30);
             if (this.cam.y > CANYON_TOP - 30) this.cam.y = CANYON_TOP - 30;
             if (this.cam.y < CANYON_FLOOR + 30) this.cam.y = CANYON_FLOOR + 30;
-            const M = 60;
-            this.reticle.x = Math.max(M, Math.min(W - M, W / 2 + sx * (W / 2 - M)));
-            this.reticle.y = Math.max(M, Math.min(H - M, H / 2 - sy * (H / 2 - M)));
-            this.reticleLag.x += (this.reticle.x - this.reticleLag.x) * Math.min(1, dt * 14);
-            this.reticleLag.y += (this.reticle.y - this.reticleLag.y) * Math.min(1, dt * 14);
-            if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 1.4);
-            if (this.invuln > 0) this.invuln -= dt;
-            this._stepBarrels(dt);
 
             // ---- gates + hazards: cross clean, clip otherwise ----
             for (const bf of this.baffles) {
@@ -1451,7 +1432,6 @@ class HiveStrikeScene extends Phaser.Scene {
                 // RWR: wall guns arm before firing (same marker, same window)
                 if (tu.armed) { this._rwrStep(tu, dt); continue; }
                 if (rel > 240 && rel < 1600 && tu.fireCool <= 0) {
-                    tu.rwrSpeed = 300;   // wall-gun plasma flight speed
                     this._rwrArm(tu, (tt, ax, ay) => this._turretFire(tt, ax, ay));
                     tu.fireCool = TURRET_CD[this.canyonDiff] + Math.random() * 0.5;
                 }
@@ -1489,14 +1469,6 @@ class HiveStrikeScene extends Phaser.Scene {
             // deck clamp: the hull is 40m below the lens — never steer
             // through it (the ground exists on the surface phase)
             if (this.cam.y < DECK_Y + 40) this.cam.y = DECK_Y + 40;
-            const M = 60;
-            this.reticle.x = Math.max(M, Math.min(W - M, W / 2 + sx * (W / 2 - M)));
-            this.reticle.y = Math.max(M, Math.min(H - M, H / 2 - sy * (H / 2 - M)));
-            this.reticleLag.x += (this.reticle.x - this.reticleLag.x) * Math.min(1, dt * 14);
-            this.reticleLag.y += (this.reticle.y - this.reticleLag.y) * Math.min(1, dt * 14);
-            if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 1.4);
-            if (this.invuln > 0) this.invuln -= dt;
-            this._stepBarrels(dt);
 
             // ---- towers + deck turrets: fire when in range; stream chunks ----
             this.catCool -= dt;
@@ -1513,7 +1485,6 @@ class HiveStrikeScene extends Phaser.Scene {
                 if (tw.armed) { this._rwrStep(tw, dt); continue; }
                 if (rel > 240 && rel < 1500 && tw.fireCool <= 0) {
                     if (tw.kind === 'laser') {
-                        tw.rwrSpeed = 300;   // tower plasma flight speed
                         this._rwrArm(tw, (tt, ax, ay) => this._towerFire(tt, ax, ay));
                         tw.fireCool = TOWER_GUN_CD[this.yardDiff] + Math.random() * 0.5;
                     } else if (this.catCool <= 0) {
@@ -1535,7 +1506,6 @@ class HiveStrikeScene extends Phaser.Scene {
                 tu.fireCool -= dt;
                 if (tu.armed) { this._rwrStep(tu, dt); continue; }
                 if (rel > 240 && rel < 1600 && tu.fireCool <= 0) {
-                    tu.rwrSpeed = 300;
                     this._rwrArm(tu, (tt, ax, ay) => this._turretFire(tt, ax, ay));
                     tu.fireCool = TURRET_CD[this.yardDiff] + Math.random() * 0.5;
                 }
@@ -1550,17 +1520,8 @@ class HiveStrikeScene extends Phaser.Scene {
             if (this._launcherKills >= this._launcherTotal) this._exitYard(true);
             // drones in the yard: the same weave/clamp/fire loop handles them
         } else if ((this.gameState as GameState) !== 'DIVING') {   // the SURFACE branch may just have called _exitYard(): 'DIVING' is live here
-            // ---- space flight (M0/M1/M2 unchanged) ----
-            this.cam.yaw = -sx * 0.17;
-            this.cam.pitch = sy * 0.11;
-            this.cam.bank = sx * 0.22;
-
-            const M = 60;
-            this.reticle.x = Math.max(M, Math.min(W - M, W / 2 + sx * (W / 2 - M)));
-            this.reticle.y = Math.max(M, Math.min(H - M, H / 2 - sy * (H / 2 - M)));
-            this.reticleLag.x += (this.reticle.x - this.reticleLag.x) * Math.min(1, dt * 14);
-            this.reticleLag.y += (this.reticle.y - this.reticleLag.y) * Math.min(1, dt * 14);
-
+            // ---- space flight (M0/M1/M2 unchanged; the view angles live in
+            // the shared flight block below) ----
             const spoolTarget = 0.55 + Math.hypot(sx, sy) * 0.25;
             this.railSpeed += (110 * spoolTarget - this.railSpeed) * Math.min(1, dt * 2);
             this.cam.z += this.railSpeed * dt;
@@ -1568,9 +1529,15 @@ class HiveStrikeScene extends Phaser.Scene {
             this._stepOffRail(sx, sy, dt);
         }
 
-        // ---- shared flight (every non-DIVING state): yaw/pitch/bank, shake,
-        // invuln. (SURFACE set its own rail + reticle above; this sets the
-        // view angles so both phases steer identically.)
+        // ---- shared flight (every non-DIVING state): reticle, yaw/pitch/bank,
+        // shake, invuln, barrels. ONE copy — the phase branches above used to
+        // repeat all of it, so invuln decayed up to 3x per frame and the
+        // barrels recharged twice in REACTOR/CANYON/SURFACE.
+        const M = 60;
+        this.reticle.x = Math.max(M, Math.min(W - M, W / 2 + sx * (W / 2 - M)));
+        this.reticle.y = Math.max(M, Math.min(H - M, H / 2 - sy * (H / 2 - M)));
+        this.reticleLag.x += (this.reticle.x - this.reticleLag.x) * Math.min(1, dt * 14);
+        this.reticleLag.y += (this.reticle.y - this.reticleLag.y) * Math.min(1, dt * 14);
         this.cam.yaw = -sx * 0.17;
         this.cam.pitch = sy * 0.11;
         this.cam.bank = sx * 0.22;
@@ -1580,9 +1547,7 @@ class HiveStrikeScene extends Phaser.Scene {
             this.cam.yaw += (Math.random() - 0.5) * 0.06 * s;
             this.cam.pitch += (Math.random() - 0.5) * 0.06 * s;
         }
-        if (this.invuln > 0) this.invuln -= dt;
-
-        // invulnerability blink after a respawn
+        // invulnerability blink after a respawn — one decay per frame
         if (this.invuln > 0) this.invuln -= dt;
 
         // the cannon's barrels recharge every non-DIVING frame (DIVING steps
@@ -1596,7 +1561,7 @@ class HiveStrikeScene extends Phaser.Scene {
                 rk.spinA += rk.spin * dt;
                 rk.y += rk.drift * dt;
             }
-            this.rocks = this.rocks.filter(rk => rk.z > -this.cam.z - 60);
+            this.rocks = this.rocks.filter(rk => rk.z > this.cam.z - 60);   // passed BEHIND the lens: culled (the old `-this.cam.z` test could never fire — it starved the belt once the first seven rocks scrolled past)
             this._spawnT -= dt;
             if (this.rocks.length < 7 && this._spawnT <= 0) {
                 this._spawnRock(false);
@@ -1702,7 +1667,7 @@ class HiveStrikeScene extends Phaser.Scene {
             s.a += s.spin * dt;
             s.life -= dt;
         }
-        this.debris = this.debris.filter(s => s.life > 0 && s.p.z > -this.cam.z - 40);
+        this.debris = this.debris.filter(s => s.life > 0 && s.p.z > this.cam.z - 40);
 
         // ---- wave advance: all drones down -> bonus, then the dive ----
         // (space waves only — the yard ends by towers-cleared/length)

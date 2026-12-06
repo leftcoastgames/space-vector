@@ -1,15 +1,10 @@
 // Regolith - Sound Module (Web Audio, procedural, arcade priorities)
 // The engine is a persistent filtered-noise rumble whose cutoff and gain
 // track throttle -- same idea as Phix tying rumble to enemy scale.
+import { soundContext, resumeContext } from './sv-core.js';
 
 /** A one-shot's name: its key into priorities / lastPlayTime. */
 type SoundName = 'engine' | 'touchdown' | 'yield' | 'crash' | 'damage' | 'victory' | 'gameover' | 'click' | 'ping' | 'reveal';
-
-// scene.sound is a union of three managers; only the Web Audio one has a context
-function soundContext(scene: Phaser.Scene): AudioContext | undefined {
-    const sound = scene.sound;
-    return 'context' in sound ? sound.context : undefined;
-}
 
 export class SoundManager {
     declare scene: Phaser.Scene;
@@ -298,7 +293,7 @@ export class SoundManager {
     }
 
     resume(): void {
-        if (!this.disabled && this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        if (!this.disabled) resumeContext(this.ctx);
     }
 
     hardStopCurrent(): void {

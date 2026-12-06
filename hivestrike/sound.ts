@@ -5,6 +5,7 @@
 // pings are one-shot verbs with tanh saturation for the arcade-amp crunch;
 // M1 parameterizes them by gameplay like PB's impact(J).
 // Zero assets; everything is oscillator + noise math.
+import { createAudioGraph, resumeContext } from './sv-core.js';
 
 /** What a truthy _ok() guarantees about the manager: its context and master gain both exist. */
 interface LiveGraph {
@@ -71,21 +72,15 @@ export class SoundManager {
         if (this._dead) return;
         if (this.ctx && this.ctx.state === 'closed') this.ctx = null;
         if (!this.ctx) {
-            try {
-                const AC = window.AudioContext || window.webkitAudioContext;
-                if (!AC) return;
-                this.ctx = new AC();
-                this.master = this.ctx.createGain();
-                this.master.gain.value = 0.8;
-                const comp = this.ctx.createDynamicsCompressor();
-                this.master.connect(comp);
-                comp.connect(this.ctx.destination);
-            } catch (e) { this.ctx = null; }
+            // sv-core builds the graph AND registers the context for the hub's
+            // pause contract (window.svAudioContexts — embed §11.1; this game
+            // never used to register, so its sound kept playing while paused)
+            const g = createAudioGraph();
+            if (!g) return;
+            this.ctx = g.ctx;
+            this.master = g.master;
         }
-        if (this.ctx && this.ctx.state === 'suspended') {
-            const p = this.ctx.resume();
-            if (p && p.catch) p.catch((): void => {});
-        }
+        resumeContext(this.ctx);
     }
 
     destroy(): void {

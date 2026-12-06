@@ -9,6 +9,7 @@
 // the pre-M2 chevron (TUNE main 253/10.1 = 25.0495 px/s^2 at the 1000 kg
 // reference load) -- proven by the simtrace --expect baseline.
 import { LEVELS } from './terrain.js';
+import type { LevelSpec, Regolith } from './terrain.js';
 import { SHIPS, UNITS } from './config.js';
 import type { ShipSpec } from './config.js';
 import type { RegolithScene } from './regolith.js';
@@ -31,6 +32,50 @@ export const THRESH = {
     slopeOK: 0.34,   // slope fraction for clean landing
     slopeDamage: 0.6 // slope fraction that counts as damage
 };
+
+/** Wrap an angle into (-PI, PI]. */
+export function angleNorm(a: number): number {
+    let x = a % (Math.PI * 2);
+    if (x > Math.PI) x -= Math.PI * 2;
+    if (x < -Math.PI) x += Math.PI * 2;
+    return x;
+}
+
+/**
+ * Hull-survival verdict for a touchdown state at surface x with approach
+ * velocity (vx, vy) and hull tilt (radians, already normalized + abs'd):
+ * CRASHED past the hard limits, DAMAGED past a damage threshold, else SAFE.
+ * The ONE classifier — the live touchdown (Lander.assessLanding) and the
+ * prediction's forward sim (verdictAt / verdictAtHull / the PNR search) all
+ * read it, so the prediction can never disagree with the verdict it predicted
+ * (the old three hand-rolled copies could drift, and a drifting PNR lies).
+ */
+export function hullVerdict(terrain: Regolith, x: number, vx: number, vy: number, tilt: number): number {
+    if (vy > 110 || tilt > 60 * Math.PI / 180) return LAND_VERDICTS.VCRASHED;
+    const slopePenalty = Math.abs(terrain.slopeAt(x | 0, 6)) / 6;
+    if (vy > THRESH.vDamage || Math.abs(vx) > THRESH.hDamage || tilt > THRESH.tiltDamage || slopePenalty > THRESH.slopeDamage) return LAND_VERDICTS.VDAMAGED;
+    if (vy > THRESH.vLand || Math.abs(vx) > THRESH.hLand || tilt > THRESH.tiltLand || slopePenalty > THRESH.slopeOK) return LAND_VERDICTS.VDAMAGED;
+    return LAND_VERDICTS.VSAFE;
+}
+
+/**
+ * Full verdict: hull survival (hullVerdict) gated by zone success — a soft
+ * touchdown outside the pads/target is VOFFTARGET (sortie lost, hull intact).
+ */
+export function landingVerdict(terrain: Regolith, level: LevelSpec, x: number, y: number, vx: number, vy: number, tilt: number): number {
+    let onZone = false;
+    if (level.pads && level.pads.length > 0) {
+        for (let p of level.pads) {
+            if (x >= p.x0 && x <= p.x1) onZone = true;
+        }
+    }
+    if (level.target) {
+        let d = Math.hypot(x - level.target.cx, y - level.target.cy);
+        if (d <= level.target.r) onZone = true;
+    }
+    if (!onZone) return LAND_VERDICTS.VOFFTARGET;
+    return hullVerdict(terrain, x, vx, vy, tilt);
+}
 
 // skid contact depth below hull center (the foot rest position). The
 // ballistic predictor probes the ground at this depth.
@@ -401,7 +446,7 @@ export class Lander {
             // anchor. Within the cone, any at-rest pose is a landed state.
             const want = this.onGround
                 && Math.abs(this.vx) < 3 && Math.abs(this.vy) < 5
-                && Math.abs(this.angleNorm(this.angle)) < 26 * Math.PI / 180
+                && Math.abs(angleNorm(this.angle)) < 26 * Math.PI / 180
                 && Math.abs(slopeAngle) < Math.atan(this.shipCfg.legTune.mu);
             this.settleT = want ? (this.settleT || 0) + dt : Math.max(0, (this.settleT || 0) - dt * 2);
             if (this.settleT >= 0.3) this.doAnchor();
@@ -648,37 +693,9 @@ export class Lander {
     }
 
     assessLanding(): number {
-        let terrain = this.scene.terrain;
-        let level = LEVELS[this.scene.level];
-        let tilt = Math.abs(this.angleNorm(this.impactAngle));
-        let vS = this.impactVy, hS = Math.abs(this.impactVx);
-
-        if (vS > 110 || tilt > 60 * Math.PI / 180) return LAND_VERDICTS.VCRASHED;
-
-        // zone check: pads for level 1, target zone for level 2
-        let onZone = false;
-        if (level.pads && level.pads.length > 0) {
-            for (let p of level.pads) {
-                if (this.x >= p.x0 && this.x <= p.x1) onZone = true;
-            }
-        }
-        if (level.target) {
-            let d = Math.hypot(this.x - level.target.cx, this.y - level.target.cy);
-            if (d <= level.target.r) onZone = true;
-        }
-        let slope = terrain.slopeAt(this.x | 0, 6);
-        let slopePenalty = Math.abs(slope) / 6;
-        if (!onZone) return LAND_VERDICTS.VOFFTARGET;
-        if (vS > THRESH.vDamage || hS > THRESH.hDamage || tilt > THRESH.tiltDamage || slopePenalty > THRESH.slopeDamage) return LAND_VERDICTS.VDAMAGED;
-        if (vS > THRESH.vLand || hS > THRESH.hLand || tilt > THRESH.tiltLand || slopePenalty > THRESH.slopeOK) return LAND_VERDICTS.VDAMAGED;
-        return LAND_VERDICTS.VSAFE;
-    }
-
-    angleNorm(a: number): number {
-        let x = a % (Math.PI * 2);
-        if (x > Math.PI) x -= Math.PI * 2;
-        if (x < -Math.PI) x += Math.PI * 2;
-        return x;
+        // the one classifier (hullVerdict/landingVerdict, above)
+        return landingVerdict(this.scene.terrain, LEVELS[this.scene.level], this.x, this.y,
+            this.impactVx, this.impactVy, Math.abs(angleNorm(this.impactAngle)));
     }
 
     // ----- rendering -----

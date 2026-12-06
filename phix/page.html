@@ -1,0 +1,44 @@
+<!-- Phix page fragment — build.mjs wraps this in the shared shell
+     (tools/page.mjs): head/viewport, loading overlay, fatal panel, watchdog,
+     HUD bridge. This file declares only Phix's page. -->
+<title>Phix</title>
+<style>
+        body {
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            color: #00ffcc;
+        }
+        #game-wrapper {
+            display: flex; flex-direction: column; align-items: center;
+            width: 100%;
+        }
+        .stats-container {
+            width: var(--sv-root-w, 800px); display: flex; justify-content: space-between;
+            margin-bottom: 5px; font-size: 16px;
+        }
+        #progress-container {
+            width: var(--sv-root-w, 800px); height: 20px; background: #111;
+            border: 1px solid #00ffcc; margin-bottom: 10px; box-sizing: border-box;
+        }
+        #progress-bar { height: 100%; width: 0%; background: #00ffcc; transition: width 0.3s; }
+        #game-container { position: relative; }
+</style>
+<body data-sv-game="phix" data-sv-buttons="start:START:SPACE,slow:SLOW:SHIFT">
+    <div id="game-wrapper">
+        <div class="stats-container" data-sv-hud>
+            <div>SCORE: <span id="score-text" data-sv-stat>0</span></div>
+            <div>HI: <span id="highscore-text" data-sv-stat>0</span></div>
+            <div>LIVES: <span id="lives-text" data-sv-stat>3</span></div>
+            <div>LEVEL: <span id="level-text" data-sv-stat>1</span></div>
+        </div>
+        <div id="progress-container" data-sv-hud><div id="progress-bar"></div></div>
+        <div id="game-container" data-sv-root data-sv-aspect="4/3"></div>
+    </div>
+
+    <script>
+        // progress bar = claimed-area percent (the shell owns the loading bar)
+        window.updateProgress = function (pct) {
+            let bar = document.getElementById('progress-bar');
+            if (bar) bar.style.width = Math.min(100, pct) + '%';
+        };
+    </script>
+</body>

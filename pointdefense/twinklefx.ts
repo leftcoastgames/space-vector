@@ -1,4 +1,5 @@
 // Point Defense - Twinkle Effects Module
+import { twinkle } from './sv-core.js';
 import type { Building, PlayerMissile, PointDefenseScene } from './pointdefense.js';
 const W = 800;
 const GROUND_Y = 560;
@@ -80,7 +81,7 @@ export class TwinkleFX {
     }
 
     twinkle(t: number, p: Twinkle): number {
-        return p.min + (p.max - p.min) * (0.5 + 0.5 * Math.sin(t * p.speed + p.phase));
+        return twinkle(t, p.phase, p.speed, p.min, p.max);
     }
 
     createStars(count: number): void {

@@ -1,0 +1,28 @@
+<meta name="sv-loading-text" content="ARMING WEAPONS...">
+<!-- Hive Strike page fragment — build.mjs wraps this in the shared shell
+     (tools/page.mjs). -->
+<title>Hive Strike</title>
+<style>
+  #stats { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; gap: 18px;
+           flex-wrap: wrap; justify-content: center; width: var(--sv-root-w, 800px); box-sizing: border-box; }
+  #stats b { color: #ffffff; font-weight: normal; }
+  #game-outer { position: relative; }
+  #game-container { width: 100%; aspect-ratio: 4 / 3; position: relative; cursor: crosshair; }
+</style>
+<body data-sv-game="hivestrike" data-sv-buttons="fire:FIRE:SPACE,ping:PING:R">
+<div id="page">
+  <div id="leftcol">
+    <div id="stats" data-sv-hud>
+      <span>SCORE <b id="score" data-sv-stat>0</b></span>
+      <span>HI <b id="high" data-sv-stat>0</b></span>
+      <span>SHIELDS <b id="ships" data-sv-stat>3</b></span>
+      <span>WAVE <b id="wave" data-sv-stat>1</b></span>
+      <span>DIST <b id="dist" data-sv-stat>0</b>hm</span>
+      <span id="fps-wrap">FPS <b id="fps" data-sv-stat>--</b></span>
+    </div>
+    <div id="game-outer">
+      <div id="game-container" data-sv-root data-sv-aspect="4/3"></div>
+    </div>
+  </div>
+</div>
+</body>

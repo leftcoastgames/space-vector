@@ -5,7 +5,7 @@
 
 import { applyExplosion, spawnGravel, impactFaultStress } from './physics.js';
 // (makePgmMote was imported here but never used; noUnusedLocals forces its removal)
-import { PGM_VAL } from './bodies.js';
+import { PGM_VAL, WORLD, WORLD_Y } from './bodies.js';
 import type { RigidBody } from './bodies.js';
 import type { CollisteroidsScene } from './collisteroids.js';
 
@@ -77,7 +77,6 @@ export function fireBullet(scene: CollisteroidsScene): boolean {
 
 export function updateBullets(scene: CollisteroidsScene, dt: number): void {
     if (scene.bulletCooldown > 0) scene.bulletCooldown -= dt;
-    const W = scene.W;
     let keep: Bullet[] = [];
 
     for (let b of scene.bullets) {
@@ -121,9 +120,12 @@ export function updateBullets(scene: CollisteroidsScene, dt: number): void {
             b.x += sx * (dist / steps);
             b.y += sy * (dist / steps);
 
-            // rounds wrap on the field torus, same as everything else
-            if (b.x < 0) b.x += W; else if (b.x >= W) b.x -= W;
-            if (b.y < 0) b.y += W; else if (b.y >= W) b.y -= W;
+            // rounds wrap on the field torus, same as everything else —
+            // x period WORLD, y period WORLD_Y: the 4:3 field is not square
+            // (the old `+= W` on y wrapped at 800 over a 600-tall field, so
+            // the live sim and the solver's prediction diverged at the seam)
+            if (b.x < 0) b.x += WORLD; else if (b.x >= WORLD) b.x -= WORLD;
+            if (b.y < 0) b.y += WORLD_Y; else if (b.y >= WORLD_Y) b.y -= WORLD_Y;
 
             for (let body of scene.bodies) {
                 if (body.destroyed) continue;
@@ -206,7 +208,7 @@ export function updateBullets(scene: CollisteroidsScene, dt: number): void {
         }
         if (!done || b.embedded) keep.push(b);
         else if (b.age > BULLET.life) { /* dropped */ }
-        else if (b.x > -40 && b.x < W + 40 && b.y > -40 && b.y < W + 40) keep.push(b);
+        else if (b.x > -40 && b.x < WORLD + 40 && b.y > -40 && b.y < WORLD_Y + 40) keep.push(b);
     }
     scene.bullets = keep;
 }

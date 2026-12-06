@@ -1,5 +1,6 @@
 // Sound Module - Web Audio API direct buffer writing
 import type { PhixScene } from './phix.js';
+import { soundContext, resumeContext } from './sv-core.js';
 
 /** Channels of the single-voice priority system. */
 type SoundName = 'rumble' | 'enemySpawn' | 'playerSpawn' | 'capture' | 'death' | 'victory';
@@ -9,16 +10,6 @@ interface Beep {
     start: number;
     end: number;
     freq: number;
-}
-
-/**
- * Phaser types scene.sound as a union of its three sound managers and only the
- * Web Audio one has a context, so `scene.sound.context` does not type-check.
- * Returns exactly what that expression reads (undefined without Web Audio).
- */
-function soundContext(scene: Phaser.Scene): AudioContext | undefined {
-    const sound = scene.sound;
-    return 'context' in sound ? sound.context : undefined;
 }
 
 /**
@@ -92,6 +83,11 @@ export class SoundManager {
             console.error("SoundManager failed to initialize. Running mute.", err);
             this.disabled = true;
         }
+    }
+
+    /** Resumes a context the browser suspended; safe on a disabled manager. */
+    resume(): void {
+        if (!this.disabled) resumeContext(this.ctx);
     }
 
     /** Cuts the current one-shot (it will not hand back to the rumble) and the rumble. */

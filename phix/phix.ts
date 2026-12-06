@@ -3,6 +3,7 @@ import { TerritoryManager } from './territory.js';
 import { SoundManager } from './sound.js';
 import { Spark, Phix, Fuse } from './enemies.js';
 import { Shockwave } from './effects.js';
+import { loadHighScore, saveHighScore, assetError, fatal, errorMessage } from './sv-core.js';
 
 /** READY waits for START; RESPAWNING is the hit-stop after losing a life. */
 type GameState = 'READY' | 'PLAYING' | 'DYING' | 'RESPAWNING' | 'GAMEOVER' | 'LEVELCLEAR';
@@ -96,8 +97,7 @@ class PhixScene extends Phaser.Scene {
 
     preload(): void {
         this.load.on('loaderror', (file: Phaser.Loader.File): void => {
-            console.error('Phaser asset failed to load:', file.src);
-            window.showFatalError('Asset: ' + file.src);
+            assetError(file);
         });
     }
 
@@ -143,7 +143,7 @@ class PhixScene extends Phaser.Scene {
             this.level = data.level || 1;
             this.score = data.score || 0;
             this.lives = data.lives || 3;
-            this.highScore = parseInt(localStorage.getItem('phixHighScore') || '0', 10);
+            this.highScore = loadHighScore('phixHighScore');
 
             this.px = 400;
             this.py = 600;
@@ -175,6 +175,7 @@ class PhixScene extends Phaser.Scene {
 
             // The keyboard plugin always exists unless the game config disables it.
             this.cursors = this.input.keyboard!.createCursorKeys();
+            // as KeySet: addKeys() is typed to return `object`; every name of the string becomes a Key
             this.menuKeys = this.input.keyboard!.addKeys('SPACE,ENTER') as Record<string, Phaser.Input.Keyboard.Key>;
             this.menuLatch = false;
 
@@ -194,7 +195,10 @@ class PhixScene extends Phaser.Scene {
             this.startButton.on('pointerdown', (): void => {
                 this.gameState = 'PLAYING';
                 this.startButton.setVisible(false);
-                this.soundManager.ctx.resume();
+                // resume() (not this.ctx.resume()): a manager whose init
+                // failed has no ctx at all — the old unguarded call threw a
+                // TypeError out of START, outside create()'s try/catch
+                this.soundManager.resume();
                 this.soundManager.playStartSound();
                 this.playSpawnEffect(this.px, this.py, 0x00ffff, null);
                 this.spawnInitialSparks();
@@ -217,8 +221,7 @@ class PhixScene extends Phaser.Scene {
             window.gameLoaded = true;
         } catch (err) {
             console.error('Scene create() failed:', err);
-            // thrown values in this scene are always Error objects
-            window.showFatalError((err as Error).message);
+            fatal(errorMessage(err));
         }
     }
 
@@ -321,8 +324,7 @@ class PhixScene extends Phaser.Scene {
 
             if (this.score > this.highScore) {
                 this.highScore = this.score;
-                localStorage.setItem('phixHighScore', String(this.highScore));
-                try { if (window.parent !== window) parent.postMessage({ type: 'sv:score', score: this.highScore }, location.origin); } catch (e) { /* not embedded */ }
+                saveHighScore('phixHighScore', this.highScore);
                 this.updateUI();
             }
 
@@ -762,4 +764,6 @@ const config: Phaser.Types.Core.GameConfig = {
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
 };
 
+// the contract's game handle (window.svGame): the hub's overlay drives
+// scale.refresh() through it and embedtest reads it headlessly
 (window as unknown as { svGame?: unknown }).svGame = new Phaser.Game(config);

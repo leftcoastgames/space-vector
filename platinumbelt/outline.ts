@@ -104,12 +104,7 @@ function drop(id: number): void {
 function place(rec: OutlineRec, b: RigidBody): void {
     const g = rec.g;
     g.x = b.x; g.y = b.y; g.rotation = b.angle;
-    const ox = b.x < b.wrapMin + b.boundR ? b.period : (b.x > b.wrapMax - b.boundR ? -b.period : 0);
-    const oy = b.y < b.wrapMinY + b.boundR ? b.periodY : (b.y > b.wrapMaxY - b.boundR ? -b.periodY : 0);
-    const offs: [number, number][] = [];
-    if (ox) offs.push([ox, 0]);
-    if (oy) offs.push([0, oy]);
-    if (ox && oy) offs.push([ox, oy]);
+    const offs: [number, number][] = b.seamGhosts().slice(1);   // [0,0] is the body itself
     while (rec.ghosts.length < offs.length) {
         rec.ghosts.push(rec.scene.add.graphics().setDepth(DEPTH).setVisible(false));
     }

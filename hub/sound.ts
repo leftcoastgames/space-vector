@@ -1,6 +1,7 @@
 // Solar System hub — procedural audio. The radar ping is platinumbelt's,
 // note for note (sine 880 blip + delayed sonar echo, sound.ts ping()); the
 // docked chime, engine hum and RCS hiss reuse the same WebAudio patterns.
+import { createAudioGraph, resumeContext } from './sv-core.js';
 
 export class HubSound {
     ctx: AudioContext | null = null;
@@ -24,23 +25,14 @@ export class HubSound {
             this.rcsSrc = null;
         }
         if (!this.ctx) {
-            try {
-                const AC = window.AudioContext || window.webkitAudioContext;
-                if (!AC) return;
-                this.ctx = new AC();
-                this.master = this.ctx.createGain();
-                this.master.gain.value = 0.8;
-                const comp = this.ctx.createDynamicsCompressor();
-                this.master.connect(comp);
-                comp.connect(this.ctx.destination);
-            } catch {
-                this.ctx = null;
-            }
+            // sv-core builds the graph AND registers the context for the
+            // pause contract (window.svAudioContexts — embed §11.1)
+            const g = createAudioGraph();
+            if (!g) return;
+            this.ctx = g.ctx;
+            this.master = g.master;
         }
-        if (this.ctx && this.ctx.state === 'suspended') {
-            const p = this.ctx.resume();
-            if (p && p.catch) p.catch((): void => {});
-        }
+        resumeContext(this.ctx);
     }
 
     destroy(): void {

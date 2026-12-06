@@ -1,11 +1,11 @@
 // HIVE STRIKE - starfield with the house twinkle vocabulary
-// 2D points in a tall virtual sky, parallax by depth bucket, twinkling
-// with min + (max-min)*(0.5+0.5*sin(t*speed+phase)), speed 1.5..5. Stars
-// streak into short lines near the camera rail (warp cue during the dive,
-// calm drift in space). Own Graphics layer, below the world.
+// 2D points in a tall virtual sky, parallax by depth bucket, twinkling with
+// sv-core's twinkle envelope (speed 1.5..5). Stars streak into short lines
+// near the camera rail (warp cue during the dive, calm drift in space). Own
+// Graphics layer, below the world.
 
-/** Seeded random source: each call returns a number in [0, 1). */
-type Rng = () => number;
+import { mulberry32, twinkle } from './sv-core.js';
+import type { Rng } from './sv-core.js';
 
 /** Twinkle envelope of one star: alpha oscillates between min and max. */
 interface Twinkle {
@@ -42,7 +42,9 @@ export class Starfield {
     }
 
     build(count: number): void {
-        let rng = this._rng || (this._rng = mulberry());
+        // the fixed seed keeps the sky identical run to run (same layout the
+        // private mulberry() variant used to produce)
+        let rng = this._rng || (this._rng = mulberry32(0x9E3779B9));
         this.stars.length = 0;
         for (let i = 0; i < count; i++) {
             const depth = rng();                       // 0 = far, 1 = near
@@ -70,7 +72,7 @@ export class Starfield {
         g.clear();
         const cx = 400, cy = 300;
         for (const s of this.stars) {
-            const tw = s.tp.min + (s.tp.max - s.tp.min) * (0.5 + 0.5 * Math.sin(t * s.tp.speed + s.tp.phase));
+            const tw = twinkle(t, s.tp.phase, s.tp.speed, s.tp.min, s.tp.max);
             // parallax: far stars barely shift; near stars shift opposite steer
             const px = s.x - dx * s.depth * 26;
             const py = s.y + dy * s.depth * 26;
@@ -101,14 +103,4 @@ function pickStarColor(rng: Rng): number {
     if (roll < 0.8) return 0xaaffff;
     if (roll < 0.95) return 0xffffcc;
     return 0x00ffcc;
-}
-
-function mulberry(): Rng {
-    let t = 0x9E3779B9;
-    return function (): number {
-        t += 0x6D2B79F5;
-        let r = Math.imul(t ^ (t >>> 15), 1 | t);
-        r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
-        return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-    };
 }

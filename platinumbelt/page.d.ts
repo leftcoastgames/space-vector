@@ -36,11 +36,9 @@ export interface CollisteroidsDebug {
 
 declare global {
     interface Window {
-        gameLoaded: boolean;
-        showFatalError(message: string): void;
+        // gameLoaded / showFatalError / webkitAudioContext / svPad: the shared
+        // bridge, declared once in ../shared/sv-core.ts
         updateStats(score: number, high: number, wave: number, lives: number, ore: number, oreTotal: number): void;
-        // legacy Safari spelling of AudioContext, probed by SoundManager.resume()
-        webkitAudioContext?: typeof AudioContext;
         __hitchLog: HitchEntry[];
         collisteroidsDebug: CollisteroidsDebug;
     }

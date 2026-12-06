@@ -9,3 +9,15 @@ node_modules/
 # staged build output — the exact mirror of server:~/opt/web/ that deploy.sh
 # rsyncs; 100% derived, rebuilt by npm run build (tools/build.mjs)
 deploy/
+
+# harness artifacts — every smoke/perf/screenshot run regenerates them in
+# place, so they would dirty the tree git_announce reports on. The LIVE TEST
+# BASELINES (simtrace-baseline*.txt, perf-baseline.json) ARE tracked.
+tools/last-smoke-*.json
+tools/shots/
+tools/*/shots/
+tools/*/results/*
+!tools/*/results/simtrace-baseline*.txt
+!tools/*/results/perf-baseline.json
+tools/*/snapshots/
+*.cpuprofile

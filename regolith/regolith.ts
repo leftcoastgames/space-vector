@@ -10,6 +10,7 @@ import { Predictor } from './prediction.js';
 import { SoundManager } from './sound.js';
 import { TwinkleFX } from './fx.js';
 import { Controls } from './controls.js';
+import { loadHighScore, saveHighScore, assetError, fatal, errorMessage } from './sv-core.js';
 import type { ShipSpec, WorldSpec } from './config.js';
 import type { RunState } from './run.js';
 import type { LevelSpec } from './terrain.js';
@@ -113,8 +114,7 @@ class RegolithScene extends Phaser.Scene {
 
     preload(): void {
         this.load.on('loaderror', (file: Phaser.Loader.File): void => {
-            console.error('Phaser asset failed to load:', file.src);
-            window.showFatalError('Asset: ' + file.src);
+            assetError(file);
         });
     }
 
@@ -128,7 +128,7 @@ class RegolithScene extends Phaser.Scene {
             this.world = this.run.world;    // world spec: geology + gravPx (M2c)
             this.ship = SHIPS.RL1;          // ship spec: thrust/mass/Isp (M2c)
             this.legsYielded = 0;
-            try { this.highScore = parseInt(localStorage.getItem('regolithHighScore') || '0', 10) || 0; } catch (e) {}
+            this.highScore = loadHighScore('regolithHighScore');
 
             this.gameState = 'READY';
             this.levelConf = LEVELS[this.level] || LEVELS[1];
@@ -295,8 +295,7 @@ class RegolithScene extends Phaser.Scene {
             };
         } catch (err) {
             console.error('Scene create() failed:', err);
-            // the catch binding is unknown; the original reads .message off it
-            window.showFatalError((err as Error).message);
+            fatal(errorMessage(err));
         }
     }
 
@@ -513,7 +512,7 @@ class RegolithScene extends Phaser.Scene {
     saveHighScore(): void {
         if (this.score > this.highScore) {
             this.highScore = this.score;
-            try { localStorage.setItem('regolithHighScore', String(this.highScore)); } catch (e) {}
+            saveHighScore('regolithHighScore', this.highScore);
         }
     }
 

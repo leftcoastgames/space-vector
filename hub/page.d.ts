@@ -51,10 +51,10 @@ export interface SolarDebug {
 declare global {
     interface Window {
         solarBooted: boolean;
-        showFatalError(message: string): void;
+        // showFatalError / webkitAudioContext: the shared bridge, declared
+        // once in ../shared/sv-core.ts
         solarDebug?: SolarDebug;
         svListUrl(): string;
         __svFalling?: boolean;
-        webkitAudioContext?: typeof AudioContext;
     }
 }

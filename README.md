@@ -38,23 +38,30 @@ npm ci && npm run build # install toolchain, stage deploy/ (the build output)
 
 ## Conventions
 
-- Each game folder is fully self-contained: its own `index.html`, a local
-  `phaser4.min.js` (no CDNs — everything works offline), and its logic as
-  TypeScript in `<game>/*.ts`.
+- Each game folder is fully self-contained: its entry page is **rendered** —
+  the game authors a `page.html` fragment (HUD, page CSS, pad buttons) and
+  `tools/page.mjs` wraps it in the one shared shell (loading overlay, fatal
+  panel, watchdog, HUD bridge), a local `phaser4.min.js` (no CDNs —
+  everything works offline), and its logic as TypeScript in `<game>/*.ts`.
+- Code shared across the games lives in `shared/sv-core.ts` (audio bootstrap,
+  high scores, fatal paths, seeded RNG, twinkle): every game folder symlinks
+  it as `sv-core.ts`, so `tsc` compiles a byte-identical `sv-core.js` into
+  each deploy. The same move as `sv-embed.js` — one source, no drift.
 - `npm ci && npm run build` compiles every game with `tsc` only (no bundler)
   and stages `deploy/` — the git-ignored, exact mirror of `~/opt/web/` that
   deploy.sh ships (`perilune` ships as `lunarpatrol`; the map lives in
-  `tools/games.mjs`). `npm run typecheck` and `npm run audit` check without
-  writing. Conventions and the list of differences from the JavaScript
-  version: `docs/typescript_port.md`.
+  `tools/games.mjs`, the ONE table — `deploy.sh` and `serve.sh` read it too).
+  `npm run typecheck` and `npm run audit` check without writing. Conventions
+  and the list of differences from the JavaScript version:
+  `docs/typescript_port.md`.
 - `./deploy.sh <game>` builds, then rsyncs `deploy/<dir>/` to
   `server:~/opt/web/<dir>/` with `rsync --delete`; static updates go live
   instantly. The sources in `<game>/` are the source of truth — `deploy/` is
   derived, and nothing on the server is ever hand-edited. Stale builds are
   impossible: every origin sends `Cache-Control: no-cache` (the shared
   `tools/nginx/game-container.conf` on the game containers, `hub/nginx.conf`
-  on the hub), and the build cache-busts each staged `index.html`'s script
-  srcs (`file.js?v=<content hash>`).
-- New games: add an entry to `GAMES=()` in `deploy.sh`, deploy, then add the
-  public hostname in the Cloudflare dashboard. Full checklist in
-  `docs/website_setup.md`.
+  on the hub) and compresses at the origin (gzip), and the build cache-busts
+  each staged `index.html`'s script srcs (`file.js?v=<content hash>`).
+- New games: add ONE row to `GAMES` in `tools/games.mjs`, author its
+  `page.html`, deploy, then add the public hostname in the Cloudflare
+  dashboard. Full checklist in `docs/website_setup.md`.

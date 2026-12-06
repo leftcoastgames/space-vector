@@ -1,0 +1,10 @@
+{
+    // Typechecks shared/sv-core.ts on its own (every game also compiles it
+    // through its sv-core.ts symlink, so this is belt-and-suspenders for
+    // editor sessions that open only shared/).
+    "extends": "../tsconfig.base.json",
+    "compilerOptions": {
+        "noEmit": true
+    },
+    "include": ["*.ts"]
+}

@@ -20,7 +20,7 @@
 #   ./deploy.sh all                     # every game, then the site
 #   ./deploy.sh --dry-run <target>      # rsync preview only; changes nothing
 #
-# Games: phix pointdefense perilune platinumbelt regolith hivestrike
+# Games: the table in tools/games.mjs (the ONE table — see GAMES below)
 # Plus:  site (the CSS list — the fallback) and hub (the SOLAR SYSTEM)
 
 set -euo pipefail
@@ -68,14 +68,15 @@ git_announce() {
 }
 
 # local dir | remote dir | container name | public URL
-GAMES=(
-  "phix|phix|phix-web|https://phix.dunaway.io"
-  "pointdefense|pointdefense|pointdefense-web|https://pdef.dunaway.io"
-  "perilune|lunarpatrol|lunp-web|https://lunp.dunaway.io"
-  "platinumbelt|platinumbelt|cola-web|https://cola.dunaway.io"
-  "regolith|regolith|rego-web|https://rego.dunaway.io"
-  "hivestrike|hivestrike|hist-web|https://hist.dunaway.io"
-)
+# The game table: tools/games.mjs is the ONE table (build.mjs renders the
+# entry pages from it too). The hub is deployed separately (deploy_hub), so
+# it is not part of this list.
+GAMES=()
+while IFS= read -r row; do GAMES+=("$row"); done < <(node "$LOCAL_ROOT/tools/games.mjs" --tsv)
+if [ "${#GAMES[@]}" -eq 0 ]; then
+  echo "ERROR: tools/games.mjs --tsv returned no rows — is the repo intact?" >&2
+  exit 1
+fi
 
 DRY_RUN=""   # empty = real deploy; "1" = --dry-run (empty keeps ${DRY_RUN:+...} honest)
 if [ "${1:-}" = "--dry-run" ]; then
@@ -242,7 +243,7 @@ print_map() {
 }
 
 usage() {
-  cat <<'EOF'
+  cat <<EOF
 Deploy macros for the SPACE_VECTOR arcade -> home lab (ssh alias: server).
 
   ./deploy.sh list                   show the deployment map
@@ -253,7 +254,7 @@ Deploy macros for the SPACE_VECTOR arcade -> home lab (ssh alias: server).
   ./deploy.sh --dry-run <target>     rsync preview only; changes nothing
   ./deploy.sh --no-build <target>    ship the existing deploy/ staging as-is
 
-Games: phix pointdefense perilune platinumbelt regolith hivestrike
+Games: $(printf '%s ' "${GAMES[@]%%|*}")
 
 Target: deploy.local.json (git-ignored, per machine) overrides the built-in
 server defaults — copy deploy.local.example.json beside it to customize.
@@ -278,16 +279,19 @@ case "${1:-}" in
   hub)
     deploy_hub
     ;;
-  phix|pointdefense|perilune|platinumbelt|regolith|hivestrike)
+  *)
+    # any game dir in the table
+    matched=""
     for spec in "${GAMES[@]}"; do
       IFS='|' read -r d r c u <<< "$spec"
       if [ "$d" = "$1" ]; then
         deploy_game "$d" "$r" "$c" "$u"
+        matched=1
       fi
     done
-    ;;
-  *)
-    usage
-    exit 1
+    if [ -z "$matched" ]; then
+      usage
+      exit 1
+    fi
     ;;
 esac

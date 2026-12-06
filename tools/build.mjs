@@ -10,11 +10,13 @@
 //   node tools/build.mjs --games phix,regolith
 //
 // Per game: `tsc -p <game>/tsconfig.json` compiles the .ts modules beside
-// index.html to deploy/<remote>/, then every runtime asset in <game>/ is
-// copied over (everything that is not a build input: index.html,
-// phaser4.min.js, *.mp3, ...). The legacy phaser.min.js (v3) stays source-only:
-// nothing loads it, smoke.mjs reads it from the game folder for v3 baselines.
-// Finally the staged index.html's local script srcs are cache-busted
+// page.html to deploy/<remote>/ (sv-core.js included — each game folder
+// symlinks shared/sv-core.ts, so every deploy gets a byte-identical copy),
+// then every runtime asset in <game>/ is copied over (everything that is not
+// a build input: page.html, phaser4.min.js, *.mp3, ...). The entry page is
+// RENDERED from the fragment by tools/page.mjs (one shared shell — loading
+// overlay, fatal panel, watchdog, HUD bridge — per game fragment). Finally
+// the staged index.html's local script srcs are cache-busted
 // (file.js?v=<content hash> — bustScripts below), and game-nginx/ (the shared
 // <game>-web container conf) ships verbatim beside hub-nginx/.
 
@@ -24,6 +26,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAMES, remoteOf } from './games.mjs';
+import { renderPage } from './page.mjs';
 
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..');
@@ -46,8 +49,8 @@ if (!existsSync(TSC)) {
     process.exit(1);
 }
 
-// build inputs never ship; the v3 bundle is a smoke-test baseline, source-only
-const isBuildInput = (f) => f.endsWith('.ts') || f === 'tsconfig.json' || f === 'phaser.min.js';
+// build inputs never ship
+const isBuildInput = (f) => f.endsWith('.ts') || f === 'tsconfig.json' || f === 'page.html';
 
 // cache-bust the staged entry page: every local <script src="*.js"> gets
 // ?v=<first 10 hex of the file's sha256>. A rebuilt module ships under a NEW
@@ -141,6 +144,20 @@ for (const dir of games) {
         continue;
     }
 
+    // every game but the hub renders its entry page from its fragment —
+    // a hand-rolled index.html would reintroduce the drift the shell kills
+    const pageFragment = join(srcDir, 'page.html');
+    if (dir !== 'hub' && !existsSync(pageFragment)) {
+        console.error(`build: ${dir}/page.html missing — every game renders its page from a fragment (tools/page.mjs)`);
+        failed++;
+        continue;
+    }
+    if (dir !== 'hub' && existsSync(join(srcDir, 'index.html'))) {
+        console.error(`build: ${dir}/index.html must not exist — move it to page.html (the fragment; tools/page.mjs owns the shell)`);
+        failed++;
+        continue;
+    }
+
     rmSync(outDir, { recursive: true, force: true });
     mkdirSync(outDir, { recursive: true });
 
@@ -168,6 +185,15 @@ for (const dir of games) {
     // "only phix loads" class of bug)
     copyFileSync(EMBED_SRC, join(outDir, 'sv-embed.js'));
     assets++;
+
+    // the entry page is RENDERED, not copied: tools/page.mjs wraps the game's
+    // page.html fragment in the shared shell (loading overlay, fatal panel,
+    // watchdog, HUD bridge). The hub keeps its own bespoke index.html.
+    if (dir !== 'hub') {
+        const g = GAMES.find((x) => x.dir === dir);
+        writeFileSync(join(outDir, 'index.html'), renderPage(g, readFileSync(pageFragment, 'utf8')));
+        assets++;
+    }
 
     // cache-bust the staged entry page LAST — every hashed file must be the
     // bytes actually shipped (sv-embed.js included). The module graph busts

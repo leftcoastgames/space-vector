@@ -9,11 +9,22 @@ confused with kit that serves the whole arcade (`tools/smoke.mjs`,
 `tools/apicompat.mjs`, `tools/devserver.mjs` — see
 `docs/phaser4_upgrade_notes.md`).
 
+> **Where the harness lives now:** the pure-Node regression tests (simtrace,
+> solvertest, fragtest, outlinetest, seamtest, pgmleaktest) have their live
+> copies in `tools/` — run them as `npm run pb:simtrace` etc. from the repo
+> root (`tools/simtrace.mjs` imports `../deploy/platinumbelt/*.js`, so run
+> `npm run build` first). `harness/` remains the session archive; the
+> browser-side scripts (`perf.mjs`, `rendprofile.mjs`) still need the copy
+> dance below. Everything under `results/`, `shots/`, and `snapshots/` is
+> inert data (git-ignored, regenerated in place by the scripts).
+>
 > **Important:** nothing in `harness/` runs from this location as-is. Every
 > script resolves the repo root relative to its own file
 > (`join(dirname(fileURLToPath(import.meta.url)), '..')`), i.e. it expects to
 > sit in `tools/`. If Platinum Belt ever reopens, copy the needed script back:
-> `cp harness/<script>.mjs ../` — then run it as `node tools/<script>.mjs`.
+> `cp harness/<script>.mjs ../` — then run it as `node tools/<script>.mjs`
+> (fixing its `../../../deploy/` import paths to `../deploy/`, as the six
+> already-copied sim tests in `tools/` show).
 > Everything under `results/`, `shots/`, and `snapshots/` is inert data.
 
 ## harness/ — Platinum Belt-only scripts

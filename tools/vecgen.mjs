@@ -46,9 +46,12 @@ import { fileURLToPath } from 'node:url';
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 
 // ---------- args ----------
+// --src is REQUIRED (the ASCII sources are not part of the repo — point it at
+// wherever the art lives on this machine); --out lands in this devkit's own
+// folder by default, never straight into deploy/ or a game folder.
 let stage = 0, width = 156, mirror = false, epsK = 1.0, drop = [], withDetails = false;
-let src = join(TOOLDIR, '..', '..', 'Downloads');
-let out = join(TOOLDIR, '..', 'deploy', 'lunarpatrol', 'bodyshape.js');
+let src = null;
+let out = join(TOOLDIR, 'perilune-devkit', 'out', 'bodyshape.js');
 for (let i = 2; i < process.argv.length; i++) {
     const a = process.argv[i];
     if (a === '--stage') stage = Number(process.argv[++i]);
@@ -62,6 +65,7 @@ for (let i = 2; i < process.argv.length; i++) {
     else { console.error('vecgen: unknown arg ' + a); process.exit(2); }
 }
 if (!stage) { console.error('vecgen: --stage required (1..4)'); process.exit(2); }
+if (!src) { console.error('vecgen: --src required (the folder with the BTR-80A_*.svg sources)'); process.exit(2); }
 
 const FILES = {
     body: join(src, 'BTR-80A_body.svg'),

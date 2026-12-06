@@ -2,18 +2,17 @@
 // Headless browser smoke test for the SPACE_VECTOR arcade.
 // Serves deploy/ — the staged build (run `npm run build` first; with --no-serve,
 // point your own server at deploy/). For each game: load it in headless
-// Chromium (serving the requested Phaser bundle via route interception — game
-// files are never modified), wait for
-// window.gameLoaded, play a scripted input session, and assert:
+// Chromium, wait for window.gameLoaded, play a scripted input session, and
+// assert:
 //   - the game reports gameLoaded and no FATAL overlay
 //   - zero page errors / console errors during the session
 //   - the canvas is actually painting (two screenshots differ)
-// Screenshots land in tools/shots/, the verdict JSON in tools/last-smoke-*.json.
+// Screenshots land in tools/shots/ (git-ignored), the verdict JSON in
+// tools/last-smoke-*.json (git-ignored).
 //
 // Usage:
-//   node tools/smoke.mjs [--bundle phaser4.min.js|phaser.min.js]
-//        [--games phix,pointdefense] [--seconds 12] [--port 8000]
-//        [--no-serve] [--label v4] [--compare tools/last-smoke-v3.json]
+//   node tools/smoke.mjs [--games phix,pointdefense] [--seconds 12] [--port 8000]
+//        [--no-serve] [--label ph4] [--compare tools/last-smoke-v4-final.json]
 //
 // Exit code 0 only if every game passes (and, with --compare, is no worse
 // than the baseline run).
@@ -29,18 +28,16 @@ const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..');
 const GAMES = ['platinumbelt', 'perilune', 'phix', 'pointdefense', 'regolith', 'hivestrike', 'hub'];
 
-let bundle = 'phaser4.min.js';
 let games = GAMES.slice();
 let port = 8000;
 let seconds = 12;
 let serve = true;
-let label = null;
+let label = 'ph4';
 let compare = null;
 
 for (let i = 2; i < process.argv.length; i++) {
     const a = process.argv[i];
-    if (a === '--bundle') bundle = process.argv[++i];
-    else if (a === '--games') games = process.argv[++i].split(',');
+    if (a === '--games') games = process.argv[++i].split(',');
     else if (a === '--port') port = Number(process.argv[++i]);
     else if (a === '--seconds') seconds = Number(process.argv[++i]);
     else if (a === '--no-serve') serve = false;
@@ -48,7 +45,6 @@ for (let i = 2; i < process.argv.length; i++) {
     else if (a === '--compare') compare = process.argv[++i];
     else { console.error(`smoke: unknown arg ${a}`); process.exit(2); }
 }
-if (!label) label = bundle.replace(/\.min\.js$/, '').replace(/^phaser/, 'ph');
 
 // deterministic PRNG so every run plays the same scripted session
 function makeRng(seed) {
@@ -65,15 +61,8 @@ if (serve) {
 }
 
 const base = `http://127.0.0.1:${port}`;
-const bundleBody = readFileSync(join(ROOT, 'phix', bundle));
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const context = await browser.newContext({ viewport: { width: 900, height: 900 } });
-
-// serve whichever bundle the run asks for, regardless of what each
-// index.html references — this is how v3/v4 baselines compare without
-// touching any game files
-await context.route('**/phaser*min.js', route =>
-    route.fulfill({ status: 200, contentType: 'application/javascript', body: bundleBody }));
 
 const KEYS = ['w', 'a', 's', 'd', 'q', 'e', ' ', 'p', 't', 'Shift', 'j', 'r'];
 const results = [];
@@ -84,7 +73,7 @@ for (const game of games) {
     page.on('pageerror', e => errors.push(String(e?.stack || e?.message || e)));
     page.on('console', m => { if (m.type() === 'error') cerr.push(m.text()); });
 
-    const verdict = { game, bundle, label, loaded: false, fatal: false, painted: false, errors, consoleErrors: cerr };
+    const verdict = { game, label, loaded: false, fatal: false, painted: false, errors, consoleErrors: cerr };
     try {
         await page.goto(`${base}/${remoteOf(game)}/`, { waitUntil: 'load', timeout: 30000 });
         try {
@@ -154,7 +143,7 @@ if (compare) {
     }
 }
 
-console.log(`\n== smoke :: bundle=${bundle} label=${label} ${seconds}s/game ==`);
+console.log(`\n== smoke :: label=${label} ${seconds}s/game ==`);
 console.log('game           loaded  fatal  painted  errors  consoleErrors');
 for (const r of results) {
     console.log(`${r.game.padEnd(14)} ${String(r.loaded).padEnd(7)} ${String(r.fatal).padEnd(6)} ${String(r.painted).padEnd(8)} ${String(r.errors.length).padEnd(7)} ${r.consoleErrors.length}`);
@@ -162,7 +151,7 @@ for (const r of results) {
     for (const e of r.consoleErrors) console.log(`   console:   ${e}`);
 }
 const outPath = join(TOOLDIR, `last-smoke-${label}.json`);
-writeFileSync(outPath, JSON.stringify({ bundle, label, seconds, results }, null, 2));
+writeFileSync(outPath, JSON.stringify({ label, seconds, results }, null, 2));
 console.log(`verdict JSON: ${outPath}`);
 
 let failed = results.some(r => !r.ok);

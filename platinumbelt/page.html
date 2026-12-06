@@ -1,0 +1,52 @@
+<!-- Platinum Belt page fragment — build.mjs wraps this in the shared shell
+     (tools/page.mjs). The ore bar needs the raw ore/oreTotal pair, so this
+     fragment overrides updateStats on top of the shell's positional bridge. -->
+<title>Platinum Belt</title>
+<style>
+  :root { --fieldw: var(--sv-root-w, 800px); }
+  #stats { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; gap: 18px;
+           flex-wrap: wrap; justify-content: center; width: var(--fieldw); box-sizing: border-box; }
+  #stats b { color: #ffffff; font-weight: normal; }
+  #orewrap { width: var(--fieldw); height: 14px; background: #111;
+             border: 1px solid #ff8800; box-sizing: border-box; }
+  #orebar { height: 100%; width: 0%; background: #ff8800; transition: width 0.25s; }
+  #game-outer { position: relative; }
+  #game-container { position: relative; cursor: none; }
+
+  /* touch input is the shared contract pad (sv-embed.js) — no bespoke pad DOM */
+
+  /* drag-to-steer overlay (in-canvas joystick visual, driven by controls.ts) */
+  #joy-base, #joy-knob { position: absolute; border-radius: 50%; pointer-events: none;
+                         display: none; z-index: 40; }
+  #joy-base { width: 104px; height: 104px; border: 2px solid #00ffcc; opacity: 0.35;
+              box-sizing: border-box; }
+  #joy-knob { width: 42px; height: 42px; background: #00ffcc; opacity: 0.5; }
+</style>
+<body data-sv-game="platinumbelt" data-sv-buttons="rotl:ROT L:Q,rotr:ROT R:E,eng:ENG:SHIFT,fire:FIRE:SPACE,ping:PING:R,friction:FRICTION:T" data-sv-touch-hint="TAP SCREEN TO ROTATE + FIRE">
+<div id="page">
+  <div id="leftcol">
+    <div id="stats" data-sv-hud>
+      <span>SCORE <b id="score" data-sv-stat>0</b>g</span>
+      <span>HI <b id="high" data-sv-stat>0</b>g</span>
+      <span>WAVE <b id="wave" data-sv-stat>1</b></span>
+      <span>SHIPS <b id="lives" data-sv-stat>3</b></span>
+      <span>ORE <b id="ore" data-sv-stat>0/0</b></span>
+    </div>
+    <div id="orewrap" data-sv-hud><div id="orebar"></div></div>
+    <div id="game-outer" data-sv-root data-sv-aspect="4/3">
+      <div id="game-container"></div>
+      <div id="joy-base"></div>
+      <div id="joy-knob"></div>
+    </div>
+  </div>
+</div>
+<script>
+  // ore needs the raw pair (formatted text + bar width), so this game keeps
+  // its own updateStats on top of the shell's positional svSetStats
+  window.updateStats = function (score, high, wave, lives, ore, oreTotal) {
+    window.svSetStats(score, high, wave, lives, ore + '/' + oreTotal);
+    let bar = document.getElementById('orebar');
+    if (bar) bar.style.width = Math.min(100, (ore / Math.max(1, oreTotal)) * 100) + '%';
+  };
+</script>
+</body>

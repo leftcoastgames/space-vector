@@ -29,7 +29,7 @@ const GAMES = [
     { route: '/cola/', game: 'platinumbelt', aspect: 4 / 3, key: 'w', hub: true, buttons: ['rotl', 'rotr', 'eng', 'fire', 'ping', 'friction'], tip: 'TAP SCREEN TO ROTATE + FIRE', remote: 'platinumbelt' },
     { route: '/pdef/', game: 'pointdefense', aspect: 4 / 3, key: ' ', hub: true, buttons: ['start'], tip: 'TOUCH SCREEN TO FIRE', remote: 'pointdefense' },
     { route: '/phix/', game: 'phix', aspect: 4 / 3, key: 'ArrowLeft', hub: true, buttons: ['start', 'slow'], remote: 'phix' },
-    { route: '/regolith/', game: 'regolith', aspect: 4 / 3, key: 'w', hub: false, buttons: ['rotl', 'eng', 'rotr', 'stab'], remote: 'regolith' },
+    { route: '/regolith/', game: 'regolith', aspect: 4 / 3, key: 'w', hub: false, buttons: ['rotl', 'eng', 'rotr', 'stab', 'drill'], remote: 'regolith' },
     { route: '/hivestrike/', game: 'hivestrike', aspect: 4 / 3, key: ' ', hub: false, buttons: ['fire', 'ping'], remote: 'hivestrike' },
 ];
 const VIEWPORTS = [[1280, 800], [900, 900], [430, 860]];

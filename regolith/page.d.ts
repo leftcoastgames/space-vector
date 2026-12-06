@@ -96,9 +96,9 @@ export interface RgBridge {
 
 declare global {
     interface Window {
-        gameLoaded: boolean;
+        // gameLoaded / showFatalError / svPad: the shared bridge, declared
+        // once in ../shared/sv-core.ts
         updateStats(score: number, high: number, level: number, sortie: number): void;
-        showFatalError(message: string): void;
         __rgScene: RegolithScene;
         __rg: RgBridge;
     }

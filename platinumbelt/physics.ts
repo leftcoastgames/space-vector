@@ -4,7 +4,7 @@
 // of tiny bodies, radial explosions, fault-line stress and gravel.
 
 // (ROCK_RGB was imported here but never used; noUnusedLocals forces its removal)
-import { PGM_VAL, splitBody, makePgmMote, buildComponentBody } from './bodies.js';
+import { PGM_VAL, WORLD_Y, splitBody, makePgmMote, buildComponentBody } from './bodies.js';
 import { PERF_ON, perfTime } from './perf.js';
 import type { RigidBody, Fault, FaultLine, PgmPiece, CellRec, Vec } from './bodies.js';
 import type { CollisteroidsScene } from './collisteroids.js';
@@ -67,22 +67,14 @@ interface SplitReq {
     shot: boolean;
 }
 
-/** A rock cell that fragmentation scatters as dust. */
+/**
+ * A rock cell that fragmentation scatters as dust.
+ */
 interface DustCell {
     x: number;
     y: number;
     vx: number;
     vy: number;
-}
-
-/**
- * Entry of the spawn list in _applyExplosion(): a body, or a dust cell wrapped
- * as `{ grain }`. That loop reads x/y/vx/vy off the wrapper although it has
- * none (a latent bug, kept): they are inherited from RigidBody here only so
- * the original read compiles unchanged.
- */
-interface Spawned extends RigidBody {
-    grain?: DustCell;
 }
 
 /** One 4-connected rock component of a body. */
@@ -131,7 +123,8 @@ export function applyMagnetism(scene: CollisteroidsScene, dt: number): void {
         if (b.destroyed || b.isShip || b.rockCount !== 0 || !b.hasPgm()) continue;
         let dx = ship.x - b.x, dy = ship.y - b.y;
         if (dx > W / 2) dx -= W; else if (dx < -W / 2) dx += W;
-        if (dy > W / 2) dy -= W; else if (dy < -W / 2) dy += W;
+        // the torus is 4:3: y wraps at WORLD_Y, not at the 800 of x
+        if (dy > WORLD_Y / 2) dy -= WORLD_Y; else if (dy < -WORLD_Y / 2) dy += WORLD_Y;
         const d = Math.hypot(dx, dy);
         if (d < 1 || d >= TUNE.MAG_RANGE) continue;
         const near = 1 - d / TUNE.MAG_RANGE;
@@ -630,15 +623,17 @@ function _applyExplosion(scene: CollisteroidsScene, wx: number, wy: number, powe
 
     // destruction follow-ups on blasted bodies: thin erosion, then
     // fragmentation into real bodies / dust (explosion cuts without faults)
-    const spawned: Spawned[] = [];
+    const spawned: RigidBody[] = [];
     for (let body of scene.bodies) {
         if (body.destroyed || body.isShip || !body.blastHit) continue;
         erodeThin(scene, body);
         freeStrandedPgms(scene, body);
         const frag = checkFragmentation(scene, body, wx, wy);
         for (const ch of frag.children) { erodeThin(scene, ch); spawned.push(ch); }
-        // the wrapper really holds `grain` only; the cast asserts the fields the loop below reads (see Spawned)
-        for (const d of frag.dust) spawned.push({ grain: d } as Spawned);
+        // dust grains are gravelized at the point of production — the old
+        // `{ grain }` wrapper carried no x/y/vx/vy, so spawnGravel read
+        // undefined and seeded invisible NaN grains that jammed GRAVEL_CAP
+        for (const d of frag.dust) spawnGravel(scene, d.x, d.y, d.vx, d.vy, 2);
         for (const m of frag.motes) {
             const mote = makePgmMote(scene, m.x, m.y, m.vx, m.vy, m.cells);
             mote.av = m.av;
@@ -648,10 +643,7 @@ function _applyExplosion(scene: CollisteroidsScene, wx: number, wy: number, powe
         // blasted-but-intact rock keeps its crater and survives
         if (frag.fragmented) body.destroy();
     }
-    for (const s of spawned) {
-        if (s.grain) spawnGravel(scene, s.x, s.y, s.vx, s.vy, 2);
-        else scene.bodies.push(s);
-    }
+    for (const s of spawned) scene.bodies.push(s);
 
     // tiny leftovers gravelize (unless they carry platinum)
     for (let body of scene.bodies) {

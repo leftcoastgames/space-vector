@@ -310,8 +310,8 @@ bankRun: if (want('bank')) {
             lander: !!window.__rg.scene.lander,
             prompt: window.__rg.scene.promptText.text,
             result: window.__rg.scene.resultText.text,
-            errors: errors.slice(0, 4),
         }));
+        st.errors = errors.slice(0, 4);   // harness-side (the evaluate body runs in the page)
         check('bank: sortie 1 running', false, 'state: ' + JSON.stringify(st));
         results.bank = { aborted: st };
         await page.close();
