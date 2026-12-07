@@ -198,7 +198,7 @@ for (const v of VIEWPORTS) {
                     const long = all.filter((b) => (b.textContent || '').trim().length > 4)
                         .map((b) => (b.dataset.id || b.id || b.textContent) + ':' + (b.textContent || '').trim());
                     const pad0 = [...document.querySelectorAll('#sv-btns .sv-tbtn')].find((b) => b.offsetHeight > 0);
-                    const sys0 = [...document.querySelectorAll('#sv-sysbtns button')].find((b) => b.offsetHeight > 0);
+                    const sys0 = [...document.querySelectorAll('#sv-sysbtns :is(button, a)')].find((b) => b.offsetHeight > 0);
                     const p0 = pad0?.getBoundingClientRect();
                     const s0 = sys0?.getBoundingClientRect();
                     // the pad grid's column count follows its button count
@@ -292,7 +292,7 @@ for (const v of VIEWPORTS) {
                     const long = all.filter((b) => (b.textContent || '').trim().length > 4)
                         .map((b) => (b.dataset.id || b.id || b.textContent) + ':' + (b.textContent || '').trim());
                     const pad0 = [...document.querySelectorAll('#sv-btns .sv-tbtn')].find((b) => b.offsetHeight > 0);
-                    const sys0 = [...document.querySelectorAll('#sv-sysbtns button')].find((b) => b.offsetHeight > 0);
+                    const sys0 = [...document.querySelectorAll('#sv-sysbtns :is(button, a)')].find((b) => b.offsetHeight > 0);
                     const p0 = pad0?.getBoundingClientRect();
                     const s0 = sys0?.getBoundingClientRect();
                     const padCols = getComputedStyle(document.getElementById('sv-btns')).gridTemplateColumns.split(' ').length;
