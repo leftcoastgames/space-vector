@@ -66,10 +66,12 @@ const geometry = (page, inFrame) => page.evaluate((fd) => {
     const rowPos = rows.map((e) => {
         const r = e.getBoundingClientRect();
         if (!r.width) return 'hidden';
+        // VERTICAL first: a justified letterbox row spans the full width and
+        // legitimately sits beside the game horizontally — it is still UNDER
+        if (r.top >= gameArea.bottom - 2) return 'UNDER';
+        if (r.bottom <= gameArea.top + 2) return 'ABOVE';
         if (r.right <= gameArea.left + 2) return 'LEFT';
         if (r.left >= gameArea.right - 2) return 'RIGHT';
-        if (r.bottom <= gameArea.top + 2) return 'ABOVE';
-        if (r.top >= gameArea.bottom - 2) return 'UNDER';
         return 'OVERLAP';
     });
     const fs = document.getElementById('sv-set-frame');
@@ -106,6 +108,49 @@ const check = (label, padOn, orient, g, halves, fsHalf) => {
        `${label}: canvas == root, aspect kept`, `aspect=${g.aspect?.toFixed(3)} eq=${g.canvasEq}`);
 };
 
+// ---- layout standard details: one piece per row pad-on, centered group,
+// justified letterbox row pad-off, fixed-length bars, no volume sliders ----
+const layoutStd = (page, padOn) => page.evaluate((on) => {
+    const set = document.getElementById('sv-set-game');
+    if (!set) return { missing: 'sv-set-game' };
+    const out = { sliders: document.querySelectorAll('#sv-set-game input[type=range]').length };
+    const rows = [...set.querySelectorAll('[data-sv-hud]')].filter((e) => getComputedStyle(e).visibility !== 'hidden');
+    const pieces = rows.flatMap((r) => [...r.children]).filter((e) => e.getBoundingClientRect().width > 0);
+    const barRows = rows.filter((r) => r.children.length === 1);
+    if (on) {
+        const col = document.body.classList.contains('sv-sides') ? document.getElementById('sv-side-r') : document.getElementById('sv-btnwrap');
+        const cr = col?.getBoundingClientRect();
+        if (!cr || !cr.height) return { ...out, missing: 'right column' };
+        const rs = pieces.map((e) => e.getBoundingClientRect());
+        let overlap = 0;
+        for (let i = 1; i < rs.length; i++) if (rs[i].top < rs[i - 1].bottom - 1) overlap++;
+        out.ownRows = overlap === 0;
+        out.overlap = overlap;
+        const els = ['sv-set-game', 'sv-slot', 'sv-tip', 'sv-btns'].map((id) => document.getElementById(id))
+            .filter((e) => e && e.offsetHeight > 0);   // display:none surfaces (an empty slot) sit at 0,0
+        const top = Math.min(...els.map((e) => e.getBoundingClientRect().top));
+        const bot = Math.max(...els.map((e) => e.getBoundingClientRect().bottom));
+        out.centerOff = Math.round(Math.abs((top + bot) / 2 - (cr.top + cr.bottom) / 2));
+        out.centered = out.centerOff <= 8;
+        const setR = set.getBoundingClientRect();
+        const tipR = document.getElementById('sv-tip')?.getBoundingClientRect();
+        out.noBehind = !tipR || setR.bottom <= tipR.top + 1;
+        const barErr = barRows.map((r) => Math.round(Math.abs(r.children[0].getBoundingClientRect().width - cr.width)));
+        out.barFull = barErr.every((e) => e <= 6);
+        out.barErr = Math.max(0, ...barErr);
+    } else {
+        const rr = set.getBoundingClientRect();
+        const rowRects = rows.map((e) => e.getBoundingClientRect());
+        out.leftGap = rowRects.length ? Math.round(rowRects[0].left - rr.left) : 0;
+        out.rightGap = rowRects.length ? Math.round(rr.right - rowRects[rowRects.length - 1].right) : 0;
+        out.justified = rowRects.length < 2 || (out.leftGap <= 26 && out.rightGap <= 26);
+        const widths = barRows.map((r) => Math.round(r.getBoundingClientRect().width));
+        out.barsFixed = widths.every((wd) => Math.abs(wd - 96) <= 3);
+        out.widths = widths;
+    }
+    return out;
+}, padOn);
+
 // ---- standalone: every game × pad × viewport --------------------------------
 for (const v of VIEWPORTS) {
     const ctx = await browser.newContext({ viewport: v.vp, hasTouch: v.touch, isMobile: v.touch });
@@ -126,6 +171,18 @@ for (const v of VIEWPORTS) {
                     return rows.length > 0 && rows.every((e) => e.getBoundingClientRect().left >= midX - 4);
                 });
                 check(label, padOn, v.name, g, halves, g.fsHalfLeft);
+                const std = await layoutStd(page, padOn);
+                ok(std.sliders === 0, `${label}: no volume slider in the GAME set`, `sliders=${std.sliders}`);
+                if (std.missing) ok(false, `${label}: layout standard`, std.missing);
+                else if (padOn) {
+                    ok(std.ownRows, `${label}: each game-info piece on its own row`, `overlap=${std.overlap}`);
+                    ok(std.centered, `${label}: [info + tooltip + buttons] centered in the column`, `off=${std.centerOff}px`);
+                    ok(std.noBehind, `${label}: nothing behind the tooltip/buttons`);
+                    ok(std.barFull, `${label}: bars exactly the column width`, `err=${std.barErr}px`);
+                } else {
+                    ok(std.justified, `${label}: letterbox game info justified`, `l=${std.leftGap} r=${std.rightGap}`);
+                    ok(std.barsFixed, `${label}: bars are the standard 96px`, `widths=${JSON.stringify(std.widths)}`);
+                }
             } catch (e) {
                 ok(false, label, `boot failed: ${String(e?.message).slice(0, 80)}`);
             }
@@ -181,6 +238,18 @@ for (const v of VIEWPORTS) {
                 });
                 check(label, padOn, v.name, g, halves, g.fsHalfLeft);
                 ok(framePure.gone && framePure.fills, `${label}: hosted frame is pure game`, JSON.stringify(framePure));
+                const stdH = await layoutStd(page, padOn);
+                ok(stdH.sliders === 0, `${label}: no volume slider in the mirror`, `sliders=${stdH.sliders}`);
+                if (stdH.missing) ok(false, `${label}: layout standard (hosted)`, stdH.missing);
+                else if (padOn) {
+                    ok(stdH.ownRows, `${label}: each game-info piece on its own row`, `overlap=${stdH.overlap}`);
+                    ok(stdH.centered, `${label}: [info + tooltip + buttons] centered in the column`, `off=${stdH.centerOff}px`);
+                    ok(stdH.noBehind, `${label}: nothing behind the tooltip/buttons`);
+                    ok(stdH.barFull, `${label}: bars exactly the column width`, `err=${stdH.barErr}px`);
+                } else {
+                    ok(stdH.justified, `${label}: letterbox game info justified`, `l=${stdH.leftGap} r=${stdH.rightGap}`);
+                    ok(stdH.barsFixed, `${label}: bars are the standard 96px`, `widths=${JSON.stringify(stdH.widths)}`);
+                }
                 // the mirror must render as ONE letterbox row pad-off (the
                 // clones used to wrap into multiple rows — each demanded the
                 // full row width)

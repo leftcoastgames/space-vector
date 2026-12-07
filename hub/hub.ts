@@ -526,14 +526,13 @@ class HubScene extends Phaser.Scene {
     // own GAME set. Sync: one MutationObserver per row, rAF-coalesced — each
     // flush rewrites the clone's markup (which carries the frame's live inline
     // styles, e.g. the progress-bar width) and re-freezes the frame's computed
-    // VISUAL styles (color/border/font — the game's stylesheet lives in the
-    // frame, so LAYOUT stays governed by the hub panel and only the look is
-    // carried across). Range inputs forward input/change back into the frame.
+    // VISUAL + LAYOUT styles (the game's stylesheet lives in the frame, so the
+    // clone keeps the frame's look AND proportions while the contract's own
+    // !important rules govern placement). Volume inputs are gone — the future
+    // Settings contract owns audio preferences — so the mirror is read-only.
     private hudMirror: { obs: MutationObserver[]; root: HTMLElement } | null = null;
     private hudPairs: { src: HTMLElement; dst: HTMLElement }[] = [];
     private hudScheduled = false;
-    private hudHot = new Set<number>();    // rows under active pointer input
-    private hudHotTimer = 0;
     private static readonly HUD_VISUAL = [
         'color', 'background-color', 'background-image', 'opacity', 'box-shadow', 'text-shadow',
         'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
@@ -593,8 +592,7 @@ class HubScene extends Phaser.Scene {
         };
         const flush = (): void => {
             hud.hudScheduled = false;
-            hud.hudPairs.forEach((pr, i) => {
-                if (hud.hudHot.has(i)) return;   // mid-drag: do not rebuild the control
+            hud.hudPairs.forEach((pr) => {
                 pr.dst.innerHTML = pr.src.innerHTML;
                 deep(pr.src, pr.dst);
             });
@@ -616,37 +614,9 @@ class HubScene extends Phaser.Scene {
             o.observe(row, { subtree: true, childList: true, characterData: true, attributes: true });
             obs.push(o);
         });
-        const forward = (e: Event): void => {
-            const t = e.target as HTMLElement;
-            const rowEl = t.closest('[data-mh-row]') as HTMLElement | null;
-            if (!rowEl) return;
-            const idx = Number(rowEl.dataset.mhRow);
-            const pr = hud.hudPairs[idx];
-            if (!pr) return;
-            const path: number[] = [];
-            let n: Element | null = t;
-            while (n && n !== rowEl && n.parentElement) {
-                path.unshift(Array.prototype.indexOf.call(n.parentElement.children, n));
-                n = n.parentElement;
-            }
-            let orig: Element | null = pr.src;
-            for (const i of path) orig = orig?.children[i] ?? null;
-            if (!(orig instanceof HTMLElement)) return;
-            const val = (t as HTMLInputElement).value;
-            (orig as HTMLInputElement).value = val;
-            (orig as HTMLInputElement).setAttribute('value', val);
-            orig.dispatchEvent(new Event('input', { bubbles: true }));
-            orig.dispatchEvent(new Event('change', { bubbles: true }));
-            hud.hudHot.add(idx);
-            window.clearTimeout(hud.hudHotTimer);
-            hud.hudHotTimer = window.setTimeout(() => { hud.hudHot.delete(idx); schedule(); }, 500);
-        };
-        root.addEventListener('input', forward);
-        root.addEventListener('change', forward);
         set.appendChild(root);
         this.hudMirror = { obs, root };
     }
-
     private unmirrorHud(): void {
         this.hudMirror?.obs.forEach((o) => o.disconnect());
         this.hudMirror?.root.remove();
@@ -656,8 +626,7 @@ class HubScene extends Phaser.Scene {
         document.getElementById('sv-hudmirror')?.remove();
         this.hudMirror = null;
         this.hudPairs = [];
-        this.hudHot.clear();
-        window.clearTimeout(this.hudHotTimer);
+        this.hudScheduled = false;   // a pending rAF flush must not block the next mirror
     }
 
     private adoptGamePad(): void {

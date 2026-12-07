@@ -821,18 +821,29 @@
         '           min-width: 0; min-height: 0; overflow: hidden; flex: 0 1 auto; }' +
         'body.sv-pad-on #sv-info { display: flex; }' +
         // the GAME SET: the HUD rows — pad on they ride the RIGHT column (above
-        // the widget + tip + buttons), stacked and wrapping like the old tab
+        // the widget + tip + buttons), each game-info piece on its OWN row,
+        // stacked; the set never shrinks below its content, so nothing can
+        // slide behind the buttons
         '#sv-set-game { display: none; }' +
         'body.sv-pad-on #sv-btnwrap #sv-set-game, body.sv-sides #sv-side-r #sv-set-game,' +
         'body.sv-pad-on #sv-padrow #sv-btnwrap #sv-set-game { display: flex; flex-direction: column;' +
         '                     align-items: stretch; gap: 6px; width: 100%; min-width: 0; min-height: 0;' +
-        '                     overflow: hidden; flex: 0 1 auto; }' +
+        '                     overflow: hidden; flex: 0 0 auto; }' +
         // width:100% only while the pad is ON (the stacked right column). The
         // rule must NOT reach the host's mirror clones pad-off — each clone
         // demanding the full row width is what wrapped them into multiple
         // letterbox rows (the hub document has no direct-child override).
+        // PAD-ON every row is a stretched COLUMN: each game-info piece (a
+        // stat, a widget, a bar) gets its own full-width row — no wrapped
+        // multi-element rows inside the narrow column.
         'body.sv-pad-on #sv-set-game [data-sv-hud] { width: 100% !important; max-width: 100% !important; margin: 0 !important;' +
-        '                             flex: 0 1 auto; flex-wrap: wrap !important; }' +
+        '                             flex: 0 0 auto; display: flex !important; flex-direction: column !important;' +
+        '                             align-items: stretch !important; gap: 4px !important; flex-wrap: nowrap !important;' +
+        '                             height: auto !important; min-height: 0 !important; }' +
+        'body.sv-pad-on #sv-set-game [data-sv-hud] > * { max-width: 100%; margin: 0 !important; }' +
+        // a bar row's piece stretches to EXACTLY the column width (beats the
+        // mirror's frozen inline widths)
+        'body.sv-pad-on #sv-set-game [data-sv-hud]:has(> :only-child) > * { width: 100% !important; }' +
         // the frame SET: title · status · page slot · fullscreen · pad — a
         // stacked column in the left block, one row in the letterbox top
         '#sv-set-frame { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }' +
@@ -892,6 +903,9 @@
         'body:not(.sv-pad-on) #sv-bottom #sv-set-game { display: flex !important; }' +
         'body:not(.sv-pad-on) #sv-top #sv-set-frame,' +
         'body:not(.sv-pad-on) #sv-bottom #sv-set-game { flex-direction: row; align-items: center; flex-wrap: nowrap !important; }' +
+        // the GAME info row is JUSTIFIED: the set spans the full safe width
+        // (it is bottom's only child) and space-between separates the pieces
+        'body:not(.sv-pad-on) #sv-bottom #sv-set-game { justify-content: space-between; flex: 1 1 auto; width: 100%; }' +
         'body:not(.sv-pad-on) #sv-top #sv-set-frame > * { flex: 0 0 auto; }' +
         'body:not(.sv-pad-on) #sv-frame-extra { display: flex; flex-direction: row; gap: 4px 12px; align-items: center; }' +
         // descendant (not >): the host's mirror clones ride inside #sv-hudmirror
@@ -899,8 +913,9 @@
         // styling the page's own rows get
         'body:not(.sv-pad-on) #sv-bottom #sv-set-game [data-sv-hud] { width: auto !important; max-width: 100%;' +
         '                     margin: 0 !important; flex: 0 1 auto; flex-wrap: nowrap !important; white-space: nowrap; }' +
-        // HUD rows that are a single bar (progress / ore) get a bounded basis
-        'body:not(.sv-pad-on) #sv-bottom #sv-set-game [data-sv-hud]:has(> :only-child) { flex: 1 1 90px; min-width: 48px; max-width: 220px; }' +
+        // HUD rows that are a single bar (progress / ore) get a FIXED length —
+        // the same in every game, comparable to the text pieces beside them
+        'body:not(.sv-pad-on) #sv-bottom #sv-set-game [data-sv-hud]:has(> :only-child) { flex: 0 0 96px; min-width: 0; max-width: 96px; }' +
         // the host's mirror wrapper dissolves into the letterbox row (pad-off;
         // pad-on the host page styles it as a stacked column)
         'body:not(.sv-pad-on) #sv-set-game #sv-hudmirror { display: contents; }' +

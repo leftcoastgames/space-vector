@@ -16,8 +16,6 @@ export class SoundManager {
     declare ctx: AudioContext;
     // null after destroy()
     declare masterGain: GainNode | null;
-    declare slider: HTMLInputElement | null;
-    declare sliderListener: ((e: Event) => void) | null;
     declare activeSFX: AudioBufferSourceNode | null;
     declare currentSound: SoundName | null;
     declare lastPlayTime: Partial<Record<SoundName, number>>;
@@ -59,21 +57,10 @@ export class SoundManager {
             this.ctx = ctx;
 
             this.masterGain = this.ctx.createGain();
-            // index.html declares <input type="range" id="vol-slider">: the one element, typed
-            let slider = document.getElementById('vol-slider') as HTMLInputElement | null;
-            // .value is typed string; the original relies on JS numeric coercion in `/`
-            this.masterGain.gain.value = slider ? ((slider.value as unknown as number) / 100) : 0.7;
+            // No volume UI (the Settings contract will own audio preferences):
+            // fixed default until then.
+            this.masterGain.gain.value = 0.7;
             this.masterGain.connect(this.ctx.destination);
-
-            this.slider = slider;
-            this.sliderListener = null;
-            if (slider) {
-                this.sliderListener = (e: Event): void => {
-                    // the 'input' event's target is the slider; .value is typed string (JS coerces it in `/`)
-                    if (this.masterGain) this.masterGain.gain.value = ((e.target as HTMLInputElement).value as unknown as number) / 100;
-                };
-                slider.addEventListener('input', this.sliderListener);
-            }
 
             this.activeSFX = null;
             this.currentSound = null;
@@ -356,10 +343,6 @@ export class SoundManager {
 
     destroy(): void {
         this.stopAll();
-        if (this.slider && this.sliderListener) {
-            this.slider.removeEventListener('input', this.sliderListener);
-            this.sliderListener = null;
-        }
         if (this.masterGain) {
             try { this.masterGain.disconnect(); } catch (e) {}
             this.masterGain = null;

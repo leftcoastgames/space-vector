@@ -5,8 +5,6 @@
   :root { --sv-bg: #000; }
   #stats { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; gap: 24px; }
   #stats b { color: #ffffff; }
-  #volume-control { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex; align-items: center; gap: 8px; }
-  #vol-slider { vertical-align: middle; accent-color: #00ffcc; }
 
   /* virtual joystick overlay: drag anywhere on the field = screen-space RCS */
   #game-outer { position: relative; }
@@ -23,10 +21,6 @@
   </div>
   <div id="game-outer">
     <div id="game-container" data-sv-root data-sv-aspect="4/3"></div>
-  </div>
-  <div id="volume-control" data-sv-hud>
-    <label for="vol-slider">VOL</label>
-    <input type="range" id="vol-slider" min="0" max="100" value="70">
   </div>
   <div id="hint">Q/E ROTATE &nbsp;·&nbsp; WASD RCS &nbsp;·&nbsp; SHIFT ENGINE &nbsp;·&nbsp; T STAB &nbsp;·&nbsp; R RESTART</div>
 </div>

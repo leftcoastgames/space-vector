@@ -7,10 +7,6 @@
            width: var(--sv-root-w, 800px); justify-content: space-between; }
   #stats b { color: #ffffff; }
   #game-container { position: relative; }
-  #volume-control { color: #00ffcc; font-size: 14px; letter-spacing: 1px; display: flex;
-                    align-items: center; justify-content: center; gap: 8px;
-                    width: var(--sv-root-w, 800px); }
-  #vol-slider { vertical-align: middle; accent-color: #00ffcc; }
 </style>
 <body data-sv-game="pointdefense" data-sv-buttons="start:START" data-sv-touch-hint="TOUCH SCREEN TO FIRE">
 <div id="page">
@@ -21,10 +17,6 @@
     <span>BUILDINGS <b id="cities" data-sv-stat>24</b></span>
   </div>
   <div id="game-container" data-sv-root data-sv-aspect="4/3"></div>
-  <div id="volume-control" data-sv-hud>
-    <label for="vol-slider">VOL</label>
-    <input type="range" id="vol-slider" min="0" max="100" value="70">
-  </div>
 </div>
 <!-- Phaser bundled locally, same copy the other games use — works offline -->
 </body>

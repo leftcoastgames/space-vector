@@ -425,9 +425,11 @@ pad OFF (letterbox)           TOUCH portrait (pad on)      TOUCH / revealed land
 | left between the rows  |    | SYSTEM | GAME   |           | GAME, | +--------------+
 | (4:3, height-bound)    |    | (left) | (right)|           | widget| | GAME, widget,|
 +------------------------+    | joy    | tip+   |           | + joy | | tip, buttons |
-| SCORE 0  HI 0  ▓▓ VOL  |    |        | btns   |           +------+ +--------------+
+| SCORE 0    HI 0    ▓▓▓ |    |        | btns   |           +------+ +--------------+
 +------------------------+      band as a 2x2: [SYSTEM +    left column    right column
-  two text rows, nothing else   joy] over [GAME | btns]      [SYSTEM+joy] flank the game
+  justified: pieces spread     joy] over [GAME | btns]      [SYSTEM+joy] flank the game
+  across the full width;                     the right column's
+  two text rows, nothing else                group is v-centered
 ```
 
 - **Two sets, one standard** (`sv-embed.js` v6 — the same file games embed): the
@@ -435,8 +437,16 @@ pad OFF (letterbox)           TOUCH portrait (pad on)      TOUCH / revealed land
   LOADING/RUNNING/PAUSED status, a `#sv-frame-extra` slot for the page's own frame
   controls, FULLSCREEN — a contract-provided `#sv-fs` on every page — and the PAD
   toggle), placed the SAME on every page: pad off = the letterbox (SYSTEM top row,
-  GAME bottom row); pad on = SYSTEM left above the joystick, GAME right above the
-  widget + tip + buttons. Standalone and hub-hosted are pixel-equivalent.
+  GAME bottom row — the GAME row is **justified**, pieces spread across the full
+  width, each kept together with itself); pad on = SYSTEM left above the joystick,
+  GAME right above the widget + tip + buttons, where **every game-info piece gets
+  its own row** (a row's children are forced to a stretched column), the whole
+  [info + tooltip + buttons] group is **vertically centered** in the column, the
+  set never shrinks below its content (nothing slides behind the buttons), and a
+  bar row's piece stretches to exactly the column width. Pad-off bars have a
+  fixed 96px length in every game. Standalone and hub-hosted are pixel-equivalent.
+  Volume sliders are REMOVED from the GAME contract — a future Settings contract
+  owns audio preferences (games keep their persisted/default volumes).
 - **One shared pad module**: the hub includes it too; its flight consumes the analog
   `svPad` state + GENESIS button holds (ENG hold, FIRE/PING/MATCH edges).
   `data-sv-keys="off"` on the hub — no synthetic keys there, so the fast-travel menu
@@ -470,9 +480,9 @@ pad OFF (letterbox)           TOUCH portrait (pad on)      TOUCH / revealed land
 - **Hosted games (`?svframe=1`)**: while the hub shows a game, the frame renders
   NO chrome of its own — both letterbox rows and the pad are gone, so the game
   canvas fills the whole 4:3 box. The hub **mirrors** the game's HUD rows into
-  its own GAME set (clones with the frame's computed look; a MutationObserver
-  per row keeps score/bars live; volume sliders forward input back into the
-  frame), so the contract places them exactly like a standalone page's. The
+  its own GAME set (clones with the frame's computed look AND layout; a
+  MutationObserver per row keeps score/bars live), so the contract places them
+  exactly like a standalone page's. The
   hub's pad BECOMES the game's pad: `svPad.declare()` adopts the game's own
   `data-sv-buttons` into the GENESIS grid, `svPad.forward()` mirrors every
   local joystick/button change and `svPad.remote()` applies it in the frame

@@ -18,8 +18,6 @@ export class SoundManager {
     declare ctx: AudioContext;
     /** null after destroy(). */
     declare masterGain: GainNode | null;
-    declare slider: HTMLInputElement | null;
-    declare sliderListener: ((e: Event) => void) | null;
     declare activeSFX: AudioBufferSourceNode | null;
     declare currentSound: SoundName | null;
     /** Last start time per channel; a channel is absent until it first plays. */
@@ -43,24 +41,10 @@ export class SoundManager {
             this.ctx = ctx;
 
             this.masterGain = this.ctx.createGain();
-            // index.html declares <input type="range" id="vol-slider">: the one element, typed
-            let slider = document.getElementById('vol-slider') as HTMLInputElement | null;
-            // .value is typed string; the original relies on JS numeric coercion in `/`
-            this.masterGain.gain.value = slider ? ((slider.value as unknown as number) / 100) : 0.7;
+            // No volume UI (the Settings contract will own audio preferences):
+            // fixed default until then.
+            this.masterGain.gain.value = 0.7;
             this.masterGain.connect(this.ctx.destination);
-            
-            // Hook up HTML volume slider; keep handles so destroy() can unhook it
-            this.slider = slider;
-            this.sliderListener = null;
-            if (slider) {
-                this.sliderListener = (e: Event): void => {
-                    if (this.masterGain) {
-                        // the 'input' event's target is the slider; .value is typed string (JS coerces it in `/`)
-                        this.masterGain.gain.value = ((e.target as HTMLInputElement).value as unknown as number) / 100;
-                    }
-                };
-                slider.addEventListener('input', this.sliderListener);
-            }
 
             this.activeSFX = null;
             this.currentSound = null;
@@ -165,14 +149,10 @@ export class SoundManager {
         this.hardStopCurrent();
     }
 
-    // Scene shutdown: unhook the slider listener and drop the gain node so a
-    // scene.restart() can never stack listeners or leak connected gains.
+    // Scene shutdown: drop the gain node so a scene.restart() can never leak
+    // connected gains.
     destroy(): void {
         this.stopAll();
-        if (this.slider && this.sliderListener) {
-            this.slider.removeEventListener('input', this.sliderListener);
-            this.sliderListener = null;
-        }
         if (this.masterGain) {
             try { this.masterGain.disconnect(); } catch (e) {}
             this.masterGain = null;

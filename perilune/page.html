@@ -21,11 +21,6 @@
         }
         #progress-bar { height: 100%; width: 100%; background: #ff8800; }
         #game-container { position: relative; }
-        #volume-row {
-            display: flex; gap: 16px; justify-content: center; align-items: center;
-            margin-top: 6px; font-size: 12px; color: #4d7a7a;
-        }
-        #volume-row input[type=range] { width: 110px; accent-color: #ff8800; }
 </style>
 <body data-sv-game="perilune" data-sv-buttons="start:START:SPACE" data-sv-touch-hint="TOUCH SCREEN TO FIRE">
     <div id="game-wrapper">
@@ -39,10 +34,6 @@
         <div id="progress-container" data-sv-hud><div id="progress-bar"></div></div>
         <div id="game-container" data-sv-root data-sv-aspect="4/3"></div>
     </div>
-    <div id="volume-row" data-sv-hud>
-        <label>MUSIC <input type="range" id="vol-music" min="0" max="100" value="30"></label>
-        <label>FX <input type="range" id="vol-fx" min="0" max="100" value="100"></label>
-    </div>
 
     <script>
         // Progress bar = missile re-arm state (the shell owns the loading bar)
@@ -54,24 +45,7 @@
         // Touch driving: set by the game scene from tap-and-drag gestures
         window.touchInput = { left: false, right: false };
 
-        // Volume sliders: persisted, live through window setters the scene registers
-        const volM = document.getElementById('vol-music');
-        const volF = document.getElementById('vol-fx');
-        let savedM = parseFloat(localStorage.getItem('lpVolM'));
-        if (isNaN(savedM)) savedM = 0.3;
-        let savedF = parseFloat(localStorage.getItem('lpVolF'));
-        if (isNaN(savedF)) savedF = 1;
-        volM.value = Math.round(savedM * 100);
-        volF.value = Math.round(savedF * 100);
-        volM.addEventListener('input', () => {
-            const v = volM.value / 100;
-            try { localStorage.setItem('lpVolM', String(v)); } catch (e) {}
-            if (window.setMusicVol) window.setMusicVol(v);
-        });
-        volF.addEventListener('input', () => {
-            const v = volF.value / 100;
-            try { localStorage.setItem('lpVolF', String(v)); } catch (e) {}
-            if (window.setFxVol) window.setFxVol(v);
-        });
+        // Volume: no sliders (the future Settings contract owns audio prefs);
+        // the scene reads the persisted lpVolM / lpVolF values on boot.
     </script>
 </body>
