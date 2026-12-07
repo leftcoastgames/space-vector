@@ -9,6 +9,12 @@
                font-family: 'Courier New', monospace; color: #c9d1d9; }
   #game-container { position: relative; }
   canvas { display: block; }
+  /* the hosted HUD mirror (hub.ts): the game's rows render in the hub's GAME
+     set (#sv-set-game) — the contract's own arrangement places them exactly
+     like a standalone page's. Pad-off the wrapper dissolves into the row. */
+  #sv-hudmirror { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; }
+  body:not(.sv-pad-on) #sv-bottom #sv-hudmirror { display: contents; }
+  #sv-hudmirror [data-sv-hud] { flex-wrap: nowrap !important; white-space: nowrap; }
   /* title + info block: the CONTRACT builds #sv-info (left mirror of the game
      widget) and hub.ts reparents these rows into its SYSTEM tab's frame set
      (#sv-frame-extra) — in the pad arrangements the block rides above the

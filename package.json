@@ -13,7 +13,8 @@
     "pb:fragtest": "node tools/fragtest.mjs",
     "pb:outlinetest": "node tools/outlinetest.mjs",
     "pb:seamtest": "node tools/seamtest.mjs",
-    "pb:pgmleaktest": "node tools/pgmleaktest.mjs"
+    "pb:pgmleaktest": "node tools/pgmleaktest.mjs",
+    "stdtest": "node tools/hub-devkit/harness/standardizetest.mjs"
   },
   "devDependencies": {
     "phaser": "4.2.1",

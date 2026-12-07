@@ -169,20 +169,22 @@ for (const [vw, vh] of VIEWPORTS) {
         });
         ok(`${tag} hosted frame: bar gone, frame == game area`, chrome.sameBox && chrome.frameFills && chrome.barGone,
            `barGone=${chrome.barGone} sameBox=${chrome.sameBox} frameFills=${chrome.frameFills}`);
-        // hosted letterbox: the frame set is hidden (the host owns it) and the
-        // HUD rows ride the single bottom row below the game
-        const frameLetter = await page.evaluate(() => {
+        // hosted: PURE GAME — nothing of the contract's chrome renders in the
+        // frame. (This leg drives the frame by raw src — no openGame, so the
+        // hub has not adopted a mirror; the REAL open path's mirror is
+        // asserted by the v4 section and by standardizetest's hosted matrix.)
+        const framePure = await page.evaluate(() => {
             const d = document.getElementById('hub-frame').contentDocument;
             const top = d.getElementById('sv-top'), bottom = d.getElementById('sv-bottom');
-            const fs = d.getElementById('sv-set-frame');
             const rows = [...d.querySelectorAll('[data-sv-hud]')];
-            return { fsHidden: getComputedStyle(fs).display === 'none',
-                     topH: Math.round(top.getBoundingClientRect().height),
-                     botH: Math.round(bottom.getBoundingClientRect().height),
-                     rowsIn: rows.every((e) => bottom.contains(e)) };
+            const gone = (e) => !e.getBoundingClientRect().width && !e.getBoundingClientRect().height;
+            return { frameRowsGone: rows.every(gone), topH: Math.round(top.getBoundingClientRect().height),
+                     botH: Math.round(bottom.getBoundingClientRect().height) };
         });
-        ok(`${tag} hosted frame: letterbox bottom row only`, frameLetter.fsHidden && frameLetter.topH === 0 && frameLetter.botH > 0 && frameLetter.rowsIn,
-           JSON.stringify(frameLetter));
+        const mirrorAbsent = await page.evaluate(() => document.querySelectorAll('#sv-hudmirror [data-sv-hud]').length === 0);
+        const frameOk = framePure.frameRowsGone && framePure.topH === 0 && framePure.botH === 0 && mirrorAbsent;
+        ok(`${tag} hosted frame: pure game (no chrome, no mirror on the raw path)`, frameOk,
+           `frame=${JSON.stringify(framePure)} mirrorAbsent=${mirrorAbsent}`);
         // __PART3__
     }
     if (errors.length) { pass = false; console.log(`  FAIL  ${vw}x${vh} page errors — ${errors.slice(0, 3).join(' | ')}`); errors.length = 0; }
@@ -216,7 +218,7 @@ for (const [vw, vh] of VIEWPORTS) {
             sessionShown: getComputedStyle(g('hub-session')).display !== 'none',
             sessionInTopRow: g('sv-top').contains(g('hub-session')),
             endInTopRow: g('sv-top').contains(g('hub-overlay-end')),
-            sysTabActive: !g('sv-panel-sys').hidden,
+            frameSetInTopRow: g('sv-top').contains(g('sv-set-frame')),
             title: g('hub-overlay-title').textContent,
             state: g('hub-overlay-state').textContent,
             frameInRoot: same(fr.top, root.top) && same(fr.left, root.left) && same(fr.width, root.width) && same(fr.height, root.height),
@@ -245,7 +247,7 @@ for (const [vw, vh] of VIEWPORTS) {
         overlayOpen: document.getElementById('hub-overlay').classList.contains('open'),
         sessionShown: getComputedStyle(document.getElementById('hub-session')).display !== 'none',
     }));
-    const v4ok = open.playing && open.sessionShown && open.sessionInTopRow && open.endInTopRow && open.sysTabActive &&
+    const v4ok = open.playing && open.sessionShown && open.sessionInTopRow && open.endInTopRow && open.frameSetInTopRow &&
                  open.title === 'PHIX' && open.state === 'RUNNING' && open.frameInRoot &&
                  JSON.stringify(open.padBtns) === JSON.stringify(['start', 'slow']) && open.flightRowsHidden &&
                  fwd.x === 0.9 && fwd.held === true && fwd.keys > 0 &&
@@ -291,19 +293,20 @@ for (const [vw, vh] of TOUCH_VIEWPORTS) {
             const btn0 = padRows.length ? padRows[0].getBoundingClientRect() : null;
             const rows = [...d.querySelectorAll('[data-sv-hud]')];
             const info = d.getElementById('sv-info');
-            const panelGame = d.getElementById('sv-panel-game');
-            const tabs = d.getElementById('sv-tabs');
+            const setGame = d.getElementById('sv-set-game');
+            const setFrame = d.getElementById('sv-set-frame');
             const ih = window.innerHeight, iw = window.innerWidth;
             const loW = iw * 0.008, hiW = iw * 0.992, loH = ih * 0.008, hiH = ih * 0.992;
             const outside = [root, ...rows].filter((e) => {
                 const r = e.getBoundingClientRect();
                 return r.top < loH - 1 || r.bottom > hiH + 1 || r.left < loW - 1 || r.right > hiW + 1;
             }).map((e) => e.id || e.className || 'el').slice(0, 4);
-            // v5: the rows live in the GAME tab of the tabbed info block, and
-            // the block rides above the joystick on the left (the widget above
-            // the buttons on the right)
-            const rowsInGameTab = panelGame ? rows.every((e) => panelGame.contains(e)) : false;
-            const tabsShown = tabs ? getComputedStyle(tabs).display !== 'none' : false;
+            // v6: the rows live in the RIGHT column (GAME set above the widget
+            // + tip + buttons); the SYSTEM set rides the LEFT block above the
+            // joystick
+            const rowsInRightCol = setGame ? rows.every((e) => setGame.contains(e)) : false;
+            const rightCol = setGame ? setGame.parentElement.id : null;
+            const sysInLeft = !!(info && setFrame && info.contains(setFrame));
             const infoRect = info ? info.getBoundingClientRect() : null;
             const joyRect = joy;
             // the joy (the real control surface) must stay ON SCREEN; the wrap
@@ -323,7 +326,7 @@ for (const [vw, vh] of TOUCH_VIEWPORTS) {
                 pad: pad ? [Math.round(pad.x), Math.round(pad.y), Math.round(pad.width), Math.round(pad.height)] : null,
                 btnIds: padRows.map((b) => b.dataset.id), btn0: btn0 ? [Math.round(btn0.left), Math.round(btn0.top)] : null,
                 outside, padOutside, ih, iw, midX,
-                rowsInGameTab, tabsShown, infoRect: infoRect ? { y: Math.round(infoRect.bottom), l: Math.round(infoRect.left) } : null,
+                rowsInRightCol, rightCol, sysInLeft, infoRect: infoRect ? { y: Math.round(infoRect.bottom), l: Math.round(infoRect.left) } : null,
                 svPadOk, mode: d.body.classList.contains('sv-landscape') ? 'landscape' : (d.body.classList.contains('sv-portrait') ? 'portrait' : 'none'),
             };
         });
@@ -356,7 +359,8 @@ for (const [vw, vh] of TOUCH_VIEWPORTS) {
             // left edge past the horizontal midline)
             splitOk = !!(m.btn0 && m.btn0[0] >= m.midX + 4);
         }
-        infoOk = !!(m.rowsInGameTab && m.tabsShown && m.infoRect && m.joy && m.infoRect.y <= m.joy.y + 6 && m.infoRect.l < m.midX);
+        infoOk = !!(m.rowsInRightCol && m.rightCol && m.sysInLeft && m.infoRect && m.joy &&
+                    m.infoRect.y <= m.joy.y + 6 && m.infoRect.l < m.midX);
         // core guarantees: boot, mode, no safe-area violation of CONTENT, 4:3,
         // pad present + drives + the portrait side-by-side split + band fill +
         // centered stick; the pad surfaces must stay ON SCREEN (edge tolerance)
@@ -367,7 +371,7 @@ for (const [vw, vh] of TOUCH_VIEWPORTS) {
         console.log(`  ${okAll ? 'PASS' : 'FAIL'}  ${vw}x${vh} ${land ? 'landscape' : 'portrait'} ${g.game} — ` +
             `root=${m.root || m.missing} mode=${m.mode} joy=${JSON.stringify(m.joy)} pad=${JSON.stringify(m.pad)} ` +
             `btns=[${m.btnIds}] padDrive=${drive} outside=${JSON.stringify(m.outside)} padOut=${JSON.stringify(m.padOutside)} ` +
-            `split=${splitOk} fill=${fillOk} stick=${stickOk} stickC=${JSON.stringify(m.stick)} joyC=${JSON.stringify(m.joyCenter)} wrap=${JSON.stringify(m.wrap)} pad=${JSON.stringify(m.pad)} midX=${m.midX} info=${JSON.stringify(m.infoRect)} gameTab=${m.rowsInGameTab} tabs=${m.tabsShown} infoOk=${infoOk}${errors.length ? ' ERR:' + errors[0].slice(0, 60) : ''}`);
+            `split=${splitOk} fill=${fillOk} stick=${stickOk} stickC=${JSON.stringify(m.stick)} joyC=${JSON.stringify(m.joyCenter)} wrap=${JSON.stringify(m.wrap)} pad=${JSON.stringify(m.pad)} midX=${m.midX} info=${JSON.stringify(m.infoRect)} gameCol=${m.rightCol} sysLeft=${m.sysInLeft} infoOk=${infoOk}${errors.length ? ' ERR:' + errors[0].slice(0, 60) : ''}`);
     }
 }
 await touchCtx.close();
@@ -481,7 +485,7 @@ const hub = await vpage.evaluate(() => {
     const infoHasChrome = !!frameSet && !!extra &&
         ['hub-soi-line', 'hub-fast', 'hub-list', 'hub-session', 'hub-paused'].every((id) => extra.contains(document.getElementById(id))) &&
         frameSet.contains(document.getElementById('sv-fs')) && frameSet.contains(document.getElementById('sv-pad-toggle')) &&
-        getComputedStyle(document.getElementById('sv-tabs')).display === 'none' && !document.getElementById('hub-fs');
+        !document.getElementById('hub-fs');
     return { root: rr ? [Math.round(rr.width), Math.round(rr.height)] : null,
              asp: rr ? (rr.width / rr.height).toFixed(2) : '0',
              joy: !!joy, btns,
@@ -775,7 +779,6 @@ console.log(`  ${bustAllOk ? 'PASS' : 'FAIL'}  v3.4 staged module graph fully ha
         return { root: [Math.round(r.width), Math.round(r.height)], canvas: [Math.round(c.width), Math.round(c.height)] };
     });
     const bootOn = await fit(rpage);
-    await rpage.click('.sv-tab[data-tab=sys]');   // the toggle lives on SYSTEM pad-on
     await rpage.click('#sv-pad-toggle');          // boot pad-ON -> OFF: the reported bug
     await rpage.waitForTimeout(1400);
     const afterOff = await fit(rpage);
@@ -794,4 +797,4 @@ console.log('');
 server.kill();            // the devserver would otherwise keep the loop alive forever
 await browser.close();    // chromium handles too
 if (!pass) { console.log('RESULT: FAIL'); process.exit(1); }
-console.log('RESULT: PASS (embed contract v5: letterbox, tabbed info block, 4:3 layout, safe area, GENESIS pad, synthetic keys, gamepad-ready, show/hide, canvas re-fit, pause, handshake)');
+console.log('RESULT: PASS (embed contract v6: letterbox, left/right set standard, 4:3 layout, safe area, GENESIS pad, synthetic keys, gamepad-ready, show/hide, canvas re-fit, pause, handshake)');

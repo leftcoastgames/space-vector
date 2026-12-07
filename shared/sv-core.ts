@@ -36,8 +36,6 @@ declare global {
             tip(text: string): void;
             forward(fn: ((s: { x: number; y: number; held: Record<string, boolean> }) => void) | null): void;
             remote(s: { x: number; y: number; held?: Record<string, boolean> }): void;
-            /** Switch the info block's tab: 'game' (HUD rows) or 'sys' (frame set). */
-            tab(name: 'game' | 'sys'): void;
         };
     }
 }

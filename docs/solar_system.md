@@ -364,7 +364,7 @@ with zero assets. Two colors per planet, taken from the game's own palette:
   multiplayer upgrade is out of scope for now). Embedding + pause there is phase-5
   material. Ship customization (section 15) lives on the station too — hub-side panel.
 
-### 11.1 The game embed contract, v5
+### 11.1 The game embed contract, v6
 
 One file — `tools/embed/sv-embed.js` — stamped **byte-identical** into every game's
 deploy folder **and the hub** by `tools/build.mjs` (embedtest verifies the copies).
@@ -375,7 +375,7 @@ only-phix-loads routing, HUD rows clipped by the hub bar, an 800 px canvas in a
 
 | Clause | Game declares | sv-embed.js provides |
 |---|---|---|
-| Layout | `data-sv-root data-sv-aspect="4/3"`, HUD rows `data-sv-hud` | the whole arcade is **4:3**: the root is sized to the largest 4:3 box inside the **safe area** (1% of the window per side) — converging on real overflow, re-fitting on body resize and twice after first paint (the observer watches `document.body`; `documentElement` never changes and `document.body` is null at head time — both bit us). v5: the rows split into two contract **sets** — the GAME set (every `data-sv-hud` row) and the FRAME set (`#sv-title`, `#sv-status`, the page's `#sv-frame-extra` slot, `#sv-fs`, `#sv-pad-toggle`) — arranged as the **letterbox** when the pad is off (frame row on top, HUD row below, the game fills what is left, the widget overlaying its bottom-right corner) and as the two tabs of the **info block** (`#sv-info`: GAME | SYSTEM) when it is on. Phaser's refresh always follows a fresh `getParentBounds()` (plus next-frame and +120 ms re-fits) — a pad toggle can never leave a stale canvas |
+| Layout | `data-sv-root data-sv-aspect="4/3"`, HUD rows `data-sv-hud` | the whole arcade is **4:3**: the root is sized to the largest 4:3 box inside the **safe area** (1% of the window per side) — converging on real overflow, re-fitting on body resize and twice after first paint (the observer watches `document.body`; `documentElement` never changes and `document.body` is null at head time — both bit us). v6 standard: TWO contract sets — the FRAME set (`#sv-title`, `#sv-status`, the page's `#sv-frame-extra` slot, `#sv-fs`, `#sv-pad-toggle`) and the GAME set (every `data-sv-hud` row) — placed **identically on every page, standalone or hosted**: pad OFF = the **letterbox** (SYSTEM top row, GAME bottom row, the game fills what is left, the widget overlaying its bottom-right corner); pad ON = SYSTEM in the **left** column/band-half above the joystick, GAME in the **right** column/band-half above the widget + tip + buttons. Phaser's refresh always follows a fresh `getParentBounds()` (plus next-frame and +120 ms re-fits) — a pad toggle can never leave a stale canvas. **Every game must expose `window.svGame`** or the re-fit silently skips it (regolith + hivestrike shipped without it — standardizetest caught them) |
 | Boot | `<body data-sv-game="…">`, sets `window.gameLoaded` | polls and posts `sv:ready {game}`; posts `sv:fatal` only when a `[data-sv-fatal]` element is **marked** (`dataset.svFatal='1'` by `showFatalError`) — a loading label alone is not an error |
 | Pause | `window.svGame` | `sv:pause`/`sv:resume`: loop sleep/wake, scenes via ScenePlugin, and **suspend/resume of every registered AudioContext** (`svGame.sound.context` + private ones in `window.svAudioContexts` — Platinum Belt registers its own; Phaser's manager is gesture-locked, the raw context follows the hub's gesture) |
 | Scores | `window.svScore(n)` helper (direct posts keep working) | hub keeps a top-10 `YOU` history per game (`solar.scores.<id>`, seeded from the game's best) shown on the **planet board** — a scale-free DAILY/YOU panel beside the selected planet; `DAILY` fills with `hubd` (phase 3); the ESC menu meta is flight info only |
@@ -400,10 +400,14 @@ after focus, svScore round-trip, byte-identical contract file (games + hub). The
 later passes add: GENESIS fill-slot geometry per game, synthetic WASD+arrow dispatch
 and release from a deflected joystick, touch tooltips, the PAD show/hide toggle
 (touch default-on persisting across reload; desktop default-off revealing the side
-columns — hub parity: ENG/FIRE/MATCH/PING), the hosted letterbox row, the tabbed
-info block, and the v5 canvas re-fit regression (boot pad-on → off → on must leave
-`canvas == root` every step — the "small game" bug). scenecheck keeps the hub-side
-probes (overlay open/close, prompt suppression, focus, ESC chain, boards).
+columns — hub parity: ENG/FIRE/MATCH/PING), the hosted pure frame + HUD mirror, and
+the canvas re-fit regression (boot pad-on → off → on must leave `canvas == root`
+every step — the "small game" bug). scenecheck keeps the hub-side probes (overlay
+open/close, prompt suppression, focus, ESC chain, boards).
+**`standardizetest.mjs`** is the site-wide regression for the standard itself: every
+game × {standalone, hosted} × {pad on, pad off} × {desktop, touch-portrait,
+touch-landscape} must place the GAME and SYSTEM sets in the same surfaces, keep
+canvas == root, and render hosted frames chrome-free.
 
 ## 12. Standard touch layout (overlay + hub flight)
 
@@ -415,35 +419,30 @@ only) and is shared hub ↔ games (same origin). Gamepad input works while hidde
 ```text
 pad OFF (letterbox)           TOUCH portrait (pad on)      TOUCH / revealed landscape
 +------------------------+    +----------------+           +------+ +--------------+
-| TITLE RUNNING [FS][PAD]|    | game,          | width-fit | info | | game,        |
-+------------------------+    | TOP            |           | tabs | | height-fit,  |
-| game fills what is     |    +----------------+           | GAME | | centered     |
-| left between the rows  |    | info | widget  |           | SYS  | +--------------+
-| (4:3, height-bound)    |    | above joy        |           | rows | | buttons      |
-+------------------------+    | joy  | tip+btns |           +------+ | (GENESIS     |
-| SCORE 0  HI 0  ▓▓ VOL  |    +------+ +------+           | joy  | |  grid)       |
-+------------------------+      band as a 2x2: [info |     +------+ +--------------+
-  two text rows, nothing else   widget] over [joy | btns]    left column   right column
-                                                             [info+joy] flanking the game
+| TITLE RUNNING [FS][PAD]|    | game,          | width-fit | SYSTEM| | game,        |
++------------------------+    | TOP            |           | + joy | | height-fit,  |
+| game fills what is     |    +----------------+           +------+ | centered     |
+| left between the rows  |    | SYSTEM | GAME   |           | GAME, | +--------------+
+| (4:3, height-bound)    |    | (left) | (right)|           | widget| | GAME, widget,|
++------------------------+    | joy    | tip+   |           | + joy | | tip, buttons |
+| SCORE 0  HI 0  ▓▓ VOL  |    |        | btns   |           +------+ +--------------+
++------------------------+      band as a 2x2: [SYSTEM +    left column    right column
+  two text rows, nothing else   joy] over [GAME | btns]      [SYSTEM+joy] flank the game
 ```
 
-- **Two sets, three arrangements** (`sv-embed.js` v5 — the same file games embed):
-  the GAME set (every `data-sv-hud` row) and the FRAME set (game title, the
+- **Two sets, one standard** (`sv-embed.js` v6 — the same file games embed): the
+  GAME set (every `data-sv-hud` row) and the FRAME set (game title, the
   LOADING/RUNNING/PAUSED status, a `#sv-frame-extra` slot for the page's own frame
   controls, FULLSCREEN — a contract-provided `#sv-fs` on every page — and the PAD
-  toggle). Pad off: the letterbox — the frame set is the top row, the game set the
-  bottom row, each a single nowrap line, the game filling what is left (the HUD row's
-  bar-shaped rows get a bounded flex basis so they cannot hog the line). Pad on: both
-  sets become the tabs of the tabbed info block (`#sv-info`: GAME = the HUD rows,
-  SYSTEM = the frame set), which rides above the joystick (portrait band, landscape
-  column) while the widget + buttons stay on the right. The hub has no GAME set — its
-  frame rows ARE the block, so it renders SYSTEM alone with no tab bar.
+  toggle), placed the SAME on every page: pad off = the letterbox (SYSTEM top row,
+  GAME bottom row); pad on = SYSTEM left above the joystick, GAME right above the
+  widget + tip + buttons. Standalone and hub-hosted are pixel-equivalent.
 - **One shared pad module**: the hub includes it too; its flight consumes the analog
   `svPad` state + GENESIS button holds (ENG hold, FIRE/PING/MATCH edges).
   `data-sv-keys="off"` on the hub — no synthetic keys there, so the fast-travel menu
   arrows stay keyboard-only. One muscle-memory set site-wide; the toggle persists
-  across hub and games (pad-on it lives in the SYSTEM tab of the info block; pad-off
-  in the letterbox top row).
+  across hub and games (pad-on it lives in the left SYSTEM block; pad-off in the
+  letterbox top row).
 - **Genesis buttons**: each page declares `id:LABEL[:KEY]`; the grid fills
   `1 2 5 / 3 4 6 / 7 8 9` and unused slots stay hidden (2 buttons = one row of two,
   4 = a 2×2 block). A declared KEY is dispatched as a real keydown/keyup pair while
@@ -468,16 +467,17 @@ pad OFF (letterbox)           TOUCH portrait (pad on)      TOUCH / revealed land
   plus the parked-game chip) live in its SYSTEM tab's `#sv-frame-extra` slot.
   The widget owns game visuals (the hub's minimap); pad-off it overlays the
   game area's bottom-right corner, so the minimap never moves.
-- **Hosted games (`?svframe=1`)**: while the hub shows a game, the overlay
-  fills the 4:3 root EXACTLY — the 36 px bar is gone and the game gets every
-  pixel. The frame runs the same contract in hosted mode: no pad, no toggle,
-  no safe-area inset, frame set hidden (the host's letterbox top row owns
-  title/status/END) and its HUD rows riding ONE letterbox row below the game.
-  The hub's pad BECOMES the game's pad: `svPad.declare()` adopts the game's own
-  `data-sv-buttons` into the GENESIS grid, `svPad.forward()` mirrors every local
-  joystick/button change and `svPad.remote()` applies it in the frame (held
-  buttons synthesize their declared keys there, exactly like a local pad), and
-  `svPad.tab()` keeps the session controls visible. END restores the flight pad.
+- **Hosted games (`?svframe=1`)**: while the hub shows a game, the frame renders
+  NO chrome of its own — both letterbox rows and the pad are gone, so the game
+  canvas fills the whole 4:3 box. The hub **mirrors** the game's HUD rows into
+  its own GAME set (clones with the frame's computed look; a MutationObserver
+  per row keeps score/bars live; volume sliders forward input back into the
+  frame), so the contract places them exactly like a standalone page's. The
+  hub's pad BECOMES the game's pad: `svPad.declare()` adopts the game's own
+  `data-sv-buttons` into the GENESIS grid, `svPad.forward()` mirrors every
+  local joystick/button change and `svPad.remote()` applies it in the frame
+  (held buttons synthesize their declared keys there, exactly like a local
+  pad). END restores the flight pad and drops the mirror.
 - **Hub chips → info block rows**: `{SOI} • {velocity}` (top of the block),
   FAST TRAVEL (opens the menu — rows and the button are tappable), GAME LIST,
   FULLSCREEN. Hidden while a game is open: the flight rows (the scene is

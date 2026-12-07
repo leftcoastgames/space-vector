@@ -460,8 +460,9 @@ try {
     ok('S12c boot handshake flips the badge to RUNNING', s12c.badge === 'RUNNING', `badge="${s12c.badge}"`);
 
     // S12b: embedded phix must use the relaxed wrapper cap (standalone caps at
-    // 800px wide); canvas stays 4:3 (FIT), height-bound under the hosted
-    // letterbox row (~46px) on this 900x900 viewport
+    // 800px wide); canvas stays 4:3 (FIT) and fills the frame — the hosted
+    // frame renders NO chrome (the hub mirrors the HUD), so the canvas is the
+    // whole frame on this 900x900 viewport
     const fill = await page.evaluate(() => {
         const f = document.getElementById('hub-frame');
         const fr = f.getBoundingClientRect();
@@ -470,8 +471,8 @@ try {
         return { fw: fr.width, ch: cr.height, cw: cr.width };
     });
     const aspect = fill.ch > 0 ? fill.cw / fill.ch : 0;
-    ok('S12b phix canvas fills the overlay minus the letterbox row (800px cap removed)',
-       fill.cw >= fill.fw * 0.88 && Math.abs(aspect - 4 / 3) < 0.04,
+    ok('S12b phix canvas fills the hosted frame (800px cap removed, pure frame)',
+       fill.cw >= fill.fw * 0.95 && Math.abs(aspect - 4 / 3) < 0.04,
        `canvas ${Math.round(fill.cw)}x${Math.round(fill.ch)} in ${Math.round(fill.fw)}-wide frame (aspect ${aspect.toFixed(2)})`);
 
     await page.keyboard.press('Escape');

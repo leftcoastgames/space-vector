@@ -980,4 +980,7 @@ const config: Phaser.Types.Core.GameConfig = {
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
 };
 
-new Phaser.Game(config);
+// the contract's game handle (window.svGame): the contract drives
+// getParentBounds()+scale.refresh() through it on every relayout — without it
+// the canvas keeps its boot size whenever the root changes (pad toggles)
+(window as unknown as { svGame?: unknown }).svGame = new Phaser.Game(config);

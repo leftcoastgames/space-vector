@@ -136,13 +136,16 @@
     }
 
     // ---- layout ------------------------------------------------------------
-    // Arrangements (docs §12): 'stack' = pad off (and hosted games) — the game
-    // fills the safe area, #sv-info overlays its top-left corner and #sv-slot
-    // its bottom-right · 'top' = game top width-fit, then the pad band as a
-    // 2x2 — [info | widget] over [joystick | tip + buttons] (portrait) ·
-    // 'sides' = [info + joystick] left column, game centered height-fit,
-    // [widget + tip + buttons] right column (landscape, and desktop with the
-    // pad revealed). The HUD rows always live INSIDE #sv-info.
+    // Arrangements (docs §12) — one STANDARD everywhere (docs §12, v6):
+    // SYSTEM set (title · status · page frame controls · fullscreen · pad) on
+    // the LEFT, GAME set (every data-sv-hud row) + widget on the RIGHT.
+    // 'stack' = pad off — the LETTERBOX: SYSTEM is the top row, GAME the
+    // bottom row, the game fills what is left · 'top' = game top width-fit,
+    // then the pad band as a 2x2 — [SYSTEM + joystick] over [GAME + widget +
+    // tip + buttons] (portrait) · 'sides' = [SYSTEM + joystick] left column,
+    // game centered height-fit, [GAME + widget + tip + buttons] right column
+    // (landscape, and desktop with the pad revealed). Hosted games render NO
+    // chrome of their own: the host mirrors the GAME set into its own panels.
     var arrangement = '';
 
     function arrange() {
@@ -163,9 +166,6 @@
         var setFrame = document.getElementById('sv-set-frame');
         var top = document.getElementById('sv-top');
         var bottom = document.getElementById('sv-bottom');
-        var tabs = document.getElementById('sv-tabs');
-        var panelGame = document.getElementById('sv-panel-game');
-        var panelSys = document.getElementById('sv-panel-sys');
         var want;
         if (!padOn()) want = 'stack';
         else want = document.body.classList.contains('sv-sides') ? 'sides' : 'top';
@@ -174,10 +174,10 @@
         arrangement = want;
         rows.forEach(function (r) { setGame.appendChild(r); });
         if (want === 'stack') {
-            // pad off (and hosted): the LETTERBOX — frame row on top (title ·
-            // status · fullscreen · pad), HUD row below, the game fills what
-            // is left; the widget overlays the game area's bottom-right corner
-            // (the hub's minimap therefore never moves)
+            // pad off: the LETTERBOX — SYSTEM row on top (title · status ·
+            // fullscreen · pad), GAME row below, the game fills what is left;
+            // the widget overlays the game area's bottom-right corner (the
+            // hub's minimap therefore never moves)
             top.appendChild(setFrame);
             bottom.appendChild(setGame);
             wrap.appendChild(tip);
@@ -195,25 +195,23 @@
         } else if (want === 'top') {
             if (root) main.insertBefore(root, main.firstChild);
             main.appendChild(padrow);                        // pad band joins the column
-            info.appendChild(tabs);                          // GAME | SYSTEM tabs
-            panelGame.appendChild(setGame);                  // GAME tab: the HUD rows
-            panelSys.appendChild(setFrame);                  // SYSTEM tab: the frame set
-            joywrap.appendChild(info);                       // info: LEFT half, above the stick
+            info.appendChild(setFrame);                      // LEFT half: SYSTEM set
+            joywrap.appendChild(info);                       // …above the stick
             joywrap.appendChild(joy);
             padrow.appendChild(joywrap);                     // left half
-            padrow.appendChild(wrap);                        // buttons: RIGHT half
-            wrap.appendChild(tip);                           // move first…,
+            padrow.appendChild(wrap);                        // RIGHT half: GAME set…
+            wrap.appendChild(setGame);                       // …the HUD rows on top,
+            wrap.appendChild(tip);                           // then the tooltip…
             wrap.appendChild(btns);
-            wrap.insertBefore(slot, tip);                    // …then widget above
+            wrap.insertBefore(slot, tip);                    // …and the widget above
         } else if (want === 'sides') {
-            info.appendChild(tabs);
-            panelGame.appendChild(setGame);
-            panelSys.appendChild(setFrame);
-            sideL.appendChild(info);                         // info above the joystick
+            info.appendChild(setFrame);                      // LEFT column: SYSTEM…
+            sideL.appendChild(info);                         // …above the joystick
             sideL.appendChild(joy);
-            sideR.appendChild(tip);                          // move first…,
-            sideR.appendChild(btns);
-            sideR.insertBefore(slot, tip);                   // …then widget above
+            sideR.appendChild(setGame);                      // RIGHT column: GAME set,
+            sideR.appendChild(slot);                         // the widget,
+            sideR.appendChild(tip);                          // the tooltip…
+            sideR.appendChild(btns);                         // …and the buttons
             if (root) {
                 main.insertBefore(sideL, root);   // left column before the root
                 main.appendChild(sideR);          // right column last
@@ -222,20 +220,6 @@
                 main.appendChild(sideR);
             }
         }
-        // the GAME tab is only meaningful when the GAME set carries content
-        // (the hub has no HUD rows — its frame rows are the only set, so it
-        // renders SYSTEM alone, no tabs)
-        if (tabs) {
-            var twoSets = rows.length > 0;
-            tabs.style.display = twoSets ? 'flex' : 'none';
-            panelGame.style.display = twoSets ? '' : 'none';
-            info.style.paddingTop = twoSets ? '' : '0';
-            // the hub has no GAME set — its frame rows ARE the block, so it
-            // renders SYSTEM alone (no tabs); game pages keep their default
-            if (!twoSets) setTab('sys');
-        }
-        // (the tabs row keeps its natural height above the panel — no CSS
-        // :has() games: the inline display assignments above are authoritative)
     }
     function relayout() {
         applyMode();
@@ -459,36 +443,20 @@
         sideR.id = 'sv-side-r';
         var padrow = document.createElement('div');
         padrow.id = 'sv-padrow';
-        // the INFO BLOCK (docs §12): a tabbed pair of SETS — GAME (every
-        // data-sv-hud row) and SYSTEM (the frame set below). Shown only while
-        // the pad is on; pad-off the sets become the letterbox rows instead.
+        // the INFO BLOCK (docs §12): the SYSTEM set — shown only while the pad
+        // is on; pad-off the frame set becomes the letterbox top row instead.
+        // (v6: no tabs — GAME lives in the right column / bottom row, SYSTEM
+        // in the left column / top row, one set per surface.)
         var info = document.createElement('div');
         info.id = 'sv-info';
-        var tabs = document.createElement('div');
-        tabs.id = 'sv-tabs';
-        var panelGame = document.createElement('div');
-        panelGame.id = 'sv-panel-game';
-        panelGame.className = 'sv-panel';           // GAME is the default tab
-        var panelSys = document.createElement('div');
-        panelSys.id = 'sv-panel-sys';
-        panelSys.className = 'sv-panel';
-        panelSys.hidden = true;
-        [['game', 'GAME'], ['sys', 'SYSTEM']].forEach(function (t) {
-            var tab = document.createElement('button');
-            tab.type = 'button';
-            tab.className = 'sv-tab';
-            tab.dataset.tab = t[0];
-            tab.textContent = t[1];
-            tab.addEventListener('click', function () { setTab(t[0]); });
-            tabs.appendChild(tab);
-        });
-        // the game SET: every data-sv-hud row the page declares
+        // the game SET: every data-sv-hud row the page declares — the RIGHT
+        // column above the tip + buttons pad-on, the letterbox BOTTOM row off
         var gameSet = document.createElement('div');
         gameSet.id = 'sv-set-game';
         // the frame SET (docs §12): the game title, the loading/running state,
         // a slot for the page's own frame controls, fullscreen and the pad
-        // toggle — the letterbox TOP ROW when the pad is off, the SYSTEM tab
-        // of the info block when it is on
+        // toggle — the letterbox TOP ROW when the pad is off, the left column
+        // above the joystick when it is on
         var setFrame = document.createElement('div');
         setFrame.id = 'sv-set-frame';
         var title = document.createElement('span');
@@ -549,11 +517,8 @@
         body.appendChild(joywrap);
         body.appendChild(slot);
         body.appendChild(info);
-        info.appendChild(tabs);
-        info.appendChild(panelGame);
-        info.appendChild(panelSys);
-        panelGame.appendChild(gameSet);
-        panelSys.appendChild(setFrame);
+        body.appendChild(gameSet);   // arrange() re-parents per mode
+        body.appendChild(setFrame);  // (ditto — getElementById needs it attached)
         body.appendChild(wrap);
         body.appendChild(joy);
         body.appendChild(tip);
@@ -615,19 +580,6 @@
         btns.addEventListener('pointerup', unheld);
         btns.addEventListener('pointercancel', unheld);
         btns.addEventListener('pointerleave', unheld);
-    }
-
-    // switch the info block's tab (pad-on arrangements): 'game' = the HUD
-    // rows, 'sys' = the frame set. No-op while the pad is off (letterbox).
-    function setTab(name) {
-        var pg = document.getElementById('sv-panel-game');
-        var ps = document.getElementById('sv-panel-sys');
-        var tg = document.querySelector('.sv-tab[data-tab="game"]');
-        var ts = document.querySelector('.sv-tab[data-tab="sys"]');
-        if (pg) pg.hidden = name !== 'game';
-        if (ps) ps.hidden = name !== 'sys';
-        if (tg) tg.classList.toggle('on', name === 'game');
-        if (ts) ts.classList.toggle('on', name === 'sys');
     }
 
     // button hold state + the declared KEY synthesized while held
@@ -799,10 +751,7 @@
             if (t) t.textContent = text || '';
         },
         // host hook: called with the local pad state after every change
-        forward: function (fn) { window.__svForward = fn; },
-        // switch the info block's tab (the hub forces SYSTEM while a game is
-        // open, so the session controls stay reachable)
-        tab: function (name) { setTab(name === 'sys' ? 'sys' : 'game'); }
+        forward: function (fn) { window.__svForward = fn; }
     };
 
     // wrap HUD rows + the root into #sv-main (the layout's central column).
@@ -857,23 +806,23 @@
         'body.sv-sides #sv-side-l, body.sv-sides #sv-side-r { display: flex; }' +
         'body.sv-sides #sv-side-l { gap: 8px; }' +
         'body.sv-sides #sv-side-r { align-items: center; justify-content: center; gap: 8px; }' +
-        // the INFO BLOCK (pad on): a tabbed pair of sets — GAME (the HUD rows)
-        // and SYSTEM (the frame set). Hidden pad-off: those sets become the
-        // letterbox rows instead.
+        // the INFO BLOCK (pad on): the SYSTEM set — title · status · page
+        // controls · fullscreen · pad, stacked above the joystick. Hidden
+        // pad-off: the frame set becomes the letterbox top row instead.
         '#sv-info { display: none; flex-direction: column; gap: 6px; width: 100%;' +
         '           min-width: 0; min-height: 0; overflow: hidden; flex: 0 1 auto; }' +
         'body.sv-pad-on #sv-info { display: flex; }' +
-        '#sv-tabs { display: flex; gap: 6px; flex: 0 0 auto; }' +
-        '.sv-tab { flex: 1 1 0; background: #111; color: #7a9bbd; border: 1px solid #2a4a66;' +
-        '          border-radius: 6px; font-family: inherit; font-size: 10px; letter-spacing: 1px;' +
-        '          padding: 4px 6px; cursor: pointer; }' +
-        '.sv-tab.on { background: #00ffcc; color: #111; border-color: #00ffcc; }' +
-        '.sv-panel { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow: hidden; }' +
-        '.sv-panel[hidden] { display: none !important; }' +
-        '#sv-panel-game [data-sv-hud] { width: 100% !important; max-width: 100% !important; margin: 0 !important;' +
-        '                               flex: 0 1 auto; flex-wrap: wrap !important; }' +
+        // the GAME SET: the HUD rows — pad on they ride the RIGHT column (above
+        // the widget + tip + buttons), stacked and wrapping like the old tab
+        '#sv-set-game { display: none; }' +
+        'body.sv-pad-on #sv-btnwrap #sv-set-game, body.sv-sides #sv-side-r #sv-set-game,' +
+        'body.sv-pad-on #sv-padrow #sv-btnwrap #sv-set-game { display: flex; flex-direction: column;' +
+        '                     align-items: stretch; gap: 6px; width: 100%; min-width: 0; min-height: 0;' +
+        '                     overflow: hidden; flex: 0 1 auto; }' +
+        '#sv-set-game [data-sv-hud] { width: 100% !important; max-width: 100% !important; margin: 0 !important;' +
+        '                             flex: 0 1 auto; flex-wrap: wrap !important; }' +
         // the frame SET: title · status · page slot · fullscreen · pad — a
-        // stacked column in the SYSTEM tab, one row in the letterbox top
+        // stacked column in the left block, one row in the letterbox top
         '#sv-set-frame { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }' +
         '#sv-title { font-size: 11px; letter-spacing: 2px; color: #00ffcc; }' +
         '#sv-status { font-size: 11px; letter-spacing: 2px; color: #7a9bbd; }' +
@@ -926,6 +875,7 @@
         '                      justify-content: center; gap: 4px 14px; min-height: 0; min-width: 0; }' +
         'body:not(.sv-pad-on) #sv-top, body:not(.sv-pad-on) #sv-bottom { display: flex; }' +
         'body:not(.sv-pad-on) #sv-info { display: none !important; }' +
+        'body:not(.sv-pad-on) #sv-bottom #sv-set-game { display: flex !important; }' +
         'body:not(.sv-pad-on) #sv-top #sv-set-frame,' +
         'body:not(.sv-pad-on) #sv-bottom #sv-set-game { flex-direction: row; align-items: center; flex-wrap: nowrap !important; }' +
         'body:not(.sv-pad-on) #sv-top #sv-set-frame > * { flex: 0 0 auto; }' +
@@ -937,16 +887,12 @@
         // pad off: the game widget overlays the game area's bottom-right corner
         'body:not(.sv-pad-on) #sv-slot { position: absolute; right: 8px; bottom: 8px; z-index: 12; align-items: flex-end; pointer-events: none; }' +
         'body:not(.sv-pad-on) #sv-slot canvas { pointer-events: auto; }' +
-        // hosted: the host frame owns the pad + the chrome — the game renders
-        // bare: frame set and info block hidden, only the HUD letterbox row
-        // below the game
+        // hosted: PURE GAME — frame set, info block and both letterbox rows
+        // hidden; the hub mirrors the GAME set into its own panels
         'body.sv-hosted { padding: 0 !important; }' +
-        'body.sv-hosted #sv-set-frame, body.sv-hosted #sv-info { display: none !important; }' +
+        'body.sv-hosted #sv-set-frame, body.sv-hosted #sv-info, body.sv-hosted #sv-top,' +
+        'body.sv-hosted #sv-bottom { display: none !important; }' +
         // pad off: every pad surface is hidden (the letterbox replaced them)
-        'body:not(.sv-pad-on) #sv-joy, body:not(.sv-pad-on) #sv-btnwrap,' +
-        'body:not(.sv-pad-on) #sv-btns, body:not(.sv-pad-on) #sv-tip,' +
-        'body:not(.sv-pad-on) #sv-joywrap,' +
-        'body:not(.sv-pad-on) #sv-padrow, body:not(.sv-pad-on) #sv-side-l, body:not(.sv-pad-on) #sv-side-r { display: none !important; }';
         'body:not(.sv-pad-on) #sv-joy, body:not(.sv-pad-on) #sv-btnwrap,' +
         'body:not(.sv-pad-on) #sv-btns, body:not(.sv-pad-on) #sv-tip,' +
         'body:not(.sv-pad-on) #sv-joywrap,' +

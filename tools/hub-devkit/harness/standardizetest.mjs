@@ -1,0 +1,201 @@
+#!/usr/bin/env node
+// standardizetest — the site-wide control-interface regression (docs §12 v6).
+// EVERY game must display and play identically in EVERY configuration:
+//   standalone or hub-hosted × pad on/off × desktop / touch-portrait /
+//   touch-landscape. The invariant matrix:
+//     GAME set (the data-sv-hud rows; hosted: their hub mirror):
+//       pad ON  landscape/desktop -> RIGHT of the game, never under it
+//       pad ON  portrait          -> the band's RIGHT half (under the game box,
+//                                    but strictly right of the midline)
+//       pad OFF                   -> the letterbox BOTTOM row, under the game
+//     SYSTEM set (title · status · fullscreen · pad):
+//       pad ON  -> LEFT column / band's LEFT half — never the right
+//       pad OFF -> the letterbox TOP row, above the game
+//     the canvas always equals the contract-sized root (4:3, no clipping);
+//     hosted frames render NO chrome of their own (pure game) and the hub
+//     mirror carries every row into the same positions as standalone.
+//
+//   node tools/hub-devkit/harness/standardizetest.mjs   (needs playwright)
+import { spawn } from 'node:child_process';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const TOOLDIR = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(TOOLDIR, '..', '..', '..');
+const PORT = 8136;
+
+const GAMES = ['phix', 'pointdefense', 'perilune', 'platinumbelt', 'regolith', 'hivestrike'];
+const ROUTES = { phix: 'phix', pointdefense: 'pdef', perilune: 'lunp', platinumbelt: 'cola', regolith: 'regolith', hivestrike: 'hivestrike' };
+const VIEWPORTS = [
+    { name: 'desktop', vp: { width: 1280, height: 800 }, touch: false },
+    { name: 'portrait', vp: { width: 430, height: 860 }, touch: true },
+    { name: 'landscape', vp: { width: 860, height: 430 }, touch: true },
+];
+
+let pass = true;
+let n = 0;
+const ok = (cond, label, detail = '') => {
+    n++;
+    if (!cond) { pass = false; console.log(`  FAIL  ${label}${detail ? ' — ' + detail : ''}`); }
+};
+
+const server = spawn('node', [join(ROOT, 'tools', 'devserver.mjs'), String(PORT)], { stdio: 'ignore' });
+for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${PORT}/hub/`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+
+// geometry facts for one page: where the GAME rows and the SYSTEM set sit
+// relative to the game root, and whether the canvas tracks the root. Hosted:
+// rows come from the HUB's mirror, the SYSTEM set from the HUB's left block,
+// the root/canvas from the frame (which is pure game).
+const geometry = (page, inFrame) => page.evaluate((fd) => {
+    const frame = fd ? document.getElementById('hub-frame').contentDocument : document;
+    const gameRowsScope = fd ? document : frame;
+    const root = frame.querySelector('[data-sv-root]');
+    if (!root) return { missing: 'data-sv-root' };
+    const rr = root.getBoundingClientRect();
+    // hosted: the hub's rows live in the PARENT's coordinate system — compare
+    // them against the frame element's box (the game area), not the frame's
+    // internal root (which is measured in the iframe's own coordinates)
+    const gameArea = fd ? document.getElementById('hub-frame').getBoundingClientRect() : rr;
+    const canvas = root.querySelector('canvas');
+    const cr = canvas ? canvas.getBoundingClientRect() : { width: 0, height: 0 };
+    const [aw, ab] = (root.getAttribute('data-sv-aspect') || '4/3').split('/').map(Number);
+    const rows = [...gameRowsScope.querySelectorAll('#sv-set-game [data-sv-hud]')];
+    const rowPos = rows.map((e) => {
+        const r = e.getBoundingClientRect();
+        if (!r.width) return 'hidden';
+        if (r.right <= gameArea.left + 2) return 'LEFT';
+        if (r.left >= gameArea.right - 2) return 'RIGHT';
+        if (r.bottom <= gameArea.top + 2) return 'ABOVE';
+        if (r.top >= gameArea.bottom - 2) return 'UNDER';
+        return 'OVERLAP';
+    });
+    const fs = document.getElementById('sv-set-frame');
+    const fsR = fs ? fs.getBoundingClientRect() : null;
+    const fsPos = !fsR || !fsR.width ? 'hidden'
+        : fsR.right <= gameArea.left + 2 ? 'LEFT'
+        : fsR.left >= gameArea.right - 2 ? 'RIGHT'
+        : fsR.bottom <= gameArea.top + 2 ? 'ABOVE'
+        : fsR.top >= gameArea.bottom - 2 ? 'UNDER' : 'OVERLAP';
+    return {
+        n: rows.length, rowPos, fsPos,
+        fsHalfLeft: fsR ? fsR.right <= window.innerWidth / 2 + 4 : false,
+        canvasEq: Math.abs(cr.width - rr.width) < 3 && Math.abs(cr.height - rr.height) < 3,
+        aspect: rr.width / Math.max(1, rr.height), aspectW: aw, aspectH: ab,
+    };
+}, inFrame);
+
+const check = (label, padOn, orient, g, halves, fsHalf) => {
+    const portrait = orient === 'portrait';
+    // portrait pad-on: the whole pad band sits under the game box — the GAME
+    // set must be in the band's RIGHT half, the SYSTEM set its LEFT half
+    const rowsOk = padOn
+        ? (portrait ? g.rowPos.every((p) => p === 'UNDER') && halves
+                    : g.rowPos.every((p) => p === 'RIGHT') && g.n > 0)
+        : g.rowPos.every((p) => p === 'UNDER') && g.n > 0;
+    const fsOk = padOn
+        ? (portrait ? g.fsPos === 'UNDER' && fsHalf : g.fsPos === 'LEFT')
+        : g.fsPos === 'ABOVE';
+    ok(rowsOk, `${label}: GAME set ${padOn ? (portrait ? 'band RIGHT half' : 'RIGHT of game') : 'letterbox bottom row'}`,
+       `n=${g.n} pos=${JSON.stringify(g.rowPos)} halves=${halves}`);
+    ok(fsOk, `${label}: SYSTEM set ${padOn ? (portrait ? 'band LEFT half' : 'LEFT column') : 'letterbox top row'}`,
+       `fsPos=${g.fsPos} fsHalfLeft=${fsHalf}`);
+    ok(g.canvasEq && Math.abs(g.aspect - g.aspectW / g.aspectH) < 0.02,
+       `${label}: canvas == root, aspect kept`, `aspect=${g.aspect?.toFixed(3)} eq=${g.canvasEq}`);
+};
+
+// ---- standalone: every game × pad × viewport --------------------------------
+for (const v of VIEWPORTS) {
+    const ctx = await browser.newContext({ viewport: v.vp, hasTouch: v.touch, isMobile: v.touch });
+    for (const padOn of [true, false]) {
+        for (const game of GAMES) {
+            const page = await ctx.newPage();
+            page.on('pageerror', (e) => { pass = false; console.log(`  FAIL  ${v.name} ${game} pageerror — ${String(e?.message).slice(0, 120)}`); });
+            const label = `${v.name} ${padOn ? 'pad-on' : 'pad-off'} ${game} standalone`;
+            try {
+                await page.addInitScript((on) => { try { localStorage.setItem('sv.pad', on ? 'on' : 'off'); } catch (e) { /* private */ } }, padOn);
+                await page.goto(`http://127.0.0.1:${PORT}/${ROUTES[game]}/`, { waitUntil: 'load' });
+                await page.waitForFunction('window.gameLoaded === true', null, { timeout: 15000, polling: 200 });
+                await page.waitForTimeout(1300);
+                const g = await geometry(page, null);
+                const halves = await page.evaluate(() => {
+                    const rows = [...document.querySelectorAll('#sv-set-game [data-sv-hud]')];
+                    const midX = innerWidth / 2;
+                    return rows.length > 0 && rows.every((e) => e.getBoundingClientRect().left >= midX - 4);
+                });
+                check(label, padOn, v.name, g, halves, g.fsHalfLeft);
+            } catch (e) {
+                ok(false, label, `boot failed: ${String(e?.message).slice(0, 80)}`);
+            }
+            await page.close();
+        }
+    }
+    await ctx.close();
+}
+
+// ---- hosted: the hub mirrors every game into the SAME positions -------------
+for (const v of VIEWPORTS) {
+    const ctx = await browser.newContext({ viewport: v.vp, hasTouch: v.touch, isMobile: v.touch });
+    for (const padOn of [true, false]) {
+        const page = await ctx.newPage();
+        page.on('pageerror', (e) => { pass = false; console.log(`  FAIL  ${v.name} hosted pageerror — ${String(e?.message).slice(0, 120)}`); });
+        await page.addInitScript((on) => { try { localStorage.setItem('sv.pad', on ? 'on' : 'off'); } catch (e) { /* private */ } }, padOn);
+        await page.goto(`http://127.0.0.1:${PORT}/hub/`, { waitUntil: 'load' });
+        await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+        await page.waitForTimeout(800);
+        for (const game of GAMES) {
+            const label = `${v.name} ${padOn ? 'pad-on' : 'pad-off'} ${game} hosted`;
+            try {
+                await page.evaluate((id) => {
+                    const scene = window.solarDebug.scene();
+                    const body = (scene.menuBodies || []).find((b) => b.id === id);
+                    if (!body) throw new Error('no menu body ' + id);
+                    scene.openGame(body);
+                }, game);
+                await page.waitForFunction(
+                    `document.getElementById('hub-overlay-state')?.textContent === 'RUNNING'`, null, { timeout: 20000 },
+                ).catch(() => {});
+                await page.waitForTimeout(1200);
+                const opened = await page.evaluate(() => document.body.classList.contains('sv-playing'));
+                if (!opened) throw new Error('the game never opened (state never reached RUNNING)');
+                await page.waitForFunction(() => {
+                    const d = document.getElementById('hub-frame').contentDocument;
+                    return !!d && !!d.querySelector('[data-sv-root]') && !!d.querySelector('[data-sv-root] canvas');
+                }, null, { timeout: 20000 });
+                await page.waitForTimeout(1000);
+                const g = await geometry(page, true);
+                const halves = await page.evaluate(() => {
+                    const rows = [...document.querySelectorAll('#sv-hudmirror [data-sv-hud]')];
+                    const midX = innerWidth / 2;
+                    return rows.length > 0 && rows.every((e) => e.getBoundingClientRect().left >= midX - 4);
+                });
+                const framePure = await page.evaluate(() => {
+                    const d = document.getElementById('hub-frame').contentDocument;
+                    const rows = [...d.querySelectorAll('[data-sv-hud]')];
+                    const gone = rows.every((e) => !e.getBoundingClientRect().width);
+                    const root = d.querySelector('[data-sv-root]').getBoundingClientRect();
+                    const fr = document.getElementById('hub-frame').getBoundingClientRect();
+                    return { gone, fills: Math.abs(root.width - fr.width) < 3 && Math.abs(root.height - fr.height) < 3 };
+                });
+                check(label, padOn, v.name, g, halves, g.fsHalfLeft);
+                ok(framePure.gone && framePure.fills, `${label}: hosted frame is pure game`, JSON.stringify(framePure));
+                await page.evaluate(() => document.getElementById('hub-overlay-end').click());
+                await page.waitForTimeout(400);
+            } catch (e) {
+                ok(false, label, `failed: ${String(e?.message).slice(0, 80)}`);
+                await page.evaluate(() => document.getElementById('hub-overlay-end')?.click()).catch(() => {});
+                await page.waitForTimeout(300);
+            }
+        }
+        await page.close();
+    }
+    await ctx.close();
+}
+
+await browser.close();
+server.kill();
+console.log('');
+if (!pass) { console.log(`RESULT: FAIL (${n} checks)`); process.exit(1); }
+console.log(`RESULT: PASS — the control interface is identical across ${n} game × context × pad × orientation checks`);

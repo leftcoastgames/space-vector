@@ -510,15 +510,131 @@ class HubScene extends Phaser.Scene {
 
     // ---- pad hand-off: while a game is open, the hub's pad BECOMES that
     // game's pad. The frame runs the same contract with ?svframe=1 (bare: no
-    // pad of its own, HUD overlaid in its corner); its declared buttons are
-    // adopted into the hub's GENESIS grid, and every local joystick/button
-    // change is forwarded into the frame through svPad.remote(). On end the
-    // flight pad is restored.
+    // pad and NO chrome of its own); its declared buttons are adopted into
+    // the hub's GENESIS grid, and every local joystick/button change is
+    // forwarded into the frame through svPad.remote(). Its HUD rows are
+    // MIRRORED into the hub's own GAME set (right column pad-on, letterbox
+    // bottom row pad-off) — see mirrorHud. On end the flight pad is restored.
     private readonly hubPadSpec: string = document.body.dataset.svButtons || '';
     private readonly padForward = (s: SvPadMirror): void => {
         const g = this.overlayFrame()?.contentWindow as unknown as { svPad?: { remote(s: SvPadMirror): void } } | null;
         try { g?.svPad?.remote(s); } catch (e) { /* frame navigated away */ }
     };
+
+    // ---- the hosted HUD mirror ----------------------------------------------
+    // The game updates its rows in ITS document; the hub renders clones in its
+    // own GAME set. Sync: one MutationObserver per row, rAF-coalesced — each
+    // flush rewrites the clone's markup (which carries the frame's live inline
+    // styles, e.g. the progress-bar width) and re-freezes the frame's computed
+    // VISUAL styles (color/border/font — the game's stylesheet lives in the
+    // frame, so LAYOUT stays governed by the hub panel and only the look is
+    // carried across). Range inputs forward input/change back into the frame.
+    private hudMirror: { obs: MutationObserver[]; root: HTMLElement } | null = null;
+    private hudPairs: { src: HTMLElement; dst: HTMLElement }[] = [];
+    private hudScheduled = false;
+    private hudHot = new Set<number>();    // rows under active pointer input
+    private hudHotTimer = 0;
+    private static readonly HUD_VISUAL = [
+        'color', 'background-color', 'background-image', 'opacity', 'box-shadow', 'text-shadow',
+        'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
+        'border-top-style', 'border-right-style', 'border-bottom-style', 'border-left-style',
+        'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width',
+        'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius',
+        'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'line-height',
+        'text-align', 'text-transform', 'text-decoration-color',
+        'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+    ];
+
+    private mirrorHud(): void {
+        const f = this.overlayFrame();
+        const doc = f?.contentDocument;
+        const win = f?.contentWindow;
+        const set = document.getElementById('sv-set-game');
+        if (!doc || !win || !set) return;
+        this.unmirrorHud();
+        const root = document.createElement('div');
+        root.id = 'sv-hudmirror';
+        const obs: MutationObserver[] = [];
+        const hud = this;
+        const freeze = (src: Element, dst: HTMLElement): void => {
+            const cs = win.getComputedStyle(src);
+            let css = '';
+            for (const p of HubScene.HUD_VISUAL) {
+                const v = cs.getPropertyValue(p);
+                if (v) css += p + ':' + v + ';';
+            }
+            dst.style.cssText = css;
+        };
+        const deep = (src: Element, dst: HTMLElement): void => {
+            freeze(src, dst);
+            const ks = Array.from(src.children);
+            const kd = Array.from(dst.children);
+            for (let i = 0; i < ks.length && i < kd.length; i++) deep(ks[i], kd[i] as HTMLElement);
+        };
+        const flush = (): void => {
+            hud.hudScheduled = false;
+            hud.hudPairs.forEach((pr, i) => {
+                if (hud.hudHot.has(i)) return;   // mid-drag: do not rebuild the control
+                pr.dst.innerHTML = pr.src.innerHTML;
+                deep(pr.src, pr.dst);
+            });
+        };
+        const schedule = (): void => {
+            if (hud.hudScheduled) return;
+            hud.hudScheduled = true;
+            win.requestAnimationFrame(() => { flush(); });
+        };
+        Array.from(doc.querySelectorAll<HTMLElement>('[data-sv-hud]')).forEach((row) => {
+            const clone = row.cloneNode(true) as HTMLElement;
+            clone.removeAttribute('id');
+            clone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+            clone.dataset.mhRow = String(hud.hudPairs.length);
+            freeze(row, clone);
+            hud.hudPairs.push({ src: row, dst: clone });
+            root.appendChild(clone);
+            const o = new MutationObserver(schedule);
+            o.observe(row, { subtree: true, childList: true, characterData: true, attributes: true });
+            obs.push(o);
+        });
+        const forward = (e: Event): void => {
+            const t = e.target as HTMLElement;
+            const rowEl = t.closest('[data-mh-row]') as HTMLElement | null;
+            if (!rowEl) return;
+            const idx = Number(rowEl.dataset.mhRow);
+            const pr = hud.hudPairs[idx];
+            if (!pr) return;
+            const path: number[] = [];
+            let n: Element | null = t;
+            while (n && n !== rowEl && n.parentElement) {
+                path.unshift(Array.prototype.indexOf.call(n.parentElement.children, n));
+                n = n.parentElement;
+            }
+            let orig: Element | null = pr.src;
+            for (const i of path) orig = orig?.children[i] ?? null;
+            if (!(orig instanceof HTMLElement)) return;
+            const val = (t as HTMLInputElement).value;
+            (orig as HTMLInputElement).value = val;
+            (orig as HTMLInputElement).setAttribute('value', val);
+            orig.dispatchEvent(new Event('input', { bubbles: true }));
+            orig.dispatchEvent(new Event('change', { bubbles: true }));
+            hud.hudHot.add(idx);
+            window.clearTimeout(hud.hudHotTimer);
+            hud.hudHotTimer = window.setTimeout(() => { hud.hudHot.delete(idx); schedule(); }, 500);
+        };
+        root.addEventListener('input', forward);
+        root.addEventListener('change', forward);
+        set.appendChild(root);
+        this.hudMirror = { obs, root };
+    }
+
+    private unmirrorHud(): void {
+        this.hudMirror?.obs.forEach((o) => o.disconnect());
+        this.hudMirror?.root.remove();
+        this.hudMirror = null;
+        this.hudPairs = [];
+        this.hudHot.clear();
+        window.clearTimeout(this.hudHotTimer);
+    }
 
     private adoptGamePad(): void {
         const f = this.overlayFrame();
@@ -528,7 +644,7 @@ class HubScene extends Phaser.Scene {
         pad.declare(doc.body?.dataset.svButtons || '');
         pad.tip(doc.body?.dataset.svTouchHint || '');
         pad.forward(this.padForward);
-        pad.tab('sys');                       // the session group is on SYSTEM
+        this.mirrorHud();                     // the game's HUD rides the hub's GAME set
         document.body.classList.add('sv-playing');
     }
 
@@ -537,7 +653,7 @@ class HubScene extends Phaser.Scene {
         pad?.declare(this.hubPadSpec);
         pad?.tip('');
         pad?.forward(null);
-        pad?.tab('sys');                      // the hub's only set stays visible
+        this.unmirrorHud();
         document.body.classList.remove('sv-playing');
     }
 
