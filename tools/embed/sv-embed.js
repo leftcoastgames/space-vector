@@ -150,7 +150,11 @@
 
     function arrange() {
         var root = document.querySelector('[data-sv-root]');
-        var rows = Array.prototype.slice.call(document.querySelectorAll('[data-sv-hud]'));
+        // [data-mh-row] rows are the HOST's mirror clones (docs §12) — the
+        // contract never re-parents them: doing so would tear them out of
+        // #sv-hudmirror and orphan them across pad toggles (the stuck-HUD bug)
+        var rows = Array.prototype.slice.call(document.querySelectorAll('[data-sv-hud]'))
+            .filter(function (r) { return !r.hasAttribute('data-mh-row'); });
         var main = document.getElementById('sv-main');
         var joy = document.getElementById('sv-joy');
         var tip = document.getElementById('sv-tip');
@@ -232,8 +236,9 @@
         var hudH = 0;
         var visRows = 0;
         for (var i = 0; i < rows.length; i++) {
+            if (rows[i].hasAttribute('data-mh-row')) continue;   // host mirror clones
             var cs = getComputedStyle(rows[i]);
-            if (cs.display === 'none' || rows[i].offsetHeight === 0) continue;
+            if (cs.display === 'none' || cs.visibility === 'hidden' || rows[i].offsetHeight === 0) continue;
             hudH += rows[i].offsetHeight + parseFloat(cs.marginTop || '0') + parseFloat(cs.marginBottom || '0');
             visRows++;
         }
@@ -275,8 +280,11 @@
             for (var li = 0; li < letterRows.length; li++) {
                 var lr = letterRows[li];
                 // a visible flex item consumes its height PLUS the column gap —
-                // the hosted top row is 0 tall but still costs its gap
-                if (lr && getComputedStyle(lr).display !== 'none') chromeH += lr.offsetHeight + 8;
+                // the hosted top row is 0 tall but still costs its gap.
+                // INVISIBLE rows (hosted: laid out but hidden so the host
+                // mirror can read real styles) cost nothing at all.
+                var lcs = lr ? getComputedStyle(lr) : null;
+                if (lr && lcs.display !== 'none' && lcs.visibility !== 'hidden') chromeH += lr.offsetHeight + 8;
             }
             var availH = Math.max(120, safeH() - chromeH);
             w = availW; h = w / aspect;
@@ -819,7 +827,11 @@
         'body.sv-pad-on #sv-padrow #sv-btnwrap #sv-set-game { display: flex; flex-direction: column;' +
         '                     align-items: stretch; gap: 6px; width: 100%; min-width: 0; min-height: 0;' +
         '                     overflow: hidden; flex: 0 1 auto; }' +
-        '#sv-set-game [data-sv-hud] { width: 100% !important; max-width: 100% !important; margin: 0 !important;' +
+        // width:100% only while the pad is ON (the stacked right column). The
+        // rule must NOT reach the host's mirror clones pad-off — each clone
+        // demanding the full row width is what wrapped them into multiple
+        // letterbox rows (the hub document has no direct-child override).
+        'body.sv-pad-on #sv-set-game [data-sv-hud] { width: 100% !important; max-width: 100% !important; margin: 0 !important;' +
         '                             flex: 0 1 auto; flex-wrap: wrap !important; }' +
         // the frame SET: title · status · page slot · fullscreen · pad — a
         // stacked column in the left block, one row in the letterbox top
@@ -870,9 +882,11 @@
         'body.sv-sides #sv-joywrap { display: none !important; }' +
         // the LETTERBOX rows (pad off): two single-line rows spanning the safe
         // width — the frame set on top (title · status · fullscreen · pad),
-        // the HUD set below, the game fills what is left between them
+        // the HUD set below, the game fills what is left between them. The
+        // vertical padding keeps row children (sliders poke past their row
+        // via center alignment) inside the safe area.
         '#sv-top, #sv-bottom { display: none; flex: 0 0 auto; width: 100%; align-items: center;' +
-        '                      justify-content: center; gap: 4px 14px; min-height: 0; min-width: 0; }' +
+        '                      justify-content: center; gap: 4px 14px; min-height: 0; min-width: 0; padding: 5px 0; }' +
         'body:not(.sv-pad-on) #sv-top, body:not(.sv-pad-on) #sv-bottom { display: flex; }' +
         'body:not(.sv-pad-on) #sv-info { display: none !important; }' +
         'body:not(.sv-pad-on) #sv-bottom #sv-set-game { display: flex !important; }' +
@@ -880,18 +894,28 @@
         'body:not(.sv-pad-on) #sv-bottom #sv-set-game { flex-direction: row; align-items: center; flex-wrap: nowrap !important; }' +
         'body:not(.sv-pad-on) #sv-top #sv-set-frame > * { flex: 0 0 auto; }' +
         'body:not(.sv-pad-on) #sv-frame-extra { display: flex; flex-direction: row; gap: 4px 12px; align-items: center; }' +
-        'body:not(.sv-pad-on) #sv-bottom #sv-set-game > [data-sv-hud] { width: auto !important; max-width: 100%;' +
+        // descendant (not >): the host's mirror clones ride inside #sv-hudmirror
+        // (dissolved below pad-off), so they must take the SAME single-row
+        // styling the page's own rows get
+        'body:not(.sv-pad-on) #sv-bottom #sv-set-game [data-sv-hud] { width: auto !important; max-width: 100%;' +
         '                     margin: 0 !important; flex: 0 1 auto; flex-wrap: nowrap !important; white-space: nowrap; }' +
         // HUD rows that are a single bar (progress / ore) get a bounded basis
-        'body:not(.sv-pad-on) #sv-bottom #sv-set-game > [data-sv-hud]:has(> :only-child) { flex: 1 1 90px; min-width: 48px; max-width: 220px; }' +
+        'body:not(.sv-pad-on) #sv-bottom #sv-set-game [data-sv-hud]:has(> :only-child) { flex: 1 1 90px; min-width: 48px; max-width: 220px; }' +
+        // the host's mirror wrapper dissolves into the letterbox row (pad-off;
+        // pad-on the host page styles it as a stacked column)
+        'body:not(.sv-pad-on) #sv-set-game #sv-hudmirror { display: contents; }' +
         // pad off: the game widget overlays the game area's bottom-right corner
         'body:not(.sv-pad-on) #sv-slot { position: absolute; right: 8px; bottom: 8px; z-index: 12; align-items: flex-end; pointer-events: none; }' +
         'body:not(.sv-pad-on) #sv-slot canvas { pointer-events: auto; }' +
-        // hosted: PURE GAME — frame set, info block and both letterbox rows
-        // hidden; the hub mirrors the GAME set into its own panels
+        // hosted: PURE GAME — frame set and info block hidden outright; the
+        // letterbox rows stay LAID OUT but invisible (absolute, height 0,
+        // visibility hidden) so the host's mirror can still read real
+        // computed styles off them — display:none would report auto sizes
+        // and the clones would fall back to the host's default layout
         'body.sv-hosted { padding: 0 !important; }' +
-        'body.sv-hosted #sv-set-frame, body.sv-hosted #sv-info, body.sv-hosted #sv-top,' +
-        'body.sv-hosted #sv-bottom { display: none !important; }' +
+        'body.sv-hosted #sv-set-frame, body.sv-hosted #sv-info { display: none !important; }' +
+        'body.sv-hosted #sv-top, body.sv-hosted #sv-bottom { position: absolute !important; visibility: hidden !important;' +
+        '                      height: 0 !important; padding: 0 !important; width: 100%; overflow: hidden; pointer-events: none; }' +
         // pad off: every pad surface is hidden (the letterbox replaced them)
         'body:not(.sv-pad-on) #sv-joy, body:not(.sv-pad-on) #sv-btnwrap,' +
         'body:not(.sv-pad-on) #sv-btns, body:not(.sv-pad-on) #sv-tip,' +

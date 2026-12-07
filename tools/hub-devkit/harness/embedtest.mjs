@@ -90,6 +90,10 @@ for (const [vw, vh] of VIEWPORTS) {
             const rows = [...d.querySelectorAll('[data-sv-hud]')];
             const hudSum = rows.reduce((a, e) => a + e.getBoundingClientRect().height, 0);
             const clip = rows.filter((e) => {
+                // invisible rows (hosted frames lay their rows out but hide
+                // them so the host mirror can read real styles) are not
+                // visible chrome — they cannot be "clipped"
+                if (getComputedStyle(e).visibility === 'hidden') return false;
                 const r = e.getBoundingClientRect();
                 return r.top < -1 || r.bottom > w.innerHeight + 1;
             }).map((e) => e.id || e.className);
@@ -177,7 +181,9 @@ for (const [vw, vh] of VIEWPORTS) {
             const d = document.getElementById('hub-frame').contentDocument;
             const top = d.getElementById('sv-top'), bottom = d.getElementById('sv-bottom');
             const rows = [...d.querySelectorAll('[data-sv-hud]')];
-            const gone = (e) => !e.getBoundingClientRect().width && !e.getBoundingClientRect().height;
+            // hosted rows are laid out but invisible (the host mirror reads
+            // real computed styles off them) — "gone" means not visible
+            const gone = (e) => getComputedStyle(e).visibility === 'hidden';
             return { frameRowsGone: rows.every(gone), topH: Math.round(top.getBoundingClientRect().height),
                      botH: Math.round(bottom.getBoundingClientRect().height) };
         });
@@ -239,6 +245,52 @@ for (const [vw, vh] of VIEWPORTS) {
         return { x: f.svPad ? f.svPad.state().x : null, held: f.svPad ? f.svPad.state().held('start') : null, keys: f.__svKeys || 0 };
     });
     await page.evaluate(() => { delete window.__svPadTest; });
+    // v6.1 regression: the mirror must survive pad toggles. The contract's
+    // arrange() re-parents the page's own HUD rows on every toggle — it used
+    // to hoist the HOST's clones out of #sv-hudmirror too, orphaning them
+    // (stuck HUD after END) and stacking a duplicate set on re-open.
+    const frameRows = await page.evaluate(() =>
+        document.getElementById('hub-frame').contentDocument.querySelectorAll('[data-sv-hud]').length);
+    // fidelity: each clone must render at the frame row's height (the clone
+    // carries the game's LAYOUT, not just its colors — a stacked/tall clone
+    // reads as "multiple rows" in the letterbox)
+    const fidelity = await page.evaluate(() => {
+        const f = document.getElementById('hub-frame').contentDocument;
+        const src = [...f.querySelectorAll('[data-sv-hud]')];
+        const dst = [...document.querySelectorAll('#sv-hudmirror > [data-mh-row]')];
+        if (src.length !== dst.length) return { ok: false, n: [src.length, dst.length] };
+        return { ok: src.every((s, i) => Math.abs(s.getBoundingClientRect().height - dst[i].getBoundingClientRect().height) <= 8),
+                 hs: src.map((s) => Math.round(s.getBoundingClientRect().height)) };
+    });
+    const togglePad = () => page.evaluate(() => document.getElementById('sv-pad-toggle').click());
+    const mirrorState = () => page.evaluate(() => {
+        const set = document.getElementById('sv-set-game');
+        const clones = set.querySelectorAll('[data-mh-row]');
+        const inWrapper = set.querySelectorAll('#sv-hudmirror [data-mh-row]').length;
+        return { total: clones.length, inWrapper,
+                 leaked: clones.length - inWrapper,
+                 anyRows: set.querySelectorAll('[data-sv-hud]').length };
+    });
+    await togglePad(); await page.waitForTimeout(350);
+    await togglePad(); await page.waitForTimeout(350);
+    await togglePad(); await page.waitForTimeout(350);
+    const midGame = await mirrorState();
+    // pause → toggle → resume: the paused overlay is another sv-playing-class
+    // consumer around the mirror; the toggle must not disturb it
+    await page.evaluate(() => {
+        document.getElementById('hub-frame').contentWindow.postMessage({ type: 'sv:pause' }, location.origin);
+    });
+    await page.waitForFunction(
+        `document.getElementById('hub-frame').contentWindow.__svPaused === true`, null, { timeout: 5000 },
+    ).catch(() => {});
+    await togglePad(); await page.waitForTimeout(350);
+    const pausedMid = await mirrorState();
+    await page.evaluate(() => {
+        document.getElementById('hub-frame').contentWindow.postMessage({ type: 'sv:resume' }, location.origin);
+    });
+    await page.waitForFunction(
+        `document.getElementById('hub-frame').contentWindow.__svPaused === false`, null, { timeout: 5000 },
+    ).catch(() => {});
     await page.click('#hub-overlay-end');
     await page.waitForTimeout(400);
     const ended = await page.evaluate(() => ({
@@ -247,15 +299,51 @@ for (const [vw, vh] of VIEWPORTS) {
         overlayOpen: document.getElementById('hub-overlay').classList.contains('open'),
         sessionShown: getComputedStyle(document.getElementById('hub-session')).display !== 'none',
     }));
+    // after END: no clone may outlive the game — not in the wrapper, not
+    // orphaned directly in the set, and the wrapper itself must be gone
+    const afterEnd = await page.evaluate(() => ({
+        clones: document.querySelectorAll('#sv-set-game [data-mh-row]').length,
+        wrapper: !!document.getElementById('sv-hudmirror'),
+    }));
+    // re-open: exactly ONE set of clones — never a duplicate stack
+    await page.evaluate(() => {
+        const scene = window.solarDebug.scene();
+        scene.openGame({ id: 'phix', name: 'PHIX', dir: 'phix', hubPath: '/phix/', bestKey: 'phixHighScore',
+                         url: null, kind: 'gas', r: 95, colors: ['#ff00ff', '#ff5500'], seed: 44 });
+    });
+    await page.waitForFunction(`document.getElementById('hub-overlay-state')?.textContent === 'RUNNING'`, null, { timeout: 20000 }).then(() => true).catch(() => false);
+    await page.waitForTimeout(600);
+    const reopened = await mirrorState();
+    // the exact reported vector: pause the game, flip the pad, EXIT while
+    // still paused — nothing may stay behind in the hub's GAME set
+    await page.evaluate(() => {
+        document.getElementById('hub-frame').contentWindow.postMessage({ type: 'sv:pause' }, location.origin);
+    });
+    await page.waitForFunction(
+        `document.getElementById('hub-frame').contentWindow.__svPaused === true`, null, { timeout: 5000 },
+    ).catch(() => {});
+    await togglePad(); await page.waitForTimeout(350);
+    await page.click('#hub-overlay-end');
+    await page.waitForTimeout(400);
+    const endedFromPaused = await page.evaluate(() => ({
+        clones: document.querySelectorAll('#sv-set-game [data-mh-row]').length,
+        wrapper: !!document.getElementById('sv-hudmirror'),
+        playing: document.body.classList.contains('sv-playing'),
+    }));
     const v4ok = open.playing && open.sessionShown && open.sessionInTopRow && open.endInTopRow && open.frameSetInTopRow &&
                  open.title === 'PHIX' && open.state === 'RUNNING' && open.frameInRoot &&
                  JSON.stringify(open.padBtns) === JSON.stringify(['start', 'slow']) && open.flightRowsHidden &&
                  fwd.x === 0.9 && fwd.held === true && fwd.keys > 0 &&
+                 frameRows > 0 && fidelity.ok && midGame.total === frameRows && midGame.inWrapper === frameRows && midGame.leaked === 0 &&
+                 pausedMid.total === frameRows && pausedMid.leaked === 0 &&
                  !ended.playing && !ended.overlayOpen && !ended.sessionShown &&
-                 JSON.stringify(ended.padBtns) === JSON.stringify(['rotl', 'rotr', 'eng', 'fire', 'match', 'ping']);
+                 JSON.stringify(ended.padBtns) === JSON.stringify(['rotl', 'rotr', 'eng', 'fire', 'match', 'ping']) &&
+                 afterEnd.clones === 0 && !afterEnd.wrapper &&
+                 reopened.total === frameRows && reopened.leaked === 0 &&
+                 endedFromPaused.clones === 0 && !endedFromPaused.wrapper && !endedFromPaused.playing;
     if (!v4ok) pass = false;
-    console.log(`  ${v4ok ? 'PASS' : 'FAIL'}  v4 real open path: session group + bare frame + pad hand-off + END restore — ` +
-        `open=${JSON.stringify(open)} fwd=${JSON.stringify(fwd)} ended=${JSON.stringify(ended)}`);
+    console.log(`  ${v4ok ? 'PASS' : 'FAIL'}  v4 real open path: session group + bare frame + pad hand-off + mirror survives pad toggles + pause/END vectors — ` +
+        `open=${JSON.stringify(open)} fwd=${JSON.stringify(fwd)} fidelity=${JSON.stringify(fidelity)} mid=${JSON.stringify(midGame)} pausedMid=${JSON.stringify(pausedMid)} afterEnd=${JSON.stringify(afterEnd)} reopen=${JSON.stringify(reopened)} endFromPaused=${JSON.stringify(endedFromPaused)} ended=${JSON.stringify(ended)}`);
     await page.close();
     errors.length = 0;
 }
@@ -297,7 +385,7 @@ for (const [vw, vh] of TOUCH_VIEWPORTS) {
             const setFrame = d.getElementById('sv-set-frame');
             const ih = window.innerHeight, iw = window.innerWidth;
             const loW = iw * 0.008, hiW = iw * 0.992, loH = ih * 0.008, hiH = ih * 0.992;
-            const outside = [root, ...rows].filter((e) => {
+            const outside = [root, ...rows.filter((e) => getComputedStyle(e).visibility !== 'hidden')].filter((e) => {
                 const r = e.getBoundingClientRect();
                 return r.top < loH - 1 || r.bottom > hiH + 1 || r.left < loW - 1 || r.right > hiW + 1;
             }).map((e) => e.id || e.className || 'el').slice(0, 4);

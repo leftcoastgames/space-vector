@@ -544,6 +544,17 @@ class HubScene extends Phaser.Scene {
         'text-align', 'text-transform', 'text-decoration-color',
         'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
     ];
+    // LAYOUT must be frozen too: a row's children are arranged by the GAME's
+    // stylesheet (e.g. phix stacks stat lines until its flex rule applies) —
+    // without these the clone renders stacked/tall in the hub document and
+    // reads as "multiple rows". Computed values are absolute px, so the clone
+    // keeps the frame's exact proportions; the contract's !important letterbox
+    // rules still govern the row's width/flex inside the hub panels.
+    private static readonly HUD_LAYOUT = [
+        'display', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'gap',
+        'width', 'height', 'min-width', 'max-width', 'flex', 'box-sizing', 'vertical-align',
+        'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'overflow',
+    ];
 
     private mirrorHud(): void {
         const f = this.overlayFrame();
@@ -552,14 +563,23 @@ class HubScene extends Phaser.Scene {
         const set = document.getElementById('sv-set-game');
         if (!doc || !win || !set) return;
         this.unmirrorHud();
+        // self-heal: drop mirror content that a contract re-parent may have
+        // hoisted out of the wrapper — never stack a second copy on top of it
+        set.querySelectorAll('[data-mh-row]').forEach((n) => n.remove());
+        document.getElementById('sv-hudmirror')?.remove();
         const root = document.createElement('div');
         root.id = 'sv-hudmirror';
+        root.dataset.svHudmirror = '1';
         const obs: MutationObserver[] = [];
         const hud = this;
         const freeze = (src: Element, dst: HTMLElement): void => {
             const cs = win.getComputedStyle(src);
             let css = '';
             for (const p of HubScene.HUD_VISUAL) {
+                const v = cs.getPropertyValue(p);
+                if (v) css += p + ':' + v + ';';
+            }
+            for (const p of HubScene.HUD_LAYOUT) {
                 const v = cs.getPropertyValue(p);
                 if (v) css += p + ':' + v + ';';
             }
@@ -630,6 +650,10 @@ class HubScene extends Phaser.Scene {
     private unmirrorHud(): void {
         this.hudMirror?.obs.forEach((o) => o.disconnect());
         this.hudMirror?.root.remove();
+        // orphans: clones the contract may have hoisted out of the wrapper —
+        // they must not outlive the game (the stuck-HUD bug)
+        document.querySelectorAll('#sv-set-game [data-mh-row]').forEach((n) => n.remove());
+        document.getElementById('sv-hudmirror')?.remove();
         this.hudMirror = null;
         this.hudPairs = [];
         this.hudHot.clear();

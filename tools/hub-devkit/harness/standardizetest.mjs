@@ -174,13 +174,38 @@ for (const v of VIEWPORTS) {
                 const framePure = await page.evaluate(() => {
                     const d = document.getElementById('hub-frame').contentDocument;
                     const rows = [...d.querySelectorAll('[data-sv-hud]')];
-                    const gone = rows.every((e) => !e.getBoundingClientRect().width);
+                    const gone = rows.every((e) => getComputedStyle(e).visibility === 'hidden');
                     const root = d.querySelector('[data-sv-root]').getBoundingClientRect();
                     const fr = document.getElementById('hub-frame').getBoundingClientRect();
                     return { gone, fills: Math.abs(root.width - fr.width) < 3 && Math.abs(root.height - fr.height) < 3 };
                 });
                 check(label, padOn, v.name, g, halves, g.fsHalfLeft);
                 ok(framePure.gone && framePure.fills, `${label}: hosted frame is pure game`, JSON.stringify(framePure));
+                // the mirror must render as ONE letterbox row pad-off (the
+                // clones used to wrap into multiple rows — each demanded the
+                // full row width)
+                if (!padOn) {
+                    const single = await page.evaluate(() => {
+                        const rows = [...document.querySelectorAll('#sv-hudmirror [data-sv-hud]')];
+                        if (rows.length === 0) return { ok: false, n: 0 };
+                        // one ROW = vertical centers aligned (the row centers
+                        // items of differing heights, e.g. volume sliders) and
+                        // every clone inside #sv-bottom's box
+                        const centers = rows.map((e) => {
+                            const r = e.getBoundingClientRect();
+                            return r.top + r.height / 2;
+                        });
+                        const spread = Math.max(...centers) - Math.min(...centers);
+                        const bot = document.getElementById('sv-bottom').getBoundingClientRect();
+                        const inside = rows.every((e) => {
+                            const r = e.getBoundingClientRect();
+                            return r.top >= bot.top - 2 && r.bottom <= bot.bottom + 2;
+                        });
+                        return { ok: (rows.length === 1 || spread <= 3) && inside,
+                                 n: rows.length, spread: Math.round(spread), botH: Math.round(bot.height) };
+                    });
+                    ok(single.ok, `${label}: hosted mirror is ONE letterbox row`, JSON.stringify(single));
+                }
                 await page.evaluate(() => document.getElementById('hub-overlay-end').click());
                 await page.waitForTimeout(400);
             } catch (e) {

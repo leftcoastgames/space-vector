@@ -461,10 +461,10 @@ pad OFF (letterbox)           TOUCH portrait (pad on)      TOUCH / revealed land
   (fire at the reticle) and its START now actually works (v2 declared it; nothing
   read it); phix confirms START/GAME OVER/NEXT LEVEL with SPACE/ENTER.
 - **Info block (`#sv-info`) + game widget (`#sv-slot`)**: the left/right mirror
-  pair of standard regions. The info block is the tabbed pair of sets (above);
-  the hub's chrome rows (SOI • speed line, FAST TRAVEL, GAME LIST and — while a
+  pair of standard regions. The info block holds the SYSTEM set; the hub's
+  chrome rows (SOI • speed line, FAST TRAVEL, GAME LIST and — while a
   game is open — the session group: game name, state, END — BACK TO FLIGHT,
-  plus the parked-game chip) live in its SYSTEM tab's `#sv-frame-extra` slot.
+  plus the parked-game chip) live in its `#sv-frame-extra` slot.
   The widget owns game visuals (the hub's minimap); pad-off it overlays the
   game area's bottom-right corner, so the minimap never moves.
 - **Hosted games (`?svframe=1`)**: while the hub shows a game, the frame renders
@@ -477,7 +477,15 @@ pad OFF (letterbox)           TOUCH portrait (pad on)      TOUCH / revealed land
   `data-sv-buttons` into the GENESIS grid, `svPad.forward()` mirrors every
   local joystick/button change and `svPad.remote()` applies it in the frame
   (held buttons synthesize their declared keys there, exactly like a local
-  pad). END restores the flight pad and drops the mirror.
+  pad). END restores the flight pad and drops the mirror. **The host owns the
+  mirror**: clones carry `data-mh-row` and live inside `#sv-hudmirror`, which
+  dissolves into the letterbox row pad-off (`display: contents`) — the
+  contract never re-parents a `data-mh-row` row (doing so orphans clones
+  across pad toggles) and `unmirrorHud()` sweeps any stray clone from the
+  set, so the HUD can neither get stuck after END nor stack duplicates. The
+  lifecycle vectors are regression-tested (embedtest v4): pad toggles
+  mid-game, pause → toggle → resume → END, and pause → toggle → END-while-
+  paused must all leave the GAME set empty afterwards.
 - **Hub chips → info block rows**: `{SOI} • {velocity}` (top of the block),
   FAST TRAVEL (opens the menu — rows and the button are tappable), GAME LIST,
   FULLSCREEN. Hidden while a game is open: the flight rows (the scene is
