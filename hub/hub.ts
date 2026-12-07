@@ -23,6 +23,9 @@ import { HubSound } from './sound.js';
 import { SHIP_COLORS, nameAt, randomName } from './names.js';
 import type { DebugState, PerfSummary } from './page.js';
 
+/** One frame of forwarded pad state (hub pad → hosted game's svPad.remote). */
+type SvPadMirror = { x: number; y: number; held: Record<string, boolean> };
+
 /** Temporary ESC-chain diagnostics (phase-2 overlay debugging). */
 function escLog(msg: string): void {
     const w = window as unknown as { __escLog?: string[] };
@@ -230,22 +233,24 @@ class HubScene extends Phaser.Scene {
         for (let i = 0; i < n; i++) this.ghosts.push(makeGhost(i, t0));
 
         this.buildMenu();
-        // the reserved slot (docs §12): the minimap lives above the buttons
-        // while the pad is on; back to its fixed corner when the pad is off.
-        // sv:pad fires from the contract's applyVisibility — after this module
-        // executes (deferred) and before/with DOMContentLoaded.
-        const mmSlot = (): void => {
-            const mm = document.getElementById('minimap');
-            if (!mm) return;
-            const slot = document.getElementById('sv-slot');
-            if (document.body.classList.contains('sv-pad-on') && slot) slot.appendChild(mm);
-            else document.body.appendChild(mm);
+        // the contract builds #sv-info (the info block) and #sv-slot (the game
+        // widget) and positions them per mode — above the joystick / flanking
+        // the game with the pad on, corner panels of the game area with it off
+        // (create() runs after the contract's DOMContentLoaded init, so both
+        // exist). The chrome moves in once and stays put; the minimap lives in
+        // the widget permanently.
+        const toInfo = (id: string): void => {
+            const el = document.getElementById(id);
+            const host = document.getElementById('sv-info');
+            if (el && host) host.appendChild(el);
         };
-        mmSlot();
-        document.addEventListener('sv:pad', mmSlot);
-        // the SOI chip opens the fast-travel menu — the touch path's way in
-        // (rows and the FAST TRAVEL button are ordinary tappable elements)
-        document.getElementById('hub-soi')?.addEventListener('click', (): void => {
+        ['hub-session', 'hub-soi-line', 'hub-fast', 'hub-list', 'hub-fs', 'hub-paused'].forEach(toInfo);
+        const mm = document.getElementById('minimap');
+        const slot = document.getElementById('sv-slot');
+        if (mm && slot) slot.appendChild(mm);
+        // the FAST TRAVEL button is the touch path into the menu (rows and the
+        // FAST TRAVEL button are ordinary tappable elements)
+        document.getElementById('hub-fast')?.addEventListener('click', (): void => {
             if (!this.stationOpen) this.toggleMenu();
         });
         this.buildStationPanel();
@@ -503,6 +508,37 @@ class HubScene extends Phaser.Scene {
         try { f.contentWindow?.postMessage({ type }, location.origin); } catch (e) { /* cross-origin guard */ }
     }
 
+    // ---- pad hand-off: while a game is open, the hub's pad BECOMES that
+    // game's pad. The frame runs the same contract with ?svframe=1 (bare: no
+    // pad of its own, HUD overlaid in its corner); its declared buttons are
+    // adopted into the hub's GENESIS grid, and every local joystick/button
+    // change is forwarded into the frame through svPad.remote(). On end the
+    // flight pad is restored.
+    private readonly hubPadSpec: string = document.body.dataset.svButtons || '';
+    private readonly padForward = (s: SvPadMirror): void => {
+        const g = this.overlayFrame()?.contentWindow as unknown as { svPad?: { remote(s: SvPadMirror): void } } | null;
+        try { g?.svPad?.remote(s); } catch (e) { /* frame navigated away */ }
+    };
+
+    private adoptGamePad(): void {
+        const f = this.overlayFrame();
+        const doc = f?.contentDocument;
+        const pad = window.svPad;
+        if (!doc || !pad) return;
+        pad.declare(doc.body?.dataset.svButtons || '');
+        pad.tip(doc.body?.dataset.svTouchHint || '');
+        pad.forward(this.padForward);
+        document.body.classList.add('sv-playing');
+    }
+
+    private restoreHubPad(): void {
+        const pad = window.svPad;
+        pad?.declare(this.hubPadSpec);
+        pad?.tip('');
+        pad?.forward(null);
+        document.body.classList.remove('sv-playing');
+    }
+
     /** The overlay bar badge + the parked-game chip: the pause state is always visible. */
     private setOverlayState(state: 'loading' | 'running' | 'paused' | 'failed'): void {
         const badge = document.getElementById('hub-overlay-state');
@@ -636,12 +672,12 @@ class HubScene extends Phaser.Scene {
         this.snd.quiet();                     // the loops must not hum under the game
         const f = this.overlayFrame();
         if (!f) return;
-        const bar = document.getElementById('hub-overlay-title');
-        if (bar) bar.textContent = b.name;
+        const title = document.getElementById('hub-overlay-title');
+        if (title) title.textContent = b.name;
         this.setOverlayState('running');
         const url = new URL(f.src, location.origin);
         if (url.pathname !== b.hubPath) {     // fresh boot: LOADING until sv:ready
-            f.src = b.hubPath;
+            f.src = b.hubPath + '?svframe=1';  // hosted: the frame renders bare
             this.overlayBooted = null;
             this.setOverlayState('loading');
             window.clearTimeout(this.bootTimer);
@@ -653,6 +689,10 @@ class HubScene extends Phaser.Scene {
         } else {
             this.setOverlayState('running');  // same game resumes in place
         }
+        // the hub's pad becomes the game's pad — adopted now (resume in place)
+        // and again after a fresh boot's load (the frame document is new)
+        this.adoptGamePad();
+        f.addEventListener('load', (): void => this.adoptGamePad(), { once: true });
         f.addEventListener('load', (): void => {
             try { f.contentWindow?.focus(); } catch (e) { /* same-origin always fine */ }
             f.focus();
@@ -671,6 +711,7 @@ class HubScene extends Phaser.Scene {
         this.overlayPaused = true;
         this.setOverlayState('paused');
         this.snd.duck(false);
+        this.restoreHubPad();                 // the flight pad back (the player flies home)
         this.input2.setInputLocked(false);
         window.focus();                       // flight keys answer the same frame
         this.toast(`PAUSED — ${this.overlayGame.name} — FIRE TO RESUME`);
@@ -688,6 +729,7 @@ class HubScene extends Phaser.Scene {
         this.disarmEnd();
         this.setOverlayState('paused');   // chip hidden: no game
         this.snd.duck(false);
+        this.restoreHubPad();                 // the flight pad back
         this.input2.setInputLocked(false);
         const f = this.overlayFrame();
         if (f) f.src = 'about:blank';         // teardown: a later FIRE boots fresh
@@ -934,6 +976,7 @@ class HubScene extends Phaser.Scene {
                 this.disarmEnd();
                 this.input2.setInputLocked(true);
                 this.snd.duck(true);
+                this.adoptGamePad();                // the pad is the game's again
                 this.postToGame('sv:resume');
                 this.focusGame();                   // contract: no click to retake control
                 this.toast(`RESUMED — ${b.name}`);

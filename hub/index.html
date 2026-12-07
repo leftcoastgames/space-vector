@@ -9,24 +9,37 @@
                font-family: 'Courier New', monospace; color: #c9d1d9; }
   #game-container { position: relative; }
   canvas { display: block; }
-  /* title + chips live INSIDE the 4:3 root: identical placement on every
-     device, and they never collide with the pad zones (which live outside) */
-  #hub-soi { position: absolute; top: 10px; left: 14px; z-index: 12; text-align: left;
-             background: rgba(5,10,16,.55); border: 1px solid #1c2c3c; border-radius: 6px;
-             color: #7a9bbd; font-family: inherit; font-size: 11px; letter-spacing: 1px;
-             line-height: 1.7; padding: 5px 10px; cursor: pointer; }
-  #hub-soi:hover, #hub-soi:active { color: #00ffcc; border-color: #2a4a66; }
-  #hub-soi .soi-cta { display: block; color: #5a82aa; }
-  #hub-soi:hover .soi-cta, #hub-soi:active .soi-cta { color: #00ffcc; }
-  #hub-list { position: absolute; bottom: 12px; left: 14px; font-size: 11px; letter-spacing: 1px;
-              color: #7a9bbd; text-decoration: none; z-index: 12;
-              background: rgba(5,10,16,.55); border: 1px solid #1c2c3c; border-radius: 6px; padding: 5px 10px; }
-  #hub-list:hover { color: #00ffcc; border-color: #2a4a66; }
-  #hub-fs { position: absolute; top: 10px; right: 14px; z-index: 12;
-            background: rgba(5,10,16,.55); border: 1px solid #1c2c3c; border-radius: 6px;
-            color: #7a9bbd; font-family: inherit; font-size: 11px; letter-spacing: 1px;
-            padding: 5px 10px; cursor: pointer; }
-  #hub-fs:hover, #hub-fs:active { color: #00ffcc; border-color: #2a4a66; }
+  /* title + info block: the CONTRACT builds #sv-info (left mirror of the game
+     widget) and hub.ts reparents these rows into it — in the pad arrangements
+     the block rides above the joystick; pad-off it is a top-left corner panel
+     of the game area. Rows keep the chip look; buttons re-enable their own
+     pointer events (the block itself is click-through). */
+  #sv-info { gap: 6px; }
+  #sv-info #hub-soi-line, #sv-info #hub-fast, #sv-info #hub-list, #sv-info #hub-fs,
+  #sv-info #hub-session, #sv-info #hub-paused {
+    background: rgba(5,10,16,.55); border: 1px solid #1c2c3c; border-radius: 6px;
+    color: #7a9bbd; font-family: inherit; font-size: 11px; letter-spacing: 1px;
+    padding: 6px 10px; }
+  #hub-soi-line { text-align: left; line-height: 1.7; }
+  #hub-soi-line b { color: #7dffb0; font-weight: normal; }
+  #hub-fast, #hub-list, #hub-fs { text-align: left; cursor: pointer; }
+  #hub-fast:hover, #hub-fast:active, #hub-list:hover, #hub-fs:hover, #hub-fs:active { color: #00ffcc; border-color: #2a4a66; }
+  /* session group: game name + state + END, shown only while a game is open */
+  #hub-session { display: none; flex-direction: column; gap: 6px; }
+  body.sv-playing #hub-session { display: flex; }
+  body.sv-playing #hub-soi-line, body.sv-playing #hub-fast, body.sv-playing #hub-list { display: none; }
+  body.sv-playing #hub-controls { display: none; }
+  body.sv-playing #minimap { display: none !important; }
+  #hub-session .sess-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #hub-overlay-title { font-size: 12px; letter-spacing: 2px; color: #00ffcc; }
+  #hub-overlay-state { font-size: 12px; letter-spacing: 2px; }
+  #hub-overlay-state.running { color: #7dffb0; }
+  #hub-overlay-state.loading { color: #7a9bbd; }
+  #hub-overlay-state.paused { color: #ffb347; }
+  #hub-overlay-state.failed { color: #ff6b6b; }
+  #hub-overlay-end { background: #0a141e; color: #7a9bbd; border: 1px solid #1c2c3c; font-family: inherit;
+                     font-size: 12px; letter-spacing: 1px; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+  #hub-overlay-end:hover { color: #ff6b6b; border-color: #ff6b6b; }
   #hub-controls { position: fixed; top: 64px; right: 20px; text-align: right; z-index: 12;
                   pointer-events: none; font-size: 13px; letter-spacing: 1px;
                   transition: opacity .4s; }
@@ -34,10 +47,10 @@
   #hub-controls div { color: #c9d1d9; margin: 5px 0; transition: opacity .35s; }
   #hub-controls div.gone { opacity: 0; }
   #hub-controls b { color: #00ffcc; }
-  #minimap { position: fixed; right: 14px; bottom: 14px; width: 170px; height: 170px; z-index: 10;
-             cursor: pointer; }
-  /* in the contract's reserved slot: fluid, square, above the buttons */
-  #sv-slot #minimap { position: static; width: 100%; max-width: 170px; height: auto; aspect-ratio: 1 / 1; }
+  #minimap { position: fixed; right: 14px; bottom: 14px; z-index: 10; cursor: pointer; }
+  /* in the contract's game widget: fluid, square, shrinks with the block */
+  #sv-slot #minimap { position: static; width: auto; max-width: 100%; height: auto;
+                      max-height: 100%; aspect-ratio: 1 / 1; }
   #hub-sunalert { position: fixed; left: 50%; top: 18%; transform: translateX(-50%);
                   color: #ff4444; font-size: 15px; letter-spacing: 3px;
                   display: none; z-index: 20; pointer-events: none; }
@@ -48,6 +61,26 @@
                border: 1px solid #1c4a42; padding: 8px 18px; border-radius: 6px;
                opacity: 0; transition: opacity .3s; z-index: 20; pointer-events: none; }
   #hub-toast.show { opacity: 1; }
+  /* persistent parked-game chip: shown in the info block while a game is
+     paused (the overlay itself is hidden) — always tells you what is parked,
+     how to resume it, and offers END without flying back */
+  #hub-paused { display: none; align-items: center; gap: 10px;
+                border-color: #7a5a20; background: rgba(26,20,8,.92);
+                color: #ffb347; }
+  #hub-paused.show { display: flex; flex-wrap: wrap; }
+  #hub-paused b { color: #ffd28a; }
+  #hub-paused span { color: #c9d1d9; font-size: 12px; }
+  #hub-paused.confirm { border-color: #8a3030; color: #ff6b6b; }
+  #hub-paused.confirm b { color: #ff9b9b; }
+  #hub-paused-end { background: #1a1408; color: #ffb347; border: 1px solid #7a5a20; font-family: inherit;
+                    font-size: 12px; letter-spacing: 1px; padding: 4px 10px; border-radius: 5px; cursor: pointer; }
+  #hub-paused-end:hover { color: #ff6b6b; border-color: #ff6b6b; }
+  /* the overlay IS the game area: it fills the 4:3 root exactly — no bar, the
+     game gets every pixel; the frame around it (info block, widget, pad)
+     stays visible and usable */
+  #hub-overlay { display: none; position: absolute; inset: 0; z-index: 10; background: #050a10; }
+  #hub-overlay.open { display: block; }
+  #hub-frame { width: 100%; height: 100%; border: 0; background: #050a10; }
   #hub-menu { position: fixed; top: 0; left: 0; height: 100%; width: 340px;
               background: rgba(5, 10, 16, 0.94); border-right: 1px solid #1c2c3c;
               transform: translateX(-100%); transition: transform .2s ease-out; z-index: 30;
@@ -104,20 +137,6 @@
   #hub-station button.act.numero { color: #ffd76e; border-color: #ffd76e; }
   #hub-station button.act.numero:hover { background: #ffd76e; color: #050a10; }
   #fatal { display: none; position: fixed; inset: 0; background: #050a10; z-index: 99; padding: 48px; }
-  #hub-overlay { display: none; position: fixed; inset: 0; z-index: 35; background: #050a10;
-                 flex-direction: column; }
-  #hub-overlay.open { display: flex; }
-  #hub-overlay-bar { height: 36px; display: flex; align-items: center; justify-content: space-between;
-                     padding: 0 14px; background: #0a141e; border-bottom: 1px solid #1c2c3c; }
-  #hub-overlay-title { font-size: 12px; letter-spacing: 2px; color: #00ffcc; }
-  #hub-overlay-state { font-size: 12px; letter-spacing: 2px; }
-  #hub-overlay-state.running { color: #7dffb0; }
-  #hub-overlay-state.loading { color: #7a9bbd; }
-  #hub-overlay-state.paused { color: #ffb347; }
-  #hub-overlay-state.failed { color: #ff6b6b; }
-  #hub-overlay-end { background: #0a141e; color: #7a9bbd; border: 1px solid #1c2c3c; font-family: inherit;
-                     font-size: 12px; letter-spacing: 1px; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
-  #hub-overlay-end:hover { color: #ff6b6b; border-color: #ff6b6b; }
   /* persistent parked-game chip: shown over the HUB while a game is paused
      (the overlay itself is hidden) — always tells you what is parked, how to
      resume it, and offers END without flying back */
@@ -144,12 +163,12 @@
 </head>
 <body data-sv-game="hub" data-sv-keys="off" data-sv-buttons="rotl:ROT L:Q,rotr:ROT R:E,eng:ENG:SHIFT,fire:FIRE:SPACE,match:MATCH:T,ping:PING:R">
 <div id="game-container" data-sv-root data-sv-aspect="4/3">
-  <button id="hub-soi" type="button" title="open the fast-travel menu">
-    <span id="hub-hud-speed">0 px/s</span>
-    <span class="soi-cta">Click/Tap Here for Fast Travel</span>
-  </button>
-  <a id="hub-list" href="#" onclick="return simpleList(event)">Click/Tap Here for a Game List</a>
-  <button id="hub-fs" type="button" title="toggle fullscreen">FULLSCREEN</button>
+  <!-- the game overlay IS the game area: it fills this 4:3 root exactly (no
+       bar — the game gets every pixel); the info block + widget + pad around
+       it stay visible and usable -->
+  <div id="hub-overlay">
+    <iframe id="hub-frame" src="about:blank"></iframe>
+  </div>
 </div>
 <noscript>
   <div style="position: fixed; inset: 0; background: #050a10; color: #c9d1d9; padding: 48px; z-index: 99; font-family: 'Courier New', monospace;">
@@ -161,6 +180,28 @@
 
 <div id="hub-controls"></div>
 <canvas id="minimap" width="170" height="170"></canvas>
+
+<!-- the info block's rows: hub.ts reparents these into the contract's
+     #sv-info (the left mirror of the game widget) once the contract has built
+     it — hidden here so they never flash at body level before that -->
+<div hidden>
+  <div id="hub-soi-line"><span id="hub-hud-speed">DEEP SPACE • 0 px/s</span></div>
+  <button id="hub-fast" type="button" title="open the fast-travel menu">FAST TRAVEL</button>
+  <a id="hub-list" href="#" onclick="return simpleList(event)">GAME LIST</a>
+  <button id="hub-fs" type="button" title="toggle fullscreen">FULLSCREEN</button>
+  <div id="hub-session">
+    <div class="sess-row">
+      <span id="hub-overlay-title">GAME</span>
+      <span id="hub-overlay-state" class="running">RUNNING</span>
+    </div>
+    <button id="hub-overlay-end" title="end the game and return to flight">END — BACK TO FLIGHT</button>
+  </div>
+  <div id="hub-paused">
+    <span><b id="hub-paused-name">GAME</b> PAUSED</span>
+    <span id="hub-paused-hint">FIRE ON THE PLANET TO RESUME</span>
+    <button id="hub-paused-end" title="end the parked game and clear this">END</button>
+  </div>
+</div>
 
 <div id="hub-sunalert">SOLAR PROXIMITY</div>
 <div id="hub-toast"></div>
@@ -184,19 +225,6 @@
   <button class="act" id="st-close">BACK TO FLIGHT</button>
 </div>
 
-<div id="hub-overlay">
-  <div id="hub-overlay-bar">
-    <span id="hub-overlay-title">GAME</span>
-    <span id="hub-overlay-state" class="running">RUNNING</span>
-    <button id="hub-overlay-end" title="end the game and return to flight">END — BACK TO FLIGHT</button>
-  </div>
-  <iframe id="hub-frame" src="about:blank"></iframe>
-</div>
-<div id="hub-paused">
-  <span><b id="hub-paused-name">GAME</b> PAUSED</span>
-  <span id="hub-paused-hint">FIRE ON THE PLANET TO RESUME</span>
-  <button id="hub-paused-end" title="end the parked game and clear this">END</button>
-</div>
 <div id="fatal">
   <h1>SOLAR SYSTEM UNAVAILABLE</h1>
   <p id="fatal-why" style="color:#7a9bbd;font-size:13px"></p>

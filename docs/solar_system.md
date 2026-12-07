@@ -375,7 +375,7 @@ only-phix-loads routing, HUD rows clipped by the hub bar, an 800 px canvas in a
 
 | Clause | Game declares | sv-embed.js provides |
 |---|---|---|
-| Layout | `data-sv-root data-sv-aspect="4/3"`, HUD rows `data-sv-hud` | the whole arcade is **4:3**: the root is sized to the largest 4:3 box inside the **safe area** (1% of the window per side) minus the measured HUD — converging on real overflow, re-fitting on body resize and twice after first paint (the observer watches `document.body`; `documentElement` never changes and `document.body` is null at head time — both bit us) |
+| Layout | `data-sv-root data-sv-aspect="4/3"`, HUD rows `data-sv-hud` | the whole arcade is **4:3**: the root is sized to the largest 4:3 box inside the **safe area** (1% of the window per side) — converging on real overflow, re-fitting on body resize and twice after first paint (the observer watches `document.body`; `documentElement` never changes and `document.body` is null at head time — both bit us). v4: every HUD row lives in the contract's **info block** (`#sv-info`, the left mirror of the **game widget** `#sv-slot`) — pad arrangements ride it above the joystick; pad-off it is a top-left corner panel of the game area (the widget a bottom-right one), so **nothing is ever laid out above the game** |
 | Boot | `<body data-sv-game="…">`, sets `window.gameLoaded` | polls and posts `sv:ready {game}`; posts `sv:fatal` only when a `[data-sv-fatal]` element is **marked** (`dataset.svFatal='1'` by `showFatalError`) — a loading label alone is not an error |
 | Pause | `window.svGame` | `sv:pause`/`sv:resume`: loop sleep/wake, scenes via ScenePlugin, and **suspend/resume of every registered AudioContext** (`svGame.sound.context` + private ones in `window.svAudioContexts` — Platinum Belt registers its own; Phaser's manager is gesture-locked, the raw context follows the hub's gesture) |
 | Scores | `window.svScore(n)` helper (direct posts keep working) | hub keeps a top-10 `YOU` history per game (`solar.scores.<id>`, seeded from the game's best) shown on the **planet board** — a scale-free DAILY/YOU panel beside the selected planet; `DAILY` fills with `hubd` (phase 3); the ESC menu meta is flight info only |
@@ -413,20 +413,20 @@ only) and is shared hub ↔ games (same origin). Gamepad input works while hidde
 ```text
 TOUCH portrait (h > w)        TOUCH / revealed landscape   DESKTOP (pad hidden)
 +----------------+            +------+ +--------------+   +----------------+
-| game,          | width-fit  | HUD  | | game,        |   | game fitted to |
-| TOP            |            | rows | | height-fit,  |   | the full window|
-+----------------+            +------+ | centered     |   +----------------+
-| HUD rows       |            | joy  | +--------------+
-| (under game)   |            | zone |        | buttons
-+------+ +------+            +------+        | (GENESIS grid,
-| joy  | | tip +|            right column    | 1 2 5 / 3 4 6 / 7 8 9)
-| zone | | btns |            left column
-| (L)  | | (R)  |
-+------+ +------+
-  pad band under the game      sides flanking the game
+| game,          | width-fit  | info | | game,        |   | game fills the |
+| TOP            |            | rows | | height-fit,  |   | window; info   |
++----------------+            | (in  | | centered     |   | block top-left |
+| info | widget  |            | the  | +--------------+   | corner, widget |
+| above joy      |            | left | | buttons      |   | bottom-right — |
+| |    |         |            | col  | | (GENESIS     |   | the blocks are |
+| joy  | tip+btns|            +------+ |  grid)       |   | corner panels  |
+| (L)  | (R)     |            right column    | 1 2 5 / 3 4 6 / 7 8 9)
++------+ +------+            left column             | of the game    |
+  band as a 2x2: [info | widget] over        sides flanking the game
+  [joystick | tip + buttons]
 ```
 
-- **One shared pad module** (`sv-embed.js` v3 — the same file games embed): the hub
+- **One shared pad module** (`sv-embed.js` v4 — the same file games embed): the hub
   includes it too; its flight consumes the analog `svPad` state + GENESIS button
   holds (ENG hold, FIRE/PING/MATCH edges). `data-sv-keys="off"` on the hub — no
   synthetic keys there, so the fast-travel menu arrows stay keyboard-only. One
@@ -448,15 +448,30 @@ TOUCH portrait (h > w)        TOUCH / revealed landscape   DESKTOP (pad hidden)
   at the crosshair, which the right stick or last tap moves); PeriLune reads FIRE
   (fire at the reticle) and its START now actually works (v2 declared it; nothing
   read it); phix confirms START/GAME OVER/NEXT LEVEL with SPACE/ENTER.
-- **Reserved slot** (`#sv-slot`): the standard region ABOVE the tip + buttons
-  (both pad arrangements) where a page may reparent compact elements — the hub's
-  minimap is the first occupant (`sv:pad` events tell the page when to move it;
-  pad off → it returns to its fixed corner). Hidden when empty or pad-off.
-- **Hub chips** (anchored inside the 4:3 root, identical on every device): top-left
-  = `{SOI} • {velocity}` + "Click/Tap Here for Fast Travel" (opens the menu — rows
-  and FAST TRAVEL are tappable); bottom-left = "Click/Tap Here for a Game List".
-  The hub pad is ROT L/ROT R + ENG/FIRE/MATCH/PING (rotation via `held()` — the
-  hub consumes no synthetic keys).
+- **Info block (`#sv-info`) + game widget (`#sv-slot`)**: the left/right mirror
+  pair of standard regions. The info block owns EVERY persistent text (each
+  game's `data-sv-hud` rows; the hub's SOI • speed line, FAST TRAVEL, GAME
+  LIST, FULLSCREEN, and — while a game is open — the session group: game name,
+  LOADING/RUNNING/PAUSED state, END — BACK TO FLIGHT, plus the parked-game
+  chip). The widget owns game visuals (the hub's minimap). In the pad
+  arrangements the info block rides above the joystick and the widget above
+  the buttons; pad-off both become corner panels OF the game area (info
+  top-left, widget bottom-right). The block is click-through
+  (`pointer-events: none`) — buttons, links, inputs and canvases re-enable
+  their own.
+- **Hosted games (`?svframe=1`)**: while the hub shows a game, the overlay
+  fills the 4:3 root EXACTLY — the 36 px bar is gone and the game gets every
+  pixel. The frame runs the same contract in hosted mode: no pad, no toggle,
+  no safe-area inset, its HUD rows overlaid on the game's top-right corner
+  (the hub's info block owns the top-left). The hub's pad BECOMES the game's
+  pad: `svPad.declare()` adopts the game's own `data-sv-buttons` into the
+  GENESIS grid, `svPad.forward()` mirrors every local joystick/button change
+  and `svPad.remote()` applies it in the frame (held buttons synthesize their
+  declared keys there, exactly like a local pad). END restores the flight pad.
+- **Hub chips → info block rows**: `{SOI} • {velocity}` (top of the block),
+  FAST TRAVEL (opens the menu — rows and the button are tappable), GAME LIST,
+  FULLSCREEN. Hidden while a game is open: the flight rows (the scene is
+  parked), the list (would abandon it) and the minimap.
 - **Planet banner** (replaces the old full-screen SPACE / TAP overlay): copy ON the
   prompt body, constant screen size, tracks it — `Fire to customize your ship`
   (station), `FIRE to PLAY {NAME}` (playable), `{NAME} COMING SOON` (soon, named),

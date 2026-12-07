@@ -1,4 +1,4 @@
-// sv-embed.js — the Solar System game embed contract, v3.
+// sv-embed.js — the Solar System game embed contract, v4.
 // Stamped verbatim into every game deploy AND the hub by tools/build.mjs (the
 // copies must stay byte-identical); a page includes it from <head>:
 //   <script src="sv-embed.js"></script>
@@ -8,19 +8,24 @@
 //     <div data-sv-hud>…DOM HUD row…</div>
 //     <div data-sv-root data-sv-aspect="4/3">…Phaser parent…</div>
 //
-// What it provides (docs/solar_system.md §11.1 v3, §12):
+// What it provides (docs/solar_system.md §11.1 v4, §12):
 //   LAYOUT   — 4:3 games: data-sv-root is the largest 4:3 box inside the SAFE
 //              AREA (1% of the window per side), arranged by mode (coarse
-//              pointer + orientation; the pad can be revealed on desktop too):
-//                portrait pad     game TOP width-fit, HUD rows UNDER it, pad
-//                                 band under that — joystick bottom-LEFT
-//                                 quadrant, buttons bottom-RIGHT quadrant
-//                landscape pad    HUD rows + joystick LEFT column, game
-//                                 centered height-fit, touch tip + buttons
-//                                 RIGHT column — nothing above the game
-//                desktop, pad off game fills the safe area, HUD above (classic)
-//              The hub (no data-sv-root) keeps its full-bleed canvas; the pad
-//              is a fixed overlay in the same quadrants/columns.
+//              pointer + orientation; the pad can be revealed on desktop too).
+//              EVERY persistent text (data-sv-hud rows) lives in the INFO
+//              BLOCK (#sv-info — the left mirror of the game widget), so the
+//              game scene is never crowded by layout:
+//                pad off (stack)  game fills the safe area; #sv-info is a
+//                                 top-left corner panel of the game area,
+//                                 #sv-slot a bottom-right one (the hub's
+//                                 minimap never moves)
+//                portrait pad     game TOP width-fit, then the pad band as a
+//                                 2x2: [info | widget] over [joystick | tip
+//                                 + buttons]
+//                landscape pad    [info | game | widget] over [joystick |
+//                                 game | tip + buttons] — game height-fit,
+//                 (and desktop      nothing above it
+//                 pad revealed)
 //   PAD      — universal controls in a GENESIS grid: 3 across × 3 down,
 //              filled 1 2 5 / 3 4 6 / 7 8 9, unused slots hidden. Buttons are
 //              declared `id:LABEL[:KEY]` — while held, KEY is dispatched as a
@@ -44,6 +49,11 @@
 //   HANDSHAKE— posts sv:ready {game} once window.gameLoaded is true; posts
 //              sv:fatal {message} when a marked [data-sv-fatal] element gets
 //              text (dataset.svFatal='1' — a loading label is not an error).
+//   HOSTED   — a page loaded with ?svframe=1 (the hub's game overlay) renders
+//              bare: no pad, no toggle, no safe-area inset, HUD rows overlaid
+//              on the game's top-right corner. The host drives input via
+//              svPad.remote(), re-declares the grid via svPad.declare(), and
+//              mirrors local input out through the svPad.forward() hook.
 //   SCORES   — window.svScore(n): posts sv:score to the hub.
 // ESC never reaches the game: the hub captures it on both windows.
 (function () {
@@ -56,19 +66,27 @@
     if (embed) document.documentElement.classList.add('sv-embed');
 
     var touch = window.matchMedia('(pointer: coarse)').matches || /[?&]touch/.test(location.search);
+    // hosted mode (?svframe=1): the hub frame owns the pad, the info block and
+    // the game widget — this document renders ONLY the game. No pad, no
+    // toggle, no safe-area inset (the host frame supplies the margins); the
+    // HUD rows overlay the game's top-right corner; input arrives from the
+    // host through svPad.remote().
+    var hosted = /[?&]svframe=1/.test(location.search);
 
     // ---- pad visibility: auto = touch only; on/off override (localStorage) --
     var padPref = 'auto';
     try { padPref = localStorage.getItem('sv.pad') || 'auto'; } catch (e) { /* storage off */ }
     function padOn() {
+        if (hosted) return false;   // the host frame owns the pad
         if (padPref === 'on') return true;
         if (padPref === 'off') return false;
         return touch;
     }
 
-    // ---- safe area: 1% of the window on every side -------------------------
-    function safeW() { return window.innerWidth * 0.98; }
-    function safeH() { return window.innerHeight * 0.98; }
+    // ---- safe area: 1% of the window on every side (none when hosted — the
+    // host frame already supplies the margins) -------------------------------
+    function safeW() { return window.innerWidth * (hosted ? 1 : 0.98); }
+    function safeH() { return window.innerHeight * (hosted ? 1 : 0.98); }
 
     // ---- synthetic keyboard (docs §12: one pad, every key scheme) ----------
     // Real KeyboardEvent objects with keyCode/which defined (Phaser's Key
@@ -118,11 +136,13 @@
     }
 
     // ---- layout ------------------------------------------------------------
-    // Arrangements (docs §12): 'stack' = HUD above game, pad off (desktop
-    // classic) · 'top' = game top width-fit, HUD under, pad band under that
-    // (portrait: joystick bottom-LEFT quadrant, buttons bottom-RIGHT) ·
-    // 'sides' = HUD+joystick left column, game centered, tip + buttons right
-    // column (landscape, and desktop with the pad revealed).
+    // Arrangements (docs §12): 'stack' = pad off (and hosted games) — the game
+    // fills the safe area, #sv-info overlays its top-left corner and #sv-slot
+    // its bottom-right · 'top' = game top width-fit, then the pad band as a
+    // 2x2 — [info | widget] over [joystick | tip + buttons] (portrait) ·
+    // 'sides' = [info + joystick] left column, game centered height-fit,
+    // [widget + tip + buttons] right column (landscape, and desktop with the
+    // pad revealed). The HUD rows always live INSIDE #sv-info.
     var arrangement = '';
 
     function arrange() {
@@ -133,10 +153,12 @@
         var tip = document.getElementById('sv-tip');
         var btns = document.getElementById('sv-btns');
         var wrap = document.getElementById('sv-btnwrap');
+        var joywrap = document.getElementById('sv-joywrap');
         var sideL = document.getElementById('sv-side-l');
         var sideR = document.getElementById('sv-side-r');
         var padrow = document.getElementById('sv-padrow');
         var slot = document.getElementById('sv-slot');
+        var info = document.getElementById('sv-info');
         var want;
         if (!padOn()) want = 'stack';
         else want = document.body.classList.contains('sv-sides') ? 'sides' : 'top';
@@ -144,28 +166,38 @@
         if (!main) return;
         arrangement = want;
         if (want === 'stack') {
-            if (root) rows.forEach(function (r) { main.insertBefore(r, root); });
-            // pad-off normalization: gather the tip + buttons into the wrap so
-            // no pad element is ever an orphaned body child (the wrap itself
-            // is hidden when the pad is off)
+            // pad off (and hosted): the game fills the safe area; the info
+            // block overlays its top-left corner, the game widget its
+            // bottom-right (the hub's minimap therefore never moves)
+            rows.forEach(function (r) { info.appendChild(r); });
             wrap.appendChild(tip);
             wrap.appendChild(btns);
-            if (slot) wrap.insertBefore(slot, tip);
+            if (root) {
+                root.appendChild(info);
+                root.appendChild(slot);
+            } else {
+                // nothing to anchor to: rows float above (degraded fallback)
+                rows.forEach(function (r) { main.insertBefore(r, main.firstChild); });
+                wrap.insertBefore(slot, tip);
+            }
         } else if (want === 'top') {
             if (root) main.insertBefore(root, main.firstChild);
             main.appendChild(padrow);                        // pad band joins the column
-            rows.forEach(function (r) { main.insertBefore(r, padrow); });
-            padrow.appendChild(joy);                         // joystick: LEFT half
+            rows.forEach(function (r) { info.appendChild(r); });
+            joywrap.appendChild(info);                       // info: LEFT half, above the stick
+            joywrap.appendChild(joy);
+            padrow.appendChild(joywrap);                     // left half
             padrow.appendChild(wrap);                        // buttons: RIGHT half
             wrap.appendChild(tip);                           // move first…,
             wrap.appendChild(btns);
-            wrap.insertBefore(slot, tip);                    // …then slot above
+            wrap.insertBefore(slot, tip);                    // …then widget above
         } else if (want === 'sides') {
-            sideL.appendChild(joy);                          // joy first: rows slot in before it
-            rows.forEach(function (r) { sideL.insertBefore(r, joy); });
+            rows.forEach(function (r) { info.appendChild(r); });
+            sideL.appendChild(info);                         // info above the joystick
+            sideL.appendChild(joy);
             sideR.appendChild(tip);                          // move first…,
             sideR.appendChild(btns);
-            sideR.insertBefore(slot, tip);                   // …then slot above
+            sideR.insertBefore(slot, tip);                   // …then widget above
             if (root) {
                 main.insertBefore(sideL, root);   // left column before the root
                 main.appendChild(sideR);          // right column last
@@ -191,9 +223,6 @@
             hudH += rows[i].offsetHeight + parseFloat(cs.marginTop || '0') + parseFloat(cs.marginBottom || '0');
             visRows++;
         }
-        // rows also sit `gap: 8px` apart inside the column: the column's
-        // children are [rows..., root] so there are rows.length gaps
-        if (visRows > 0) hudH += visRows * 8;
         arrange();
 
         var sides = document.body.classList.contains('sv-sides');
@@ -216,18 +245,17 @@
             if (main) checks.push(main);
         } else if (on) {
             // portrait pad band: game WIDTH-FIT on top — the game NEVER
-            // shrinks (shrinking re-wraps the HUD rows taller and spirals the
-            // binary search into its floor); the band flexes to absorb every
-            // leftover pixel below the HUD rows (no dead gap)
+            // shrinks; the band flexes to absorb every leftover pixel below
+            // it (the HUD rows live in the band's info block, not the column)
             h = safeW() / aspect;
             w = safeW();
             checks = [root];
             if (main) checks.push(main);
         } else {
-            // stack (pad off): rows above the game — reserve the flex gaps too,
-            // or the centered column overflows its top edge by one gap
+            // stack (pad off, and hosted): the game fills the safe area — the
+            // HUD rows overlay the root's corners (#sv-info), nothing above
             var availW = safeW();
-            var availH = safeH() - hudH - 16;
+            var availH = safeH();
             w = availW; h = w / aspect;
             if (h > availH) { h = availH; w = h * aspect; }
             checks = [root];
@@ -235,13 +263,13 @@
         }
         w = Math.max(0, Math.floor(w)); h = Math.max(0, Math.floor(h));
         window.__svDbg = { sides: sides, on: on, hudH: Math.round(hudH * 10) / 10, visRows: visRows, w: w, h: h, arr: arrangement, iw: window.innerWidth, ih: window.innerHeight };
-        // converge: binary-search the largest 4:3 box whose whole flow (rows,
-        // pad, main column) sits inside the safe area — robust against the HUD
-        // re-wrap spiral (a narrower root can make the HUD rows taller, so the
-        // overflow is NOT monotonic in h and fixed-step descent undershoots)
+        // converge: binary-search the largest 4:3 box whose whole flow (root,
+        // main column) sits inside the safe area. (The HUD rows overlay the
+        // root's corners now, so the old re-wrap spiral is gone — the check
+        // stays as a cheap safety net for the centered column.)
         var loW = window.innerWidth * 0.01, loH = window.innerHeight * 0.01;
         var hiW = window.innerWidth - loW, hiH = window.innerHeight - loH;
-        if (layoutSettled && !on) {   // stack only: sides is exact, portrait never overflows
+        if (layoutSettled && !on && !hosted) {   // stack only: sides is exact, portrait never overflows, hosted fills
             var flowWorst = function (hh) {
                 var ww = Math.floor(hh * aspect);
                 // the HUD rows track --sv-root-w — they must follow the probe
@@ -273,18 +301,9 @@
         var changed = root.style.width !== w + 'px' || root.style.height !== h + 'px';
         root.style.width = w + 'px';
         root.style.height = h + 'px';
-        // the live budget, for tests — re-measured AFTER convergence: a
-        // narrower root can re-wrap the HUD rows, so the budget moves
-        var hudH2 = 0;
-        for (var m2 = 0; m2 < rows.length; m2++) {
-            var cs2 = getComputedStyle(rows[m2]);
-            if (cs2.display === 'none' || rows[m2].offsetHeight === 0) continue;
-            hudH2 += rows[m2].offsetHeight + parseFloat(cs2.marginTop || '0') + parseFloat(cs2.marginBottom || '0');
-        }
-        if (visRows > 0) hudH2 += visRows * 8;
         document.documentElement.style.setProperty('--sv-root-w', w + 'px');
         window.__svAvailW = on && sides ? maxW : safeW();
-        window.__svAvailH = on ? (sides ? safeH() : safeH() - hudH2 - 16) : safeH() - hudH2 - 16;
+        window.__svAvailH = safeH();   // the HUD rows overlay the game area now
         // tell Phaser the parent changed: Scale.FIT measured it at boot (before
         // this contract sized it) and only re-fits on its own refresh — without
         // this the canvas keeps its boot size and overflows the root (the
@@ -306,6 +325,42 @@
     var btnIds = [];
     // GENESIS fill order: 1 2 5 / 3 4 6 / 7 8 9 (row, col) per button index
     var GEN = [[1, 1], [1, 2], [2, 1], [2, 2], [1, 3], [2, 3], [3, 1], [3, 2], [3, 3]];
+    // set while svPad.remote() applies host state, so the change is not
+    // echoed back to the host through the forward hook
+    var applyingRemote = false;
+
+    // fill a GENESIS grid from an `id:LABEL[:KEY],…` declaration (buildPad's
+    // initial grid AND svPad.declare's hand-off grid)
+    function fillButtons(container, spec) {
+        btnIds.length = 0;
+        held = {};
+        container.innerHTML = '';
+        String(spec || '').split(',').forEach(function (pair) {
+            var kv = pair.split(':');
+            var id = (kv[0] || '').trim();
+            if (!id) return;
+            var b = document.createElement('button');
+            b.className = 'sv-tbtn';
+            b.dataset.id = id;
+            b.textContent = (kv[1] || id).trim();
+            var key = (kv[2] || '').trim();
+            if (key) b.dataset.key = key;   // synthesized while held (docs §12)
+            container.appendChild(b);
+            btnIds.push(id);
+        });
+        // GENESIS grid: track count follows the used fill slots (unused hidden)
+        var rows = 0, cols = 0;
+        for (var i = 0; i < Math.min(container.children.length, GEN.length); i++) {
+            rows = Math.max(rows, GEN[i][0]);
+            cols = Math.max(cols, GEN[i][1]);
+        }
+        container.style.gridTemplateColumns = 'repeat(' + cols + ', auto)';
+        container.style.gridTemplateRows = 'repeat(' + rows + ', auto)';
+        for (var b2 = 0; b2 < Math.min(container.children.length, GEN.length); b2++) {
+            container.children[b2].style.gridRow = String(GEN[b2][0]);
+            container.children[b2].style.gridColumn = String(GEN[b2][1]);
+        }
+    }
 
     function buildPad() {
         var body = document.body;
@@ -333,43 +388,30 @@
 
         var btns = document.createElement('div');
         btns.id = 'sv-btns';
-        btnsDecl.split(',').forEach(function (pair) {
-            var kv = pair.split(':');
-            var id = (kv[0] || '').trim();
-            if (!id) return;
-            var b = document.createElement('button');
-            b.className = 'sv-tbtn';
-            b.dataset.id = id;
-            b.textContent = (kv[1] || id).trim();
-            var key = (kv[2] || '').trim();
-            if (key) b.dataset.key = key;   // synthesized while held (docs §12)
-            btns.appendChild(b);
-            btnIds.push(id);
-        });
-        // GENESIS grid: track count follows the used fill slots (unused hidden)
-        var rows = 0, cols = 0;
-        for (var i = 0; i < Math.min(btns.children.length, GEN.length); i++) {
-            rows = Math.max(rows, GEN[i][0]);
-            cols = Math.max(cols, GEN[i][1]);
-        }
-        btns.style.gridTemplateColumns = 'repeat(' + cols + ', auto)';
-        btns.style.gridTemplateRows = 'repeat(' + rows + ', auto)';
-        for (var b2 = 0; b2 < Math.min(btns.children.length, GEN.length); b2++) {
-            btns.children[b2].style.gridRow = String(GEN[b2][0]);
-            btns.children[b2].style.gridColumn = String(GEN[b2][1]);
-        }
+        fillButtons(btns, btnsDecl);
 
         var wrap = document.createElement('div');
         wrap.id = 'sv-btnwrap';
+        // the joywrap: the band's LEFT half — [info block above the joystick],
+        // the mirror of #sv-btnwrap ([widget above tip + buttons])
+        var joywrap = document.createElement('div');
+        joywrap.id = 'sv-joywrap';
         var sideL = document.createElement('div');
         sideL.id = 'sv-side-l';
         var sideR = document.createElement('div');
         sideR.id = 'sv-side-r';
         var padrow = document.createElement('div');
         padrow.id = 'sv-padrow';
-        // the RESERVED SLOT (docs §12): a standard region above the buttons
-        // where games may reparent compact elements (the hub's minimap is the
-        // first occupant). Hidden when empty or when the pad is off.
+        // the INFO BLOCK (docs §12): every persistent text (data-sv-hud rows)
+        // lives here — the left mirror of the game widget. The contract
+        // positions it per mode: above the joystick in the pad arrangements,
+        // a top-left corner panel of the game area when the pad is off.
+        var info = document.createElement('div');
+        info.id = 'sv-info';
+        // the RESERVED SLOT / game widget (docs §12): a standard region above
+        // the buttons where games may reparent compact visuals (the hub's
+        // minimap is the first occupant). Hidden when empty; when the pad is
+        // off it overlays the game area's bottom-right corner instead.
         var slot = document.createElement('div');
         slot.id = 'sv-slot';
         // NOTE: no #sv-main here — restructure() already created the single
@@ -387,14 +429,18 @@
         body.appendChild(sideL);
         body.appendChild(sideR);
         body.appendChild(padrow);
+        body.appendChild(joywrap);
         body.appendChild(slot);
+        body.appendChild(info);
         body.appendChild(wrap);
         body.appendChild(joy);
         body.appendChild(tip);
         body.appendChild(btns);
-        body.appendChild(toggle);
+        if (!hosted) body.appendChild(toggle);   // hosted: the host owns the toggle
         window.addEventListener('storage', function (e) {
             // same-origin agreement: the hub's toggle propagates to open games
+            // (never in hosted mode — the host decides)
+            if (hosted) return;
             if (e.key === 'sv.pad' && (e.newValue === 'on' || e.newValue === 'off' || e.newValue === 'auto')) {
                 padPref = e.newValue;
                 applyVisibility();
@@ -452,11 +498,25 @@
 
     // button hold state + the declared KEY synthesized while held
     function setBtnHeld(id, v) {
-        if (held[id] === v) return;
+        var was = held[id];
+        if (was === v) return;
         held[id] = v;
         var b = document.querySelector('.sv-tbtn[data-id="' + id + '"]');
         if (b) b.classList.toggle('held', v);
-        if (b && b.dataset.key) sendKey(b.dataset.key, v);
+        // a key moves only on a real transition: releasing a never-held
+        // button (the harness hook's initial sweep) sends nothing
+        if ((was !== undefined || v) && b && b.dataset.key) sendKey(b.dataset.key, v);
+        emitForward();
+    }
+
+    // mirror local pad state to the host frame's svPad.forward hook (the hub
+    // forwards it into the hosted game). Skipped while remote() applies host
+    // state — that change came FROM the host, echoing it would loop.
+    function emitForward() {
+        if (applyingRemote || typeof window.__svForward !== 'function') return;
+        var h = {};
+        for (var k in held) if (held[k]) h[k] = true;
+        try { window.__svForward({ x: joyX, y: joyY, held: h }); } catch (e) { /* host gone */ }
     }
 
     // joystick state + 8-way synthetic keys (WASD AND arrows — every movement
@@ -487,6 +547,7 @@
         setDir('up', y < -0.5);
         setDir('down', y > 0.5);
         mirrorStick();
+        emitForward();
     }
     // the gamepad's stick mirrors into the zone so touch and pad agree visually
     function mirrorStick() {
@@ -559,6 +620,7 @@
     });
     // a pad already paired at load never fires gamepadconnected — sweep once
     window.setTimeout(function () {
+        if (hosted) return;   // the host frame drives input; no gamepad here
         var pads = navigator.getGamepads ? navigator.getGamepads() : [];
         for (var i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { gpActive = true; gpPoll(); break; }
     }, 600);
@@ -577,7 +639,33 @@
                 aim: function () { return { x: aimX, y: aimY }; }
             };
         },
-        setVisible: function (v) { setPadVisible(!!v); }
+        setVisible: function (v) { setPadVisible(!!v); },
+        // ---- hosted-mode bridge (the host frame drives this document) ------
+        // apply the host's pad state: joystick + button holds, with the held
+        // buttons' declared keys synthesized here (the game reads held() AND
+        // receives the real key events, exactly as with a local pad)
+        remote: function (s) {
+            applyingRemote = true;
+            setJoy(s && typeof s.x === 'number' ? s.x : 0, s && typeof s.y === 'number' ? s.y : 0, 'remote');
+            for (var i = 0; i < btnIds.length; i++) {
+                var id = btnIds[i];
+                setBtnHeld(id, !!(s && s.held && s.held[id]));
+            }
+            applyingRemote = false;
+        },
+        // re-declare the button grid (the host adopts the embedded game's own
+        // data-sv-buttons while it is open, and restores its own on end)
+        declare: function (spec) {
+            var b = document.getElementById('sv-btns');
+            if (!b) return;
+            fillButtons(b, spec);
+        },
+        tip: function (text) {
+            var t = document.getElementById('sv-tip');
+            if (t) t.textContent = text || '';
+        },
+        // host hook: called with the local pad state after every change
+        forward: function (fn) { window.__svForward = fn; }
     };
 
     // wrap HUD rows + the root into #sv-main (the layout's central column).
@@ -612,6 +700,7 @@
         // some mobile browsers (wrong pointer class before first layout)
         touch = window.matchMedia('(pointer: coarse)').matches || /[?&]touch/.test(location.search);
         var land = touch && window.innerWidth >= window.innerHeight;
+        document.body.classList.toggle('sv-hosted', hosted);
         document.body.classList.toggle('sv-touch', touch);
         document.body.classList.toggle('sv-landscape', land);
         document.body.classList.toggle('sv-portrait', touch && !land);
@@ -631,8 +720,21 @@
         'body.sv-sides #sv-main { flex-direction: row; justify-content: center; height: 100%; }' +
         'body.sv-sides #sv-side-l, body.sv-sides #sv-side-r { display: flex; }' +
         'body.sv-sides #sv-side-l { gap: 8px; }' +
-        'body.sv-sides #sv-side-l [data-sv-hud] { width: 100% !important; max-width: 100% !important; margin: 0 !important; flex: 0 0 auto; }' +
         'body.sv-sides #sv-side-r { align-items: center; justify-content: center; gap: 8px; }' +
+        // the INFO BLOCK: every persistent text row lives here, in every mode.
+        // pointer-events none so game clicks pass through the panel; buttons,
+        // links and inputs re-enable their own (the hub's chips, volume sliders)
+        '#sv-info { display: flex; flex-direction: column; align-items: stretch; gap: 8px;' +
+        '           width: 100%; min-width: 0; min-height: 0; pointer-events: none; }' +
+        '#sv-info:empty { display: none; }' +
+        '#sv-info > * { max-width: 100%; }' +
+        '#sv-info [data-sv-hud] { width: 100% !important; max-width: 100% !important; margin: 0 !important;' +
+        '                         flex: 0 1 auto; flex-wrap: wrap !important; }' +
+        '#sv-info button, #sv-info a, #sv-info input, #sv-info select, #sv-info label,' +
+        '#sv-slot button, #sv-slot a, #sv-slot canvas { pointer-events: auto; }' +
+        // pad arrangements: the info block sits ABOVE its joystick — the left
+        // mirror of the widget-above-buttons — and yields height first
+        '#sv-info { flex: 0 1 auto; overflow: hidden; }' +
         '#sv-joy { position: relative; border: 2px dashed rgba(0, 255, 204, 0.25); border-radius: 12px; background: rgba(17, 34, 51, 0.35); touch-action: none; }' +
         '#sv-joy::before { content: ""; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px;' +
         ' margin: -32px 0 0 -32px; border: 2px solid rgba(0, 255, 204, 0.18); border-radius: 50%; pointer-events: none; }' +
@@ -654,9 +756,13 @@
         ' user-select: none; -webkit-user-select: none; touch-action: manipulation; cursor: pointer; }' +
         '.sv-tbtn.held { background: #00ffcc; color: #111; }' +
         '#sv-padrow { display: flex; width: 100%; flex: 1 1 auto; min-height: 130px; gap: 10px; }' +
-        '#sv-padrow #sv-joy { flex: 1 1 50%; height: 100%; }' +
+        // the band's left half: [info above the joystick] — the mirror of the
+        // right half's [widget above tip + buttons]
+        '#sv-joywrap { display: none; }' +
+        '#sv-padrow #sv-joywrap { display: flex; flex-direction: column; gap: 8px; flex: 1 1 50%; min-width: 0; min-height: 0; }' +
+        '#sv-padrow #sv-joy { flex: 1 1 auto; min-height: 90px; }' +
         '#sv-padrow #sv-btnwrap { flex: 1 1 50%; }' +
-        // the reserved slot: game elements (minimap etc.) sit above the buttons
+        // the game widget: game visuals (minimap etc.) above the buttons
         '#sv-slot { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; min-height: 0; }' +
         '#sv-slot:empty { display: none; }' +
         '#sv-slot > * { max-width: 100%; }' +
@@ -664,14 +770,28 @@
         'body.sv-sides #sv-btnwrap { width: 100%; }' +
         'body.sv-sides #sv-padrow { display: none !important; }' +
         'body.sv-sides #sv-btnwrap { display: none !important; }' +
+        'body.sv-sides #sv-joywrap { display: none !important; }' +
+        // pad off: the game fills the safe area and the two blocks become
+        // corner panels OF the game area (info top-left, widget bottom-right)
+        'body:not(.sv-pad-on) #sv-info, body:not(.sv-pad-on) #sv-slot { position: absolute; z-index: 12; }' +
+        'body:not(.sv-pad-on) #sv-info { top: 8px; left: 8px; width: auto; max-width: min(60%, 420px);' +
+        '                                 background: rgba(5, 10, 16, 0.55); border: 1px solid #1c2c3c;' +
+        '                                 border-radius: 6px; padding: 6px 10px; }' +
+        'body:not(.sv-pad-on) #sv-slot { right: 8px; bottom: 8px; align-items: flex-end; }' +
         '#sv-pad-toggle { position: fixed; right: 10px; bottom: 10px; z-index: 60; background: rgba(17,34,51,0.7);' +
         ' color: #7a9bbd; border: 1px solid #2a4a66; border-radius: 8px; font-family: inherit; font-size: 11px;' +
         ' letter-spacing: 1px; padding: 6px 10px; cursor: pointer; }' +
         '#sv-pad-toggle:hover { color: #00ffcc; }' +
         '#sv-pad-toggle.off { color: #7a9bbd; border-style: dashed; }' +
+        // hosted: the host frame owns the pad + the chrome — the game renders
+        // bare, its HUD rows overlaid on the game's TOP-RIGHT corner (the
+        // host's own info block owns the top-left of the same box)
+        'body.sv-hosted { padding: 0 !important; }' +
+        'body.sv-hosted #sv-pad-toggle { display: none !important; }' +
+        'body.sv-hosted #sv-info { left: auto; right: 8px; }' +
         'body:not(.sv-pad-on) #sv-joy, body:not(.sv-pad-on) #sv-btnwrap,' +
         'body:not(.sv-pad-on) #sv-btns, body:not(.sv-pad-on) #sv-tip,' +
-        'body:not(.sv-pad-on) #sv-slot,' +
+        'body:not(.sv-pad-on) #sv-joywrap,' +
         'body:not(.sv-pad-on) #sv-padrow, body:not(.sv-pad-on) #sv-side-l, body:not(.sv-pad-on) #sv-side-r { display: none !important; }';
     document.head.appendChild(style);
     applyMode();
@@ -742,9 +862,14 @@
         var o = window.__svPadTest;
         if (o) {
             setJoy(o.x || 0, o.y || 0, 'test');   // harness vectors dispatch the synthetic keys too
+            for (var i3 = 0; i3 < btnIds.length; i3++) {
+                var id3 = btnIds[i3];
+                setBtnHeld(id3, !!(o.held && o.held[id3]));   // holds flow through setBtnHeld (keys + forward)
+            }
             lastTestVector = o;
         } else if (lastTestVector && lastJoySource === 'test') {
             setJoy(0, 0, 'test');                 // hook removed: release what it held
+            for (var i4 = 0; i4 < btnIds.length; i4++) setBtnHeld(btnIds[i4], false);
             lastTestVector = null;
         }
         if (!embed) return;

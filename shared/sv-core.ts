@@ -21,7 +21,9 @@ declare global {
         svAudioContexts?: AudioContext[];
         /** The legacy Safari constructor name (not in lib.dom). */
         webkitAudioContext?: typeof AudioContext;
-        /** The shared pad (sv-embed.js v3): analog joystick, GENESIS buttons, aim. */
+        /** The shared pad (sv-embed.js v4): analog joystick, GENESIS buttons,
+         *  aim, show/hide — plus the hosted-mode bridge (the hub drives an
+         *  embedded game through declare/remote; forward mirrors local input). */
         svPad?: {
             state(): {
                 x: number;
@@ -30,6 +32,10 @@ declare global {
                 aim(): { x: number; y: number };
             };
             setVisible(v: boolean): void;
+            declare(spec: string): void;
+            tip(text: string): void;
+            forward(fn: ((s: { x: number; y: number; held: Record<string, boolean> }) => void) | null): void;
+            remote(s: { x: number; y: number; held?: Record<string, boolean> }): void;
         };
     }
 }

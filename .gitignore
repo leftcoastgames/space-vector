@@ -14,10 +14,9 @@ deploy/
 # place, so they would dirty the tree git_announce reports on. The LIVE TEST
 # BASELINES (simtrace-baseline*.txt, perf-baseline.json) ARE tracked.
 tools/last-smoke-*.json
-tools/shots/
-tools/*/shots/
-tools/*/results/*
-!tools/*/results/simtrace-baseline*.txt
-!tools/*/results/perf-baseline.json
-tools/*/snapshots/
+tools/**/shots/
+tools/**/results/*
+!tools/**/results/simtrace-baseline*.txt
+!tools/**/results/perf-baseline.json
+tools/**/snapshots/
 *.cpuprofile
