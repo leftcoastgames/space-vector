@@ -233,18 +233,18 @@ class HubScene extends Phaser.Scene {
         for (let i = 0; i < n; i++) this.ghosts.push(makeGhost(i, t0));
 
         this.buildMenu();
-        // the contract builds #sv-info (the info block) and #sv-slot (the game
-        // widget) and positions them per mode — above the joystick / flanking
-        // the game with the pad on, corner panels of the game area with it off
-        // (create() runs after the contract's DOMContentLoaded init, so both
-        // exist). The chrome moves in once and stays put; the minimap lives in
-        // the widget permanently.
-        const toInfo = (id: string): void => {
+        // the contract builds #sv-info (the tabbed info block), #sv-set-frame
+        // (the letterbox top row / SYSTEM tab) with its #sv-frame-extra slot,
+        // and #sv-slot (the game widget) — create() runs after the contract's
+        // DOMContentLoaded init, so all of them exist. The hub's frame chrome
+        // moves into the frame-extra slot once and stays put; the minimap
+        // lives in the widget permanently.
+        const toFrame = (id: string): void => {
             const el = document.getElementById(id);
-            const host = document.getElementById('sv-info');
+            const host = document.getElementById('sv-frame-extra');
             if (el && host) host.appendChild(el);
         };
-        ['hub-session', 'hub-soi-line', 'hub-fast', 'hub-list', 'hub-fs', 'hub-paused'].forEach(toInfo);
+        ['hub-session', 'hub-soi-line', 'hub-fast', 'hub-list', 'hub-paused'].forEach(toFrame);
         const mm = document.getElementById('minimap');
         const slot = document.getElementById('sv-slot');
         if (mm && slot) slot.appendChild(mm);
@@ -528,6 +528,7 @@ class HubScene extends Phaser.Scene {
         pad.declare(doc.body?.dataset.svButtons || '');
         pad.tip(doc.body?.dataset.svTouchHint || '');
         pad.forward(this.padForward);
+        pad.tab('sys');                       // the session group is on SYSTEM
         document.body.classList.add('sv-playing');
     }
 
@@ -536,6 +537,7 @@ class HubScene extends Phaser.Scene {
         pad?.declare(this.hubPadSpec);
         pad?.tip('');
         pad?.forward(null);
+        pad?.tab('sys');                      // the hub's only set stays visible
         document.body.classList.remove('sv-playing');
     }
 

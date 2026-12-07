@@ -1,15 +1,18 @@
 #!/usr/bin/env node
-// embedtest — the Solar System game embed contract, v3 (docs §11.1, §12).
+// embedtest — the Solar System game embed contract, v5 (docs §11.1, §12).
 // Every game must satisfy the same contract in the hub's overlay iframe:
 //   boots → posts sv:ready {game}; layout: data-sv-root is the largest 4:3
-//   box arranged per mode (portrait: game top, HUD under, pad band under;
-//   landscape: HUD+joystick left, game centered, buttons right) with NO
-//   data-sv-hud row clipped at any viewport; sv:pause suspends the loop and
-//   EVERY audio context (private ones included); sv:resume restores; the
-//   frame accepts keyboard focus; svScore posts. v3: GENESIS button grid
-//   (1 2 5 / 3 4 6 / 7 8 9), joystick dispatches synthetic WASD+arrows,
-//   touch tooltips, and the PAD show/hide toggle on every device (hub
-//   included — it owns its pad via the same module).
+//   box arranged per mode — pad OFF (and hosted): the LETTERBOX, a frame row
+//   (title · status · fullscreen · pad) on top and the HUD row below, the
+//   game fills what is left; pad ON portrait: game top, then the band as a
+//   2x2 — [tabbed info block | widget] over [joystick | tip + buttons];
+//   pad ON landscape: info block + joystick left, game centered height-fit,
+//   widget + buttons right — with NO data-sv-hud row clipped at any viewport;
+//   sv:pause suspends the loop and EVERY audio context (private ones
+//   included); sv:resume restores; the frame accepts keyboard focus; svScore
+//   posts. The info block is tabbed: GAME = the HUD rows, SYSTEM = the frame
+//   set. Pad toggles NEVER leave a stale canvas (the contract re-measures
+//   Phaser's parent before refresh).
 // Also: every deploy carries a byte-identical sv-embed.js.
 //
 //   node tools/hub-devkit/harness/embedtest.mjs      (needs playwright)
@@ -166,6 +169,20 @@ for (const [vw, vh] of VIEWPORTS) {
         });
         ok(`${tag} hosted frame: bar gone, frame == game area`, chrome.sameBox && chrome.frameFills && chrome.barGone,
            `barGone=${chrome.barGone} sameBox=${chrome.sameBox} frameFills=${chrome.frameFills}`);
+        // hosted letterbox: the frame set is hidden (the host owns it) and the
+        // HUD rows ride the single bottom row below the game
+        const frameLetter = await page.evaluate(() => {
+            const d = document.getElementById('hub-frame').contentDocument;
+            const top = d.getElementById('sv-top'), bottom = d.getElementById('sv-bottom');
+            const fs = d.getElementById('sv-set-frame');
+            const rows = [...d.querySelectorAll('[data-sv-hud]')];
+            return { fsHidden: getComputedStyle(fs).display === 'none',
+                     topH: Math.round(top.getBoundingClientRect().height),
+                     botH: Math.round(bottom.getBoundingClientRect().height),
+                     rowsIn: rows.every((e) => bottom.contains(e)) };
+        });
+        ok(`${tag} hosted frame: letterbox bottom row only`, frameLetter.fsHidden && frameLetter.topH === 0 && frameLetter.botH > 0 && frameLetter.rowsIn,
+           JSON.stringify(frameLetter));
         // __PART3__
     }
     if (errors.length) { pass = false; console.log(`  FAIL  ${vw}x${vh} page errors — ${errors.slice(0, 3).join(' | ')}`); errors.length = 0; }
@@ -197,6 +214,9 @@ for (const [vw, vh] of VIEWPORTS) {
         return {
             playing: document.body.classList.contains('sv-playing'),
             sessionShown: getComputedStyle(g('hub-session')).display !== 'none',
+            sessionInTopRow: g('sv-top').contains(g('hub-session')),
+            endInTopRow: g('sv-top').contains(g('hub-overlay-end')),
+            sysTabActive: !g('sv-panel-sys').hidden,
             title: g('hub-overlay-title').textContent,
             state: g('hub-overlay-state').textContent,
             frameInRoot: same(fr.top, root.top) && same(fr.left, root.left) && same(fr.width, root.width) && same(fr.height, root.height),
@@ -225,7 +245,8 @@ for (const [vw, vh] of VIEWPORTS) {
         overlayOpen: document.getElementById('hub-overlay').classList.contains('open'),
         sessionShown: getComputedStyle(document.getElementById('hub-session')).display !== 'none',
     }));
-    const v4ok = open.playing && open.sessionShown && open.title === 'PHIX' && open.state === 'RUNNING' && open.frameInRoot &&
+    const v4ok = open.playing && open.sessionShown && open.sessionInTopRow && open.endInTopRow && open.sysTabActive &&
+                 open.title === 'PHIX' && open.state === 'RUNNING' && open.frameInRoot &&
                  JSON.stringify(open.padBtns) === JSON.stringify(['start', 'slow']) && open.flightRowsHidden &&
                  fwd.x === 0.9 && fwd.held === true && fwd.keys > 0 &&
                  !ended.playing && !ended.overlayOpen && !ended.sessionShown &&
@@ -270,15 +291,19 @@ for (const [vw, vh] of TOUCH_VIEWPORTS) {
             const btn0 = padRows.length ? padRows[0].getBoundingClientRect() : null;
             const rows = [...d.querySelectorAll('[data-sv-hud]')];
             const info = d.getElementById('sv-info');
+            const panelGame = d.getElementById('sv-panel-game');
+            const tabs = d.getElementById('sv-tabs');
             const ih = window.innerHeight, iw = window.innerWidth;
             const loW = iw * 0.008, hiW = iw * 0.992, loH = ih * 0.008, hiH = ih * 0.992;
             const outside = [root, ...rows].filter((e) => {
                 const r = e.getBoundingClientRect();
                 return r.top < loH - 1 || r.bottom > hiH + 1 || r.left < loW - 1 || r.right > hiW + 1;
             }).map((e) => e.id || e.className || 'el').slice(0, 4);
-            // the info block owns the rows and sits above the joystick (its
-            // mirror: the widget above the buttons on the right)
-            const rowsInInfo = info ? rows.every((e) => info.contains(e)) : false;
+            // v5: the rows live in the GAME tab of the tabbed info block, and
+            // the block rides above the joystick on the left (the widget above
+            // the buttons on the right)
+            const rowsInGameTab = panelGame ? rows.every((e) => panelGame.contains(e)) : false;
+            const tabsShown = tabs ? getComputedStyle(tabs).display !== 'none' : false;
             const infoRect = info ? info.getBoundingClientRect() : null;
             const joyRect = joy;
             // the joy (the real control surface) must stay ON SCREEN; the wrap
@@ -298,7 +323,7 @@ for (const [vw, vh] of TOUCH_VIEWPORTS) {
                 pad: pad ? [Math.round(pad.x), Math.round(pad.y), Math.round(pad.width), Math.round(pad.height)] : null,
                 btnIds: padRows.map((b) => b.dataset.id), btn0: btn0 ? [Math.round(btn0.left), Math.round(btn0.top)] : null,
                 outside, padOutside, ih, iw, midX,
-                rowsInInfo, infoRect: infoRect ? { y: Math.round(infoRect.bottom), l: Math.round(infoRect.left) } : null,
+                rowsInGameTab, tabsShown, infoRect: infoRect ? { y: Math.round(infoRect.bottom), l: Math.round(infoRect.left) } : null,
                 svPadOk, mode: d.body.classList.contains('sv-landscape') ? 'landscape' : (d.body.classList.contains('sv-portrait') ? 'portrait' : 'none'),
             };
         });
@@ -331,7 +356,7 @@ for (const [vw, vh] of TOUCH_VIEWPORTS) {
             // left edge past the horizontal midline)
             splitOk = !!(m.btn0 && m.btn0[0] >= m.midX + 4);
         }
-        infoOk = !!(m.rowsInInfo && m.infoRect && m.joy && m.infoRect.y <= m.joy.y + 6 && m.infoRect.l < m.midX);
+        infoOk = !!(m.rowsInGameTab && m.tabsShown && m.infoRect && m.joy && m.infoRect.y <= m.joy.y + 6 && m.infoRect.l < m.midX);
         // core guarantees: boot, mode, no safe-area violation of CONTENT, 4:3,
         // pad present + drives + the portrait side-by-side split + band fill +
         // centered stick; the pad surfaces must stay ON SCREEN (edge tolerance)
@@ -342,7 +367,7 @@ for (const [vw, vh] of TOUCH_VIEWPORTS) {
         console.log(`  ${okAll ? 'PASS' : 'FAIL'}  ${vw}x${vh} ${land ? 'landscape' : 'portrait'} ${g.game} — ` +
             `root=${m.root || m.missing} mode=${m.mode} joy=${JSON.stringify(m.joy)} pad=${JSON.stringify(m.pad)} ` +
             `btns=[${m.btnIds}] padDrive=${drive} outside=${JSON.stringify(m.outside)} padOut=${JSON.stringify(m.padOutside)} ` +
-            `split=${splitOk} fill=${fillOk} stick=${stickOk} stickC=${JSON.stringify(m.stick)} joyC=${JSON.stringify(m.joyCenter)} wrap=${JSON.stringify(m.wrap)} pad=${JSON.stringify(m.pad)} midX=${m.midX} info=${JSON.stringify(m.infoRect)} rowsInInfo=${m.rowsInInfo} infoOk=${infoOk}${errors.length ? ' ERR:' + errors[0].slice(0, 60) : ''}`);
+            `split=${splitOk} fill=${fillOk} stick=${stickOk} stickC=${JSON.stringify(m.stick)} joyC=${JSON.stringify(m.joyCenter)} wrap=${JSON.stringify(m.wrap)} pad=${JSON.stringify(m.pad)} midX=${m.midX} info=${JSON.stringify(m.infoRect)} gameTab=${m.rowsInGameTab} tabs=${m.tabsShown} infoOk=${infoOk}${errors.length ? ' ERR:' + errors[0].slice(0, 60) : ''}`);
     }
 }
 await touchCtx.close();
@@ -446,10 +471,17 @@ const hub = await vpage.evaluate(() => {
         return !(mb.right <= r.left + 1 || mb.left >= r.right - 1 || mb.bottom <= r.top + 1 || mb.top >= r.bottom - 1);
     }) : true;
     // pad-on arrangements: the widget sits above the tip in the right column;
-    // the info block rides above the joystick on the left, holding the chrome
+    // the tabbed info block rides above the joystick on the left — the hub's
+    // chrome rows live in its SYSTEM tab's frame set (#sv-frame-extra), the
+    // contract's fullscreen + pad buttons sit beside them, and the hub shows
+    // NO tab bar (its frame rows are its only set)
     const slotAbove = !!(slot && slot.id === 'sv-slot' && slot.nextElementSibling && slot.nextElementSibling.id === 'sv-tip');
-    const info = document.getElementById('sv-info');
-    const infoHasChrome = !!info && ['hub-soi-line', 'hub-fast', 'hub-list', 'hub-fs', 'hub-session', 'hub-paused'].every((id) => info.contains(document.getElementById(id)));
+    const frameSet = document.getElementById('sv-set-frame');
+    const extra = document.getElementById('sv-frame-extra');
+    const infoHasChrome = !!frameSet && !!extra &&
+        ['hub-soi-line', 'hub-fast', 'hub-list', 'hub-session', 'hub-paused'].every((id) => extra.contains(document.getElementById(id))) &&
+        frameSet.contains(document.getElementById('sv-fs')) && frameSet.contains(document.getElementById('sv-pad-toggle')) &&
+        getComputedStyle(document.getElementById('sv-tabs')).display === 'none' && !document.getElementById('hub-fs');
     return { root: rr ? [Math.round(rr.width), Math.round(rr.height)] : null,
              asp: rr ? (rr.width / rr.height).toFixed(2) : '0',
              joy: !!joy, btns,
@@ -486,15 +518,23 @@ await dpage.goto(`http://127.0.0.1:${PORT}/hub/`, { waitUntil: 'load' });
 await dpage.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
 const deskOffByDefault = await dpage.evaluate(() => !document.body.classList.contains('sv-pad-on'));
 await dpage.click('#sv-pad-toggle');
-await dpage.waitForTimeout(400);
+await dpage.waitForTimeout(600);
 const deskRevealed = await dpage.evaluate(() => ({
     on: document.body.classList.contains('sv-pad-on'),
     joyVisible: (() => { const j = document.getElementById('sv-joy'); return !!j && j.getBoundingClientRect().width > 0; })(),
     btns: [...document.querySelectorAll('.sv-tbtn')].map((b) => b.dataset.id).join(','),
 }));
-const deskOk = deskOffByDefault && deskRevealed.on && deskRevealed.joyVisible && deskRevealed.btns === 'rotl,rotr,eng,fire,match,ping';
+// the hub canvas must TRACK the root through the toggle (Scale.RESIZE + the
+// contract's parent-measured refresh)
+const deskFit = await dpage.evaluate(() => {
+    const root = document.querySelector('[data-sv-root]');
+    const r = root.getBoundingClientRect(), c = root.querySelector('canvas').getBoundingClientRect();
+    return { root: [Math.round(r.width), Math.round(r.height)], canvas: [Math.round(c.width), Math.round(c.height)] };
+});
+const deskOk = deskOffByDefault && deskRevealed.on && deskRevealed.joyVisible && deskRevealed.btns === 'rotl,rotr,eng,fire,match,ping' &&
+               Math.abs(deskFit.canvas[0] - deskFit.root[0]) < 3 && Math.abs(deskFit.canvas[1] - deskFit.root[1]) < 3;
 if (!deskOk) pass = false;
-console.log(`  ${deskOk ? 'PASS' : 'FAIL'}  v3 desktop pad reveal (hub) — off-by-default=${deskOffByDefault} revealed=${JSON.stringify(deskRevealed)}`);
+console.log(`  ${deskOk ? 'PASS' : 'FAIL'}  v5 desktop pad reveal (hub) + canvas tracks — off-by-default=${deskOffByDefault} revealed=${JSON.stringify(deskRevealed)} fit=${JSON.stringify(deskFit)}`);
 await dctx.close();
 
 const tctx2 = await browser.newContext({ hasTouch: true, isMobile: true });
@@ -508,6 +548,8 @@ const hubPadTouch = await tpage2.evaluate(() => ({
     joy: !!document.getElementById('sv-joy'),
     btns: [...document.querySelectorAll('.sv-tbtn')].map((b) => b.dataset.id).join(','),
 }));
+// the hub's block is SYSTEM-only (no GAME set, no tab bar): the PAD toggle
+// is directly visible in the info block
 await tpage2.click('#sv-pad-toggle');
 await tpage2.waitForTimeout(300);
 const touchOffNow = await tpage2.evaluate(() => ({ off: !document.body.classList.contains('sv-pad-on'), saved: localStorage.getItem('sv.pad') }));
@@ -524,9 +566,10 @@ console.log(`  ${touchOk ? 'PASS' : 'FAIL'}  v3 touch toggle persists (hub) — 
 await tctx2.close();
 errors.length = 0;
 
-// ---- v3.1: the pad-off orphan leak, stick re-center, reserved slot ----
-// a) desktop fresh on a GAME page: every pad element hidden (the old bug
-//    left #sv-btns as a visible body child in the stack arrangement)
+// ---- v5: the pad-off orphan leak, stick re-center, reserved slot ----
+// a) desktop fresh on a GAME page: every pad element hidden INCLUDING the
+//    info block — the two letterbox rows replaced it (the old bug left
+//    #sv-btns as a visible body child in the stack arrangement)
 const dctx2 = await browser.newContext();
 const dpage2 = await dctx2.newPage();
 dpage2.on('pageerror', (e) => errors.push('leak pageerror: ' + String(e?.message || e)));
@@ -537,25 +580,37 @@ await dpage2.waitForTimeout(2500);
 const leak = await dpage2.evaluate(() => {
     const vis = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : 'absent'; };
     return { joy: vis('#sv-joy'), btns: vis('#sv-btns'), tip: vis('#sv-tip'), wrap: vis('#sv-btnwrap'),
-             joywrap: vis('#sv-joywrap'),
+             joywrap: vis('#sv-joywrap'), info: vis('#sv-info'),
              padrow: vis('#sv-padrow'), sideL: vis('#sv-side-l'), sideR: vis('#sv-side-r') };
 });
 const leakOk = Object.values(leak).every((v) => v === 'none');
-// v4: the info block is the pad-off exception — it is a corner PANEL of the
-// game area holding the HUD rows (not a leak)
-const infoOk = await dpage2.evaluate(() => {
-    const info = document.getElementById('sv-info');
+// v5: the LETTERBOX — frame row on top (title · status · fullscreen · pad),
+// HUD row below, both single-line, and the canvas tracks the shrunken root
+const letter = await dpage2.evaluate(() => {
+    const g = (id) => document.getElementById(id);
     const root = document.querySelector('[data-sv-root]');
+    const top = g('sv-top'), bottom = g('sv-bottom');
     const rows = [...document.querySelectorAll('[data-sv-hud]')];
-    const ir = info ? info.getBoundingClientRect() : null;
-    const rr = root ? root.getBoundingClientRect() : null;
-    return !!info && info.contains(rows[0]) && !!ir && ir.width > 0 &&
-           root && info.parentElement === root &&
-           ir.left >= rr.left - 2 && ir.top >= rr.top - 2;
+    const canvas = root ? root.querySelector('canvas') : null;
+    const rr = (e) => e.getBoundingClientRect();
+    return {
+        topH: Math.round(rr(top).height), botH: Math.round(rr(bottom).height),
+        fsInTop: top.contains(g('sv-set-frame')),
+        kids: [...g('sv-set-frame').children].map((e) => e.id),
+        rowsInBottom: rows.every((e) => bottom.contains(e)),
+        canvasEqW: canvas ? [Math.round(rr(canvas).width), Math.round(rr(root).width)] : null,
+        canvasEqH: canvas ? [Math.round(rr(canvas).height), Math.round(rr(root).height)] : null,
+        rootInSafe: root ? rr(root).height <= innerHeight * 0.98 && rr(root).width <= innerWidth * 0.98 : false,
+    };
 });
-const leakAll = leakOk && infoOk;
+const letterOk = letter.topH > 0 && letter.topH < 60 && letter.botH > 0 && letter.botH < 60 &&
+                 letter.fsInTop && letter.rowsInBottom &&
+                 JSON.stringify(letter.kids) === JSON.stringify(['sv-title', 'sv-status', 'sv-frame-extra', 'sv-fs', 'sv-pad-toggle']) &&
+                 letter.canvasEqW && Math.abs(letter.canvasEqW[0] - letter.canvasEqW[1]) < 3 &&
+                 Math.abs(letter.canvasEqH[0] - letter.canvasEqH[1]) < 3 && letter.rootInSafe;
+const leakAll = leakOk && letterOk;
 if (!leakAll) pass = false;
-console.log(`  ${leakAll ? 'PASS' : 'FAIL'}  v4 pad-off leak (desktop game) + info corner panel — ${JSON.stringify(leak)} infoOk=${infoOk}`);
+console.log(`  ${leakAll ? 'PASS' : 'FAIL'}  v5 pad-off leak (desktop game) + letterbox rows + canvas tracks — ${JSON.stringify(leak)} letter=${JSON.stringify(letter)}`);
 await dctx2.close();
 
 // b) touch: the stick re-centers after a tap/drag (the ghost no longer
@@ -701,8 +756,42 @@ const bustAllOk = unbusted.length === 0;
 if (!bustAllOk) pass = false;
 console.log(`  ${bustAllOk ? 'PASS' : 'FAIL'}  v3.4 staged module graph fully hash-busted — unbusted=${JSON.stringify(unbusted.slice(0, 6))}`);
 
+// ---- v5: pad toggles never leave a stale canvas (the "small game" bug) ----
+// boot with the pad persisted ON, then toggle OFF and back ON: the canvas
+// must equal the root after every toggle (the contract re-measures Phaser's
+// parent before refresh, and re-fits on the next frame)
+{
+    const rctx = await browser.newContext();
+    const rpage = await rctx.newPage();
+    rpage.on('pageerror', (e) => errors.push('refit pageerror: ' + String(e?.message || e)));
+    await rpage.addInitScript(() => { try { localStorage.setItem('sv.pad', 'on'); } catch (e) { /* private */ } });
+    await rpage.setViewportSize({ width: 1280, height: 800 });
+    await rpage.goto(`http://127.0.0.1:${PORT}/phix/`, { waitUntil: 'load' });
+    await rpage.waitForFunction(() => window.gameLoaded === true, null, { timeout: 15000, polling: 200 }).catch(() => {});
+    await rpage.waitForTimeout(2000);
+    const fit = (pg) => pg.evaluate(() => {
+        const root = document.querySelector('[data-sv-root]');
+        const r = root.getBoundingClientRect(), c = root.querySelector('canvas').getBoundingClientRect();
+        return { root: [Math.round(r.width), Math.round(r.height)], canvas: [Math.round(c.width), Math.round(c.height)] };
+    });
+    const bootOn = await fit(rpage);
+    await rpage.click('.sv-tab[data-tab=sys]');   // the toggle lives on SYSTEM pad-on
+    await rpage.click('#sv-pad-toggle');          // boot pad-ON -> OFF: the reported bug
+    await rpage.waitForTimeout(1400);
+    const afterOff = await fit(rpage);
+    await rpage.click('#sv-pad-toggle');          // and back ON
+    await rpage.waitForTimeout(1400);
+    const afterOn = await fit(rpage);
+    const eq = (s) => Math.abs(s.canvas[0] - s.root[0]) < 3 && Math.abs(s.canvas[1] - s.root[1]) < 3;
+    const refitOk = eq(bootOn) && eq(afterOff) && eq(afterOn);
+    if (!refitOk) pass = false;
+    console.log(`  ${refitOk ? 'PASS' : 'FAIL'}  v5 pad toggles re-fit the canvas (boot pad-on -> off -> on) — boot=${JSON.stringify(bootOn)} off=${JSON.stringify(afterOff)} on=${JSON.stringify(afterOn)}`);
+    await rctx.close();
+    errors.length = 0;
+}
+
 console.log('');
 server.kill();            // the devserver would otherwise keep the loop alive forever
 await browser.close();    // chromium handles too
 if (!pass) { console.log('RESULT: FAIL'); process.exit(1); }
-console.log('RESULT: PASS (embed contract v3: 4:3 layout, safe area, GENESIS pad, synthetic keys, gamepad-ready, show/hide, pause, handshake)');
+console.log('RESULT: PASS (embed contract v5: letterbox, tabbed info block, 4:3 layout, safe area, GENESIS pad, synthetic keys, gamepad-ready, show/hide, canvas re-fit, pause, handshake)');

@@ -189,7 +189,9 @@ try {
     // S5: the customization station — dock via T, FIRE (held) opens the menu, swatch repaints
     const station = BODIES.find((x) => x.id === 'customization');
     await hoverAt(station, 15, 0);
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(300);
+    await hoverAt(station, 15, 0);                // re-hover: the station kept orbiting
+    await page.waitForTimeout(60);
     await holdKey('t', 200);                      // explicit dock keypress
     await page.waitForTimeout(400);
     const stSt = await page.evaluate(() => window.solarDebug.state());
@@ -215,7 +217,9 @@ try {
     // S5b: FIRE from the prompt band (outside the dock band) docks you AND
     // opens the panel — docking is the price of admission to the station
     await hoverAt(station, 55, 0);                // prompt band, outside the dock band
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(300);
+    await hoverAt(station, 55, 0);                // re-hover: the station kept orbiting
+    await page.waitForTimeout(60);
     const bn5 = await bannerState();
     ok('S5b station prompt shows in the band', bn5.shown, `banner="${bn5.text}" shown=${bn5.shown}`);
     await holdKey('Space');
@@ -456,7 +460,8 @@ try {
     ok('S12c boot handshake flips the badge to RUNNING', s12c.badge === 'RUNNING', `badge="${s12c.badge}"`);
 
     // S12b: embedded phix must use the relaxed wrapper cap (standalone caps at
-    // 800px wide); canvas stays 4:3 (FIT), width-bound on this 900x900 viewport
+    // 800px wide); canvas stays 4:3 (FIT), height-bound under the hosted
+    // letterbox row (~46px) on this 900x900 viewport
     const fill = await page.evaluate(() => {
         const f = document.getElementById('hub-frame');
         const fr = f.getBoundingClientRect();
@@ -465,8 +470,8 @@ try {
         return { fw: fr.width, ch: cr.height, cw: cr.width };
     });
     const aspect = fill.ch > 0 ? fill.cw / fill.ch : 0;
-    ok('S12b phix canvas fills the overlay (800px embed cap removed)',
-       fill.cw >= 850 && Math.abs(aspect - 4 / 3) < 0.04,
+    ok('S12b phix canvas fills the overlay minus the letterbox row (800px cap removed)',
+       fill.cw >= fill.fw * 0.88 && Math.abs(aspect - 4 / 3) < 0.04,
        `canvas ${Math.round(fill.cw)}x${Math.round(fill.ch)} in ${Math.round(fill.fw)}-wide frame (aspect ${aspect.toFixed(2)})`);
 
     await page.keyboard.press('Escape');

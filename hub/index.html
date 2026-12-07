@@ -10,26 +10,31 @@
   #game-container { position: relative; }
   canvas { display: block; }
   /* title + info block: the CONTRACT builds #sv-info (left mirror of the game
-     widget) and hub.ts reparents these rows into it — in the pad arrangements
-     the block rides above the joystick; pad-off it is a top-left corner panel
-     of the game area. Rows keep the chip look; buttons re-enable their own
-     pointer events (the block itself is click-through). */
+     widget) and hub.ts reparents these rows into its SYSTEM tab's frame set
+     (#sv-frame-extra) — in the pad arrangements the block rides above the
+     joystick; pad-off the frame set is the letterbox top row and the rows
+     flow in one line. The ids are unique, so the chip styles are scoped by
+     id alone (the rows legitimately live inside OR outside #sv-info). */
   #sv-info { gap: 6px; }
-  #sv-info #hub-soi-line, #sv-info #hub-fast, #sv-info #hub-list, #sv-info #hub-fs,
-  #sv-info #hub-session, #sv-info #hub-paused {
+  #hub-soi-line, #hub-fast, #hub-list,
+  #hub-session, #hub-paused {
     background: rgba(5,10,16,.55); border: 1px solid #1c2c3c; border-radius: 6px;
     color: #7a9bbd; font-family: inherit; font-size: 11px; letter-spacing: 1px;
     padding: 6px 10px; }
   #hub-soi-line { text-align: left; line-height: 1.7; }
   #hub-soi-line b { color: #7dffb0; font-weight: normal; }
-  #hub-fast, #hub-list, #hub-fs { text-align: left; cursor: pointer; }
-  #hub-fast:hover, #hub-fast:active, #hub-list:hover, #hub-fs:hover, #hub-fs:active { color: #00ffcc; border-color: #2a4a66; }
-  /* session group: game name + state + END, shown only while a game is open */
+  #hub-fast, #hub-list { text-align: left; cursor: pointer; }
+  #hub-fast:hover, #hub-fast:active, #hub-list:hover { color: #00ffcc; border-color: #2a4a66; }
+  /* session group: game name + state + END, shown only while a game is open.
+     In the letterbox frame row it flows on ONE line. */
   #hub-session { display: none; flex-direction: column; gap: 6px; }
   body.sv-playing #hub-session { display: flex; }
   body.sv-playing #hub-soi-line, body.sv-playing #hub-fast, body.sv-playing #hub-list { display: none; }
   body.sv-playing #hub-controls { display: none; }
   body.sv-playing #minimap { display: none !important; }
+  #sv-set-frame #hub-session { flex-direction: row; align-items: center; flex-wrap: nowrap; }
+  #sv-set-frame #hub-session .sess-row { gap: 10px; }
+  #sv-set-frame #hub-paused { flex-wrap: nowrap; }
   #hub-session .sess-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   #hub-overlay-title { font-size: 12px; letter-spacing: 2px; color: #00ffcc; }
   #hub-overlay-state { font-size: 12px; letter-spacing: 2px; }
@@ -188,7 +193,6 @@
   <div id="hub-soi-line"><span id="hub-hud-speed">DEEP SPACE • 0 px/s</span></div>
   <button id="hub-fast" type="button" title="open the fast-travel menu">FAST TRAVEL</button>
   <a id="hub-list" href="#" onclick="return simpleList(event)">GAME LIST</a>
-  <button id="hub-fs" type="button" title="toggle fullscreen">FULLSCREEN</button>
   <div id="hub-session">
     <div class="sess-row">
       <span id="hub-overlay-title">GAME</span>
@@ -276,24 +280,8 @@
   window.setTimeout(function () {
     if (!window.solarBooted) window.showFatalError('boot timeout — the system never started');
   }, 15000);
-  // fullscreen toggle: reclaim the address bar on mobile (and desktop).
-  // fullscreening the DOCUMENT keeps the pad + chips visible. Hidden where
-  // the API is missing (iPhone Safari allows fullscreen for video only).
-  (function () {
-    const btn = document.getElementById('hub-fs');
-    const root = document.documentElement;
-    if (!btn || !root.requestFullscreen) { if (btn) btn.style.display = 'none'; return; }
-    btn.addEventListener('click', function () {
-      if (document.fullscreenElement) { document.exitFullscreen(); }
-      else { root.requestFullscreen().catch(function () {}); }
-    });
-    const sync = function () {
-      btn.textContent = document.fullscreenElement ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
-      btn.setAttribute('aria-pressed', document.fullscreenElement ? 'true' : 'false');
-    };
-    document.addEventListener('fullscreenchange', sync);
-    sync();
-  })();
+  // fullscreen lives in the contract's frame set (#sv-fs — every page gets it)
+
 </script>
 <script type="module" src="hub.js"></script>
 </body>

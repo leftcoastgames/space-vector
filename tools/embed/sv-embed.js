@@ -159,31 +159,45 @@
         var padrow = document.getElementById('sv-padrow');
         var slot = document.getElementById('sv-slot');
         var info = document.getElementById('sv-info');
+        var setGame = document.getElementById('sv-set-game');
+        var setFrame = document.getElementById('sv-set-frame');
+        var top = document.getElementById('sv-top');
+        var bottom = document.getElementById('sv-bottom');
+        var tabs = document.getElementById('sv-tabs');
+        var panelGame = document.getElementById('sv-panel-game');
+        var panelSys = document.getElementById('sv-panel-sys');
         var want;
         if (!padOn()) want = 'stack';
         else want = document.body.classList.contains('sv-sides') ? 'sides' : 'top';
         if (want === arrangement) return;
         if (!main) return;
         arrangement = want;
+        rows.forEach(function (r) { setGame.appendChild(r); });
         if (want === 'stack') {
-            // pad off (and hosted): the game fills the safe area; the info
-            // block overlays its top-left corner, the game widget its
-            // bottom-right (the hub's minimap therefore never moves)
-            rows.forEach(function (r) { info.appendChild(r); });
+            // pad off (and hosted): the LETTERBOX — frame row on top (title ·
+            // status · fullscreen · pad), HUD row below, the game fills what
+            // is left; the widget overlays the game area's bottom-right corner
+            // (the hub's minimap therefore never moves)
+            top.appendChild(setFrame);
+            bottom.appendChild(setGame);
             wrap.appendChild(tip);
             wrap.appendChild(btns);
             if (root) {
-                root.appendChild(info);
+                main.insertBefore(top, root);
+                main.appendChild(bottom);
                 root.appendChild(slot);
             } else {
                 // nothing to anchor to: rows float above (degraded fallback)
-                rows.forEach(function (r) { main.insertBefore(r, main.firstChild); });
+                main.insertBefore(top, main.firstChild);
+                main.appendChild(bottom);
                 wrap.insertBefore(slot, tip);
             }
         } else if (want === 'top') {
             if (root) main.insertBefore(root, main.firstChild);
             main.appendChild(padrow);                        // pad band joins the column
-            rows.forEach(function (r) { info.appendChild(r); });
+            info.appendChild(tabs);                          // GAME | SYSTEM tabs
+            panelGame.appendChild(setGame);                  // GAME tab: the HUD rows
+            panelSys.appendChild(setFrame);                  // SYSTEM tab: the frame set
             joywrap.appendChild(info);                       // info: LEFT half, above the stick
             joywrap.appendChild(joy);
             padrow.appendChild(joywrap);                     // left half
@@ -192,7 +206,9 @@
             wrap.appendChild(btns);
             wrap.insertBefore(slot, tip);                    // …then widget above
         } else if (want === 'sides') {
-            rows.forEach(function (r) { info.appendChild(r); });
+            info.appendChild(tabs);
+            panelGame.appendChild(setGame);
+            panelSys.appendChild(setFrame);
             sideL.appendChild(info);                         // info above the joystick
             sideL.appendChild(joy);
             sideR.appendChild(tip);                          // move first…,
@@ -206,6 +222,20 @@
                 main.appendChild(sideR);
             }
         }
+        // the GAME tab is only meaningful when the GAME set carries content
+        // (the hub has no HUD rows — its frame rows are the only set, so it
+        // renders SYSTEM alone, no tabs)
+        if (tabs) {
+            var twoSets = rows.length > 0;
+            tabs.style.display = twoSets ? 'flex' : 'none';
+            panelGame.style.display = twoSets ? '' : 'none';
+            info.style.paddingTop = twoSets ? '' : '0';
+            // the hub has no GAME set — its frame rows ARE the block, so it
+            // renders SYSTEM alone (no tabs); game pages keep their default
+            if (!twoSets) setTab('sys');
+        }
+        // (the tabs row keeps its natural height above the panel — no CSS
+        // :has() games: the inline display assignments above are authoritative)
     }
     function relayout() {
         applyMode();
@@ -252,10 +282,19 @@
             checks = [root];
             if (main) checks.push(main);
         } else {
-            // stack (pad off, and hosted): the game fills the safe area — the
-            // HUD rows overlay the root's corners (#sv-info), nothing above
+            // stack (pad off, and hosted): the LETTERBOX — the frame row on
+            // top and the HUD row below are the only chrome; the game fills
+            // the rest of the safe area
             var availW = safeW();
-            var availH = safeH();
+            var chromeH = 0;
+            var letterRows = [document.getElementById('sv-top'), document.getElementById('sv-bottom')];
+            for (var li = 0; li < letterRows.length; li++) {
+                var lr = letterRows[li];
+                // a visible flex item consumes its height PLUS the column gap —
+                // the hosted top row is 0 tall but still costs its gap
+                if (lr && getComputedStyle(lr).display !== 'none') chromeH += lr.offsetHeight + 8;
+            }
+            var availH = Math.max(120, safeH() - chromeH);
             w = availW; h = w / aspect;
             if (h > availH) { h = availH; w = h * aspect; }
             checks = [root];
@@ -303,7 +342,7 @@
         root.style.height = h + 'px';
         document.documentElement.style.setProperty('--sv-root-w', w + 'px');
         window.__svAvailW = on && sides ? maxW : safeW();
-        window.__svAvailH = safeH();   // the HUD rows overlay the game area now
+        window.__svAvailH = on ? safeH() : availH;   // pad on: full height; pad off: minus the two letterbox rows
         // tell Phaser the parent changed: Scale.FIT measured it at boot (before
         // this contract sized it) and only re-fits on its own refresh — without
         // this the canvas keeps its boot size and overflows the root (the
@@ -311,7 +350,25 @@
         if (changed) {
             try {
                 var g = window.svGame;
-                if (g && g.scale && typeof g.scale.refresh === 'function') g.scale.refresh();
+                if (g && g.scale && typeof g.scale.refresh === 'function') {
+                    // Phaser fits against its CACHED parent size: re-measure
+                    // the parent first (synchronous DOM read), then refresh —
+                    // and again on the next frame and shortly after, for
+                    // engines/devices whose parent measurement lands late.
+                    // Without this a pad toggle leaves the canvas at the
+                    // previous size (the "small game" bug).
+                    var refit = function () {
+                        try {
+                            var s = window.svGame && window.svGame.scale;
+                            if (!s || typeof s.refresh !== 'function') return;
+                            if (typeof s.getParentBounds === 'function') s.getParentBounds();
+                            s.refresh();
+                        } catch (err) { /* detached */ }
+                    };
+                    refit();
+                    requestAnimationFrame(function () { requestAnimationFrame(refit); });
+                    setTimeout(refit, 120);
+                }
             } catch (e) { /* game not booted yet — it will FIT on boot */ }
         }
     }
@@ -402,12 +459,65 @@
         sideR.id = 'sv-side-r';
         var padrow = document.createElement('div');
         padrow.id = 'sv-padrow';
-        // the INFO BLOCK (docs §12): every persistent text (data-sv-hud rows)
-        // lives here — the left mirror of the game widget. The contract
-        // positions it per mode: above the joystick in the pad arrangements,
-        // a top-left corner panel of the game area when the pad is off.
+        // the INFO BLOCK (docs §12): a tabbed pair of SETS — GAME (every
+        // data-sv-hud row) and SYSTEM (the frame set below). Shown only while
+        // the pad is on; pad-off the sets become the letterbox rows instead.
         var info = document.createElement('div');
         info.id = 'sv-info';
+        var tabs = document.createElement('div');
+        tabs.id = 'sv-tabs';
+        var panelGame = document.createElement('div');
+        panelGame.id = 'sv-panel-game';
+        panelGame.className = 'sv-panel';           // GAME is the default tab
+        var panelSys = document.createElement('div');
+        panelSys.id = 'sv-panel-sys';
+        panelSys.className = 'sv-panel';
+        panelSys.hidden = true;
+        [['game', 'GAME'], ['sys', 'SYSTEM']].forEach(function (t) {
+            var tab = document.createElement('button');
+            tab.type = 'button';
+            tab.className = 'sv-tab';
+            tab.dataset.tab = t[0];
+            tab.textContent = t[1];
+            tab.addEventListener('click', function () { setTab(t[0]); });
+            tabs.appendChild(tab);
+        });
+        // the game SET: every data-sv-hud row the page declares
+        var gameSet = document.createElement('div');
+        gameSet.id = 'sv-set-game';
+        // the frame SET (docs §12): the game title, the loading/running state,
+        // a slot for the page's own frame controls, fullscreen and the pad
+        // toggle — the letterbox TOP ROW when the pad is off, the SYSTEM tab
+        // of the info block when it is on
+        var setFrame = document.createElement('div');
+        setFrame.id = 'sv-set-frame';
+        var title = document.createElement('span');
+        title.id = 'sv-title';
+        title.textContent = document.title;
+        var status = document.createElement('span');
+        status.id = 'sv-status';
+        status.textContent = 'LOADING';
+        var frameExtra = document.createElement('div');
+        frameExtra.id = 'sv-frame-extra';   // pages drop their own frame controls here
+        var fs = document.createElement('button');
+        fs.id = 'sv-fs';
+        fs.type = 'button';
+        fs.textContent = 'FULLSCREEN';
+        if (!document.documentElement.requestFullscreen) fs.style.display = 'none';
+        fs.addEventListener('click', function () {
+            if (document.fullscreenElement) { document.exitFullscreen(); }
+            else { document.documentElement.requestFullscreen().catch(function () {}); }
+        });
+        document.addEventListener('fullscreenchange', function () {
+            fs.textContent = document.fullscreenElement ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
+            fs.setAttribute('aria-pressed', document.fullscreenElement ? 'true' : 'false');
+        });
+        // the letterbox ROWS (pad off): the frame set rides on top of the game
+        // area, the game set below it — two text rows, nothing else
+        var top = document.createElement('div');
+        top.id = 'sv-top';
+        var bottom = document.createElement('div');
+        bottom.id = 'sv-bottom';
         // the RESERVED SLOT / game widget (docs §12): a standard region above
         // the buttons where games may reparent compact visuals (the hub's
         // minimap is the first occupant). Hidden when empty; when the pad is
@@ -425,18 +535,29 @@
         toggle.title = 'show / hide virtual controls (gamepad Start also toggles)';
         toggle.setAttribute('aria-pressed', String(padOn()));
         toggle.addEventListener('click', function () { setPadVisible(!padOn()); });
+        setFrame.appendChild(title);
+        setFrame.appendChild(status);
+        setFrame.appendChild(frameExtra);
+        setFrame.appendChild(fs);
+        setFrame.appendChild(toggle);
 
+        body.appendChild(top);
+        body.appendChild(bottom);
         body.appendChild(sideL);
         body.appendChild(sideR);
         body.appendChild(padrow);
         body.appendChild(joywrap);
         body.appendChild(slot);
         body.appendChild(info);
+        info.appendChild(tabs);
+        info.appendChild(panelGame);
+        info.appendChild(panelSys);
+        panelGame.appendChild(gameSet);
+        panelSys.appendChild(setFrame);
         body.appendChild(wrap);
         body.appendChild(joy);
         body.appendChild(tip);
         body.appendChild(btns);
-        if (!hosted) body.appendChild(toggle);   // hosted: the host owns the toggle
         window.addEventListener('storage', function (e) {
             // same-origin agreement: the hub's toggle propagates to open games
             // (never in hosted mode — the host decides)
@@ -494,6 +615,19 @@
         btns.addEventListener('pointerup', unheld);
         btns.addEventListener('pointercancel', unheld);
         btns.addEventListener('pointerleave', unheld);
+    }
+
+    // switch the info block's tab (pad-on arrangements): 'game' = the HUD
+    // rows, 'sys' = the frame set. No-op while the pad is off (letterbox).
+    function setTab(name) {
+        var pg = document.getElementById('sv-panel-game');
+        var ps = document.getElementById('sv-panel-sys');
+        var tg = document.querySelector('.sv-tab[data-tab="game"]');
+        var ts = document.querySelector('.sv-tab[data-tab="sys"]');
+        if (pg) pg.hidden = name !== 'game';
+        if (ps) ps.hidden = name !== 'sys';
+        if (tg) tg.classList.toggle('on', name === 'game');
+        if (ts) ts.classList.toggle('on', name === 'sys');
     }
 
     // button hold state + the declared KEY synthesized while held
@@ -665,12 +799,14 @@
             if (t) t.textContent = text || '';
         },
         // host hook: called with the local pad state after every change
-        forward: function (fn) { window.__svForward = fn; }
+        forward: function (fn) { window.__svForward = fn; },
+        // switch the info block's tab (the hub forces SYSTEM while a game is
+        // open, so the session controls stay reachable)
+        tab: function (name) { setTab(name === 'sys' ? 'sys' : 'game'); }
     };
 
     // wrap HUD rows + the root into #sv-main (the layout's central column).
-    // The hub (no data-sv-hud, no data-sv-root) skips this entirely — its pad
-    // zones are fixed overlays and nothing may restyle its full-bleed canvas.
+    // The hub is restructured like every game (data-sv-root, no HUD rows).
     function restructure() {
         var first = document.querySelector('[data-sv-hud]') || document.querySelector('[data-sv-root]');
         if (!first) return;
@@ -721,20 +857,32 @@
         'body.sv-sides #sv-side-l, body.sv-sides #sv-side-r { display: flex; }' +
         'body.sv-sides #sv-side-l { gap: 8px; }' +
         'body.sv-sides #sv-side-r { align-items: center; justify-content: center; gap: 8px; }' +
-        // the INFO BLOCK: every persistent text row lives here, in every mode.
-        // pointer-events none so game clicks pass through the panel; buttons,
-        // links and inputs re-enable their own (the hub's chips, volume sliders)
-        '#sv-info { display: flex; flex-direction: column; align-items: stretch; gap: 8px;' +
-        '           width: 100%; min-width: 0; min-height: 0; pointer-events: none; }' +
-        '#sv-info:empty { display: none; }' +
-        '#sv-info > * { max-width: 100%; }' +
-        '#sv-info [data-sv-hud] { width: 100% !important; max-width: 100% !important; margin: 0 !important;' +
-        '                         flex: 0 1 auto; flex-wrap: wrap !important; }' +
-        '#sv-info button, #sv-info a, #sv-info input, #sv-info select, #sv-info label,' +
-        '#sv-slot button, #sv-slot a, #sv-slot canvas { pointer-events: auto; }' +
-        // pad arrangements: the info block sits ABOVE its joystick — the left
-        // mirror of the widget-above-buttons — and yields height first
-        '#sv-info { flex: 0 1 auto; overflow: hidden; }' +
+        // the INFO BLOCK (pad on): a tabbed pair of sets — GAME (the HUD rows)
+        // and SYSTEM (the frame set). Hidden pad-off: those sets become the
+        // letterbox rows instead.
+        '#sv-info { display: none; flex-direction: column; gap: 6px; width: 100%;' +
+        '           min-width: 0; min-height: 0; overflow: hidden; flex: 0 1 auto; }' +
+        'body.sv-pad-on #sv-info { display: flex; }' +
+        '#sv-tabs { display: flex; gap: 6px; flex: 0 0 auto; }' +
+        '.sv-tab { flex: 1 1 0; background: #111; color: #7a9bbd; border: 1px solid #2a4a66;' +
+        '          border-radius: 6px; font-family: inherit; font-size: 10px; letter-spacing: 1px;' +
+        '          padding: 4px 6px; cursor: pointer; }' +
+        '.sv-tab.on { background: #00ffcc; color: #111; border-color: #00ffcc; }' +
+        '.sv-panel { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow: hidden; }' +
+        '.sv-panel[hidden] { display: none !important; }' +
+        '#sv-panel-game [data-sv-hud] { width: 100% !important; max-width: 100% !important; margin: 0 !important;' +
+        '                               flex: 0 1 auto; flex-wrap: wrap !important; }' +
+        // the frame SET: title · status · page slot · fullscreen · pad — a
+        // stacked column in the SYSTEM tab, one row in the letterbox top
+        '#sv-set-frame { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }' +
+        '#sv-title { font-size: 11px; letter-spacing: 2px; color: #00ffcc; }' +
+        '#sv-status { font-size: 11px; letter-spacing: 2px; color: #7a9bbd; }' +
+        '#sv-frame-extra { display: flex; flex-direction: column; gap: 6px; min-width: 0; }' +
+        '#sv-fs, #sv-pad-toggle { background: rgba(17,34,51,0.7); color: #7a9bbd; border: 1px solid #2a4a66;' +
+        ' border-radius: 8px; font-family: inherit; font-size: 11px; letter-spacing: 1px; padding: 6px 10px; cursor: pointer; }' +
+        '#sv-fs:hover, #sv-pad-toggle:hover { color: #00ffcc; }' +
+        '#sv-pad-toggle.off { color: #7a9bbd; border-style: dashed; }' +
+        '#sv-slot canvas { pointer-events: auto; }' +
         '#sv-joy { position: relative; border: 2px dashed rgba(0, 255, 204, 0.25); border-radius: 12px; background: rgba(17, 34, 51, 0.35); touch-action: none; }' +
         '#sv-joy::before { content: ""; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px;' +
         ' margin: -32px 0 0 -32px; border: 2px solid rgba(0, 255, 204, 0.18); border-radius: 50%; pointer-events: none; }' +
@@ -771,24 +919,34 @@
         'body.sv-sides #sv-padrow { display: none !important; }' +
         'body.sv-sides #sv-btnwrap { display: none !important; }' +
         'body.sv-sides #sv-joywrap { display: none !important; }' +
-        // pad off: the game fills the safe area and the two blocks become
-        // corner panels OF the game area (info top-left, widget bottom-right)
-        'body:not(.sv-pad-on) #sv-info, body:not(.sv-pad-on) #sv-slot { position: absolute; z-index: 12; }' +
-        'body:not(.sv-pad-on) #sv-info { top: 8px; left: 8px; width: auto; max-width: min(60%, 420px);' +
-        '                                 background: rgba(5, 10, 16, 0.55); border: 1px solid #1c2c3c;' +
-        '                                 border-radius: 6px; padding: 6px 10px; }' +
-        'body:not(.sv-pad-on) #sv-slot { right: 8px; bottom: 8px; align-items: flex-end; }' +
-        '#sv-pad-toggle { position: fixed; right: 10px; bottom: 10px; z-index: 60; background: rgba(17,34,51,0.7);' +
-        ' color: #7a9bbd; border: 1px solid #2a4a66; border-radius: 8px; font-family: inherit; font-size: 11px;' +
-        ' letter-spacing: 1px; padding: 6px 10px; cursor: pointer; }' +
-        '#sv-pad-toggle:hover { color: #00ffcc; }' +
-        '#sv-pad-toggle.off { color: #7a9bbd; border-style: dashed; }' +
+        // the LETTERBOX rows (pad off): two single-line rows spanning the safe
+        // width — the frame set on top (title · status · fullscreen · pad),
+        // the HUD set below, the game fills what is left between them
+        '#sv-top, #sv-bottom { display: none; flex: 0 0 auto; width: 100%; align-items: center;' +
+        '                      justify-content: center; gap: 4px 14px; min-height: 0; min-width: 0; }' +
+        'body:not(.sv-pad-on) #sv-top, body:not(.sv-pad-on) #sv-bottom { display: flex; }' +
+        'body:not(.sv-pad-on) #sv-info { display: none !important; }' +
+        'body:not(.sv-pad-on) #sv-top #sv-set-frame,' +
+        'body:not(.sv-pad-on) #sv-bottom #sv-set-game { flex-direction: row; align-items: center; flex-wrap: nowrap !important; }' +
+        'body:not(.sv-pad-on) #sv-top #sv-set-frame > * { flex: 0 0 auto; }' +
+        'body:not(.sv-pad-on) #sv-frame-extra { display: flex; flex-direction: row; gap: 4px 12px; align-items: center; }' +
+        'body:not(.sv-pad-on) #sv-bottom #sv-set-game > [data-sv-hud] { width: auto !important; max-width: 100%;' +
+        '                     margin: 0 !important; flex: 0 1 auto; flex-wrap: nowrap !important; white-space: nowrap; }' +
+        // HUD rows that are a single bar (progress / ore) get a bounded basis
+        'body:not(.sv-pad-on) #sv-bottom #sv-set-game > [data-sv-hud]:has(> :only-child) { flex: 1 1 90px; min-width: 48px; max-width: 220px; }' +
+        // pad off: the game widget overlays the game area's bottom-right corner
+        'body:not(.sv-pad-on) #sv-slot { position: absolute; right: 8px; bottom: 8px; z-index: 12; align-items: flex-end; pointer-events: none; }' +
+        'body:not(.sv-pad-on) #sv-slot canvas { pointer-events: auto; }' +
         // hosted: the host frame owns the pad + the chrome — the game renders
-        // bare, its HUD rows overlaid on the game's TOP-RIGHT corner (the
-        // host's own info block owns the top-left of the same box)
+        // bare: frame set and info block hidden, only the HUD letterbox row
+        // below the game
         'body.sv-hosted { padding: 0 !important; }' +
-        'body.sv-hosted #sv-pad-toggle { display: none !important; }' +
-        'body.sv-hosted #sv-info { left: auto; right: 8px; }' +
+        'body.sv-hosted #sv-set-frame, body.sv-hosted #sv-info { display: none !important; }' +
+        // pad off: every pad surface is hidden (the letterbox replaced them)
+        'body:not(.sv-pad-on) #sv-joy, body:not(.sv-pad-on) #sv-btnwrap,' +
+        'body:not(.sv-pad-on) #sv-btns, body:not(.sv-pad-on) #sv-tip,' +
+        'body:not(.sv-pad-on) #sv-joywrap,' +
+        'body:not(.sv-pad-on) #sv-padrow, body:not(.sv-pad-on) #sv-side-l, body:not(.sv-pad-on) #sv-side-r { display: none !important; }';
         'body:not(.sv-pad-on) #sv-joy, body:not(.sv-pad-on) #sv-btnwrap,' +
         'body:not(.sv-pad-on) #sv-btns, body:not(.sv-pad-on) #sv-tip,' +
         'body:not(.sv-pad-on) #sv-joywrap,' +
@@ -871,6 +1029,14 @@
             setJoy(0, 0, 'test');                 // hook removed: release what it held
             for (var i4 = 0; i4 < btnIds.length; i4++) setBtnHeld(btnIds[i4], false);
             lastTestVector = null;
+        }
+        // the letterbox status: LOADING until the page reports ready, RUNNING
+        // after, PAUSED while the contract has it suspended (every page — the
+        // handshake below is embed-only)
+        var stEl = document.getElementById('sv-status');
+        if (stEl) {
+            var stText = window.__svPaused ? 'PAUSED' : ((window.gameLoaded || window.solarBooted) ? 'RUNNING' : 'LOADING');
+            if (stEl.textContent !== stText) stEl.textContent = stText;
         }
         if (!embed) return;
         if (!ready && window.gameLoaded) {
