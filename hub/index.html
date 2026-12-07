@@ -21,35 +21,35 @@
      joystick; pad-off the frame set is the letterbox top row and the rows
      flow in one line. The ids are unique, so the chip styles are scoped by
      id alone (the rows legitimately live inside OR outside #sv-info). */
-  #sv-info { gap: 6px; }
-  #hub-soi-line, #hub-fast, #hub-list,
-  #hub-session, #hub-paused {
-    background: rgba(5,10,16,.55); border: 1px solid #1c2c3c; border-radius: 6px;
+  /* the hub's SYSTEM rows: PLAIN text rows — the same design language as the
+     GAME set (no chips, no borders, one line each). Buttons live in the
+     contract's system grid (#sv-sysbtns) and carry .sv-sbtn, the gamepad
+     button's twin. */
+  #sv-title { display: none; }                    /* the hub IS the site */
+  body.sv-playing #sv-status { display: none; }   /* the game state says it once */
+  #hub-soi-line, #hub-session, #hub-paused {
     color: #7a9bbd; font-family: inherit; font-size: 11px; letter-spacing: 1px;
-    padding: 6px 10px; }
-  #hub-soi-line { text-align: left; line-height: 1.7; }
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #hub-soi-line b { color: #7dffb0; font-weight: normal; }
-  #hub-fast, #hub-list { text-align: left; cursor: pointer; }
-  #hub-fast:hover, #hub-fast:active, #hub-list:hover { color: #00ffcc; border-color: #2a4a66; }
-  /* session group: game name + state + END, shown only while a game is open.
-     In the letterbox frame row it flows on ONE line. */
-  #hub-session { display: none; flex-direction: column; gap: 6px; }
+  /* session group: game name + state on one line, shown only while a game
+     is open. In the letterbox frame row it flows on ONE line. */
+  #hub-session { display: none; flex-direction: row; gap: 8px; }
   body.sv-playing #hub-session { display: flex; }
   body.sv-playing #hub-soi-line, body.sv-playing #hub-fast, body.sv-playing #hub-list { display: none; }
   body.sv-playing #hub-controls { display: none; }
   body.sv-playing #minimap { display: none !important; }
-  #sv-set-frame #hub-session { flex-direction: row; align-items: center; flex-wrap: nowrap; }
-  #sv-set-frame #hub-session .sess-row { gap: 10px; }
-  #sv-set-frame #hub-paused { flex-wrap: nowrap; }
-  #hub-session .sess-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  #hub-overlay-title { font-size: 12px; letter-spacing: 2px; color: #00ffcc; }
-  #hub-overlay-state { font-size: 12px; letter-spacing: 2px; }
+  #sv-set-frame #hub-session { flex-wrap: nowrap; }
+  #hub-session .sess-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  #hub-overlay-title { font-size: 11px; letter-spacing: 1px; color: #00ffcc; }
+  #hub-overlay-state { font-size: 11px; letter-spacing: 1px; }
+  #hub-overlay-state::before { content: "· "; color: #4d6a8a; }
   #hub-overlay-state.running { color: #7dffb0; }
   #hub-overlay-state.loading { color: #7a9bbd; }
   #hub-overlay-state.paused { color: #ffb347; }
   #hub-overlay-state.failed { color: #ff6b6b; }
-  #hub-overlay-end { background: #0a141e; color: #7a9bbd; border: 1px solid #1c2c3c; font-family: inherit;
-                     font-size: 12px; letter-spacing: 1px; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+  /* QUIT rides the system grid (the gamepad-button twin) — red on hover,
+     visible only while a game is open */
+  body:not(.sv-playing) #hub-overlay-end { display: none; }
   #hub-overlay-end:hover { color: #ff6b6b; border-color: #ff6b6b; }
   #hub-controls { position: fixed; top: 64px; right: 20px; text-align: right; z-index: 12;
                   pointer-events: none; font-size: 13px; letter-spacing: 1px;
@@ -72,20 +72,14 @@
                border: 1px solid #1c4a42; padding: 8px 18px; border-radius: 6px;
                opacity: 0; transition: opacity .3s; z-index: 20; pointer-events: none; }
   #hub-toast.show { opacity: 1; }
-  /* persistent parked-game chip: shown in the info block while a game is
-     paused (the overlay itself is hidden) — always tells you what is parked,
-     how to resume it, and offers END without flying back */
-  #hub-paused { display: none; align-items: center; gap: 10px;
-                border-color: #7a5a20; background: rgba(26,20,8,.92);
-                color: #ffb347; }
-  #hub-paused.show { display: flex; flex-wrap: wrap; }
+  /* persistent parked-game chip: plain rows in the info block while a game is
+     paused (the overlay itself is hidden) — QUIT rides the system grid */
+  #hub-paused { display: none; align-items: center; gap: 10px; color: #ffb347; }
+  #hub-paused.show { display: flex; }
   #hub-paused b { color: #ffd28a; }
-  #hub-paused span { color: #c9d1d9; font-size: 12px; }
-  #hub-paused.confirm { border-color: #8a3030; color: #ff6b6b; }
+  #hub-paused span { color: #c9d1d9; font-size: 11px; }
+  #hub-paused.confirm { color: #ff6b6b; }
   #hub-paused.confirm b { color: #ff9b9b; }
-  #hub-paused-end { background: #1a1408; color: #ffb347; border: 1px solid #7a5a20; font-family: inherit;
-                    font-size: 12px; letter-spacing: 1px; padding: 4px 10px; border-radius: 5px; cursor: pointer; }
-  #hub-paused-end:hover { color: #ff6b6b; border-color: #ff6b6b; }
   /* the overlay IS the game area: it fills the 4:3 root exactly — no bar, the
      game gets every pixel; the frame around it (info block, widget, pad)
      stays visible and usable */
@@ -148,21 +142,8 @@
   #hub-station button.act.numero { color: #ffd76e; border-color: #ffd76e; }
   #hub-station button.act.numero:hover { background: #ffd76e; color: #050a10; }
   #fatal { display: none; position: fixed; inset: 0; background: #050a10; z-index: 99; padding: 48px; }
-  /* persistent parked-game chip: shown over the HUB while a game is paused
-     (the overlay itself is hidden) — always tells you what is parked, how to
-     resume it, and offers END without flying back */
-  #hub-paused { display: none; position: fixed; top: 52px; right: 12px; z-index: 22;
-                align-items: center; gap: 10px; background: rgba(26,20,8,.92);
-                border: 1px solid #7a5a20; border-radius: 6px; padding: 8px 12px;
-                font-size: 13px; letter-spacing: 1px; color: #ffb347; }
-  #hub-paused.show { display: flex; }
-  #hub-paused b { color: #ffd28a; }
-  #hub-paused span { color: #c9d1d9; font-size: 12px; }
-  #hub-paused.confirm { border-color: #8a3030; color: #ff6b6b; }
-  #hub-paused.confirm b { color: #ff9b9b; }
-  #hub-paused-end { background: #1a1408; color: #ffb347; border: 1px solid #7a5a20; font-family: inherit;
-                    font-size: 12px; letter-spacing: 1px; padding: 4px 10px; border-radius: 5px; cursor: pointer; }
-  #hub-paused-end:hover { color: #ff6b6b; border-color: #ff6b6b; }
+  /* the old fixed-position duplicate chip was removed — the parked chip lives
+     in the contract's info block; QUIT rides the system grid */
   #hub-frame { flex: 1; width: 100%; border: 0; background: #050a10; }
   #fatal.show { display: block; }
   #fatal h1 { font-size: 16px; color: #ff3333; letter-spacing: 2px; }
@@ -172,7 +153,7 @@
 <script src="phaser4.min.js"></script>
 <noscript><meta http-equiv="refresh" content="0;url=/list/"></noscript>
 </head>
-<body data-sv-game="hub" data-sv-keys="off" data-sv-buttons="rotl:ROT L:Q,rotr:ROT R:E,eng:ENG:SHIFT,fire:FIRE:SPACE,match:MATCH:T,ping:PING:R">
+<body data-sv-game="hub" data-sv-keys="off" data-sv-buttons="rotl:ROTL:Q,rotr:ROTR:E,eng:ENG:SHIFT,fire:FIRE:SPACE,match:SYNC:T,ping:PING:R">
 <div id="game-container" data-sv-root data-sv-aspect="4/3">
   <!-- the game overlay IS the game area: it fills this 4:3 root exactly (no
        bar — the game gets every pixel); the info block + widget + pad around
@@ -197,19 +178,18 @@
      it — hidden here so they never flash at body level before that -->
 <div hidden>
   <div id="hub-soi-line"><span id="hub-hud-speed">DEEP SPACE • 0 px/s</span></div>
-  <button id="hub-fast" type="button" title="open the fast-travel menu">FAST TRAVEL</button>
-  <a id="hub-list" href="#" onclick="return simpleList(event)">GAME LIST</a>
+  <button id="hub-fast" class="sv-sbtn" type="button" title="open the fast-travel map">MAP</button>
+  <a id="hub-list" class="sv-sbtn" href="#" title="the plain HTML game list" onclick="return simpleList(event)">HTML</a>
   <div id="hub-session">
     <div class="sess-row">
       <span id="hub-overlay-title">GAME</span>
       <span id="hub-overlay-state" class="running">RUNNING</span>
     </div>
-    <button id="hub-overlay-end" title="end the game and return to flight">END — BACK TO FLIGHT</button>
   </div>
+  <button id="hub-overlay-end" class="sv-sbtn" title="quit the game and return to flight">QUIT</button>
   <div id="hub-paused">
     <span><b id="hub-paused-name">GAME</b> PAUSED</span>
     <span id="hub-paused-hint">FIRE ON THE PLANET TO RESUME</span>
-    <button id="hub-paused-end" title="end the parked game and clear this">END</button>
   </div>
 </div>
 

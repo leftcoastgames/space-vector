@@ -18,6 +18,7 @@
 //   node tools/hub-devkit/harness/standardizetest.mjs   (needs playwright)
 import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
@@ -42,6 +43,13 @@ const ok = (cond, label, detail = '') => {
 
 const server = spawn('node', [join(ROOT, 'tools', 'devserver.mjs'), String(PORT)], { stdio: 'ignore' });
 for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${PORT}/hub/`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+
+// ---- the /list/ fallback page (build of record): no hub tile, footer link ----
+{
+    const site = readFileSync(join(ROOT, 'site', 'index.html'), 'utf8');
+    ok(!/href="\/" class="cell"/.test(site), 'list fallback: no solar-system tile in the grid');
+    ok(/Return to Solar System Menu/.test(site), 'list fallback: footer text link present');
+}
 
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 
@@ -183,6 +191,33 @@ for (const v of VIEWPORTS) {
                     ok(std.justified, `${label}: letterbox game info justified`, `l=${std.leftGap} r=${std.rightGap}`);
                     ok(std.barsFixed, `${label}: bars are the standard 96px`, `widths=${JSON.stringify(std.widths)}`);
                 }
+                // button standard: ≤4 characters everywhere; system buttons are
+                // the gamepad button's twin (same cell metrics) while the pad is on
+                const btn = await page.evaluate(() => {
+                    const all = [...document.querySelectorAll('.sv-tbtn, .sv-sbtn')];
+                    const long = all.filter((b) => (b.textContent || '').trim().length > 4)
+                        .map((b) => (b.dataset.id || b.id || b.textContent) + ':' + (b.textContent || '').trim());
+                    const pad0 = [...document.querySelectorAll('#sv-btns .sv-tbtn')].find((b) => b.offsetHeight > 0);
+                    const sys0 = [...document.querySelectorAll('#sv-sysbtns button')].find((b) => b.offsetHeight > 0);
+                    const p0 = pad0?.getBoundingClientRect();
+                    const s0 = sys0?.getBoundingClientRect();
+                    // the pad grid's column count follows its button count
+                    // (2-button pads use 2 wider cells); the SYSTEM grid is
+                    // always 3 columns — so WIDTH parity is asserted only
+                    // when the counts agree; HEIGHT always matches (same
+                    // padding + typography)
+                    const padCols = getComputedStyle(document.getElementById('sv-btns')).gridTemplateColumns.split(' ').length;
+                    const sysCols = getComputedStyle(document.getElementById('sv-sysbtns')).gridTemplateColumns.split(' ').length;
+                    let sizeOk = true;
+                    if (p0 && s0) {
+                        const heightOk = Math.abs(p0.height - s0.height) <= 2;
+                        const widthOk = padCols === sysCols ? Math.abs(p0.width - s0.width) <= 2 : true;
+                        sizeOk = heightOk && widthOk;
+                    }
+                    return { long, sizeOk };
+                });
+                ok(btn.long.length === 0, `${label}: every button label ≤4 chars`, JSON.stringify(btn.long));
+                if (padOn) ok(btn.sizeOk, `${label}: system buttons match gamepad button size`);
             } catch (e) {
                 ok(false, label, `boot failed: ${String(e?.message).slice(0, 80)}`);
             }
@@ -250,6 +285,42 @@ for (const v of VIEWPORTS) {
                     ok(stdH.justified, `${label}: letterbox game info justified`, `l=${stdH.leftGap} r=${stdH.rightGap}`);
                     ok(stdH.barsFixed, `${label}: bars are the standard 96px`, `widths=${JSON.stringify(stdH.widths)}`);
                 }
+                // hub-side: labels ≤4, system cells == pad cells, the SYSTEM
+                // rows are plain (no chips), title hidden, RUNNING said once
+                const hub = await page.evaluate(() => {
+                    const all = [...document.querySelectorAll('.sv-tbtn, .sv-sbtn')];
+                    const long = all.filter((b) => (b.textContent || '').trim().length > 4)
+                        .map((b) => (b.dataset.id || b.id || b.textContent) + ':' + (b.textContent || '').trim());
+                    const pad0 = [...document.querySelectorAll('#sv-btns .sv-tbtn')].find((b) => b.offsetHeight > 0);
+                    const sys0 = [...document.querySelectorAll('#sv-sysbtns button')].find((b) => b.offsetHeight > 0);
+                    const p0 = pad0?.getBoundingClientRect();
+                    const s0 = sys0?.getBoundingClientRect();
+                    const padCols = getComputedStyle(document.getElementById('sv-btns')).gridTemplateColumns.split(' ').length;
+                    const sysCols = getComputedStyle(document.getElementById('sv-sysbtns')).gridTemplateColumns.split(' ').length;
+                    const sizeOk = !p0 || !s0 || Math.abs(p0.height - s0.height) <= 2 &&
+                        (padCols === sysCols ? Math.abs(p0.width - s0.width) <= 2 : true);
+                    const title = document.getElementById('sv-title');
+                    const frame = document.getElementById('sv-set-frame');
+                    // count VISIBLE occurrences (a display:none #sv-status still
+                    // carries the string in textContent)
+                    const visible = [...frame.querySelectorAll('*')]
+                        .filter((e) => !e.children.length &&
+                                       getComputedStyle(e).display !== 'none' &&
+                                       getComputedStyle(e).visibility !== 'hidden')
+                        .map((e) => e.textContent).join(' ');
+                    const runningCount = visible.split('RUNNING').length - 1;
+                    const playing = document.body.classList.contains('sv-playing');
+                    const rows = ['hub-soi-line', 'hub-session', 'hub-paused'].map((id) => document.getElementById(id)).filter(Boolean);
+                    return { long, sizeOk,
+                             titleHidden: !title || getComputedStyle(title).display === 'none',
+                             runningCount, playing,
+                             rowsPlain: rows.every((e) => getComputedStyle(e).borderTopWidth === '0px') };
+                });
+                ok(hub.long.length === 0, `${label}: every button label ≤4 chars`, JSON.stringify(hub.long));
+                if (padOn) ok(hub.sizeOk, `${label}: system buttons match gamepad button size`);
+                ok(hub.titleHidden, `${label}: hub title hidden (redundant)`);
+                if (hub.playing) ok(hub.runningCount <= 1, `${label}: RUNNING appears at most once`, `n=${hub.runningCount}`);
+                ok(hub.rowsPlain, `${label}: system info rows are plain (no chips)`);
                 // the mirror must render as ONE letterbox row pad-off (the
                 // clones used to wrap into multiple rows — each demanded the
                 // full row width)

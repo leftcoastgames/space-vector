@@ -244,7 +244,14 @@ class HubScene extends Phaser.Scene {
             const host = document.getElementById('sv-frame-extra');
             if (el && host) host.appendChild(el);
         };
-        ['hub-session', 'hub-soi-line', 'hub-fast', 'hub-list', 'hub-paused'].forEach(toFrame);
+        ['hub-session', 'hub-soi-line', 'hub-paused'].forEach(toFrame);
+        // the hub's system BUTTONS ride the contract's system grid (#sv-sysbtns)
+        const toGrid = (id: string): void => {
+            const el = document.getElementById(id);
+            const host = document.getElementById('sv-sysbtn-extra');
+            if (el && host) host.appendChild(el);
+        };
+        ['hub-fast', 'hub-list', 'hub-overlay-end'].forEach(toGrid);
         const mm = document.getElementById('minimap');
         const slot = document.getElementById('sv-slot');
         if (mm && slot) slot.appendChild(mm);
@@ -391,7 +398,6 @@ class HubScene extends Phaser.Scene {
         });
         frame?.contentWindow?.addEventListener('keydown', overlayEsc, true);
         document.getElementById('hub-overlay-end')?.addEventListener('click', (): void => this.endGame());
-        document.getElementById('hub-paused-end')?.addEventListener('click', (): void => this.endGame());
         window.addEventListener('message', (e: MessageEvent): void => {
             if (e.origin !== location.origin || !e.data || typeof e.data.type !== 'string') return;
             const f = this.overlayFrame();

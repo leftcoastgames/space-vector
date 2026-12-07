@@ -571,7 +571,8 @@ const hub = await vpage.evaluate(() => {
     const frameSet = document.getElementById('sv-set-frame');
     const extra = document.getElementById('sv-frame-extra');
     const infoHasChrome = !!frameSet && !!extra &&
-        ['hub-soi-line', 'hub-fast', 'hub-list', 'hub-session', 'hub-paused'].every((id) => extra.contains(document.getElementById(id))) &&
+        ['hub-soi-line', 'hub-session', 'hub-paused'].every((id) => extra.contains(document.getElementById(id))) &&
+        ['hub-fast', 'hub-list', 'hub-overlay-end'].every((id) => (document.getElementById('sv-sysbtn-extra') || document.createElement('div')).contains(document.getElementById(id))) &&
         frameSet.contains(document.getElementById('sv-fs')) && frameSet.contains(document.getElementById('sv-pad-toggle')) &&
         !document.getElementById('hub-fs');
     return { root: rr ? [Math.round(rr.width), Math.round(rr.height)] : null,
@@ -579,9 +580,9 @@ const hub = await vpage.evaluate(() => {
              joy: !!joy, btns,
              mmInSlot: slot ? slot.id === 'sv-slot' : false, mmOverlap, slotAbove, infoHasChrome,
              promptGone: !document.getElementById('hub-prompt'),
-             soiBtn: (document.getElementById('hub-fast')?.textContent || '').trim() === 'FAST TRAVEL',
+             soiBtn: (document.getElementById('hub-fast')?.textContent || '').trim() === 'MAP',
              soiLine: (document.getElementById('hub-soi-line')?.textContent || '').includes('px/s'),
-             listTxt: (document.getElementById('hub-list')?.textContent || '').trim() === 'GAME LIST',
+             listTxt: (document.getElementById('hub-list')?.textContent || '').trim() === 'HTML',
              canvas: cr ? [Math.round(cr.width), Math.round(cr.height)] : null,
              canvasIn: cr && rr ? (cr.left >= rr.left - 2 && cr.top >= rr.top - 2 && cr.right <= rr.right + 2 && cr.bottom <= rr.bottom + 2) : false };
 });
@@ -697,7 +698,7 @@ const letter = await dpage2.evaluate(() => {
 });
 const letterOk = letter.topH > 0 && letter.topH < 60 && letter.botH > 0 && letter.botH < 60 &&
                  letter.fsInTop && letter.rowsInBottom &&
-                 JSON.stringify(letter.kids) === JSON.stringify(['sv-title', 'sv-status', 'sv-frame-extra', 'sv-fs', 'sv-pad-toggle']) &&
+                 JSON.stringify(letter.kids) === JSON.stringify(['sv-title', 'sv-status', 'sv-frame-extra', 'sv-sysbtns']) &&
                  letter.canvasEqW && Math.abs(letter.canvasEqW[0] - letter.canvasEqW[1]) < 3 &&
                  Math.abs(letter.canvasEqH[0] - letter.canvasEqH[1]) < 3 && letter.rootInSafe;
 const leakAll = leakOk && letterOk;

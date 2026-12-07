@@ -228,6 +228,7 @@
     function relayout() {
         applyMode();
         arrange();   // the hub returns below — its fixed zones still need arranging
+        placeSystemButtons();
         var root = document.querySelector('[data-sv-root]');
         if (!root) return;
         var parts = (root.getAttribute('data-sv-aspect') || '4/3').split('/');
@@ -411,6 +412,25 @@
         }
     }
 
+    // GENESIS placement for the SYSTEM button grid: the page's extra buttons
+    // first (display:contents wrapper), then FULL and PAD
+    function placeSystemButtons() {
+        var g = document.getElementById('sv-sysbtns');
+        if (!g) return;
+        var extra = document.getElementById('sv-sysbtn-extra');
+        var kids = extra ? Array.prototype.slice.call(extra.children) : [];
+        var fs = g.querySelector('#sv-fs');
+        var tg = g.querySelector('#sv-pad-toggle');
+        if (fs) kids.push(fs);
+        if (tg) kids.push(tg);
+        for (var i = 0, k = 0; i < kids.length && k < GEN.length; i++) {
+            if (!kids[i].offsetHeight) continue;   // hidden buttons take no slot
+            kids[k].style.gridRow = String(GEN[k][0]);
+            kids[k].style.gridColumn = String(GEN[k][1]);
+            k++;
+        }
+    }
+
     function buildPad() {
         var body = document.body;
         if (!body) return;
@@ -474,18 +494,26 @@
         status.id = 'sv-status';
         status.textContent = 'LOADING';
         var frameExtra = document.createElement('div');
-        frameExtra.id = 'sv-frame-extra';   // pages drop their own frame controls here
+        frameExtra.id = 'sv-frame-extra';   // pages drop their own frame ROWS here
+        // the SYSTEM button grid: the page's own system buttons (#sv-sysbtn-extra),
+        // then FULL and PAD — same grid + cell metrics as the gamepad buttons
+        var sysbtns = document.createElement('div');
+        sysbtns.id = 'sv-sysbtns';
+        var sysbtnExtra = document.createElement('div');
+        sysbtnExtra.id = 'sv-sysbtn-extra';
         var fs = document.createElement('button');
+        fs.className = 'sv-sbtn';
         fs.id = 'sv-fs';
         fs.type = 'button';
-        fs.textContent = 'FULLSCREEN';
+        fs.textContent = 'FULL';
+        fs.title = 'toggle fullscreen';
         if (!document.documentElement.requestFullscreen) fs.style.display = 'none';
         fs.addEventListener('click', function () {
             if (document.fullscreenElement) { document.exitFullscreen(); }
             else { document.documentElement.requestFullscreen().catch(function () {}); }
         });
         document.addEventListener('fullscreenchange', function () {
-            fs.textContent = document.fullscreenElement ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
+            fs.textContent = document.fullscreenElement ? 'EXIT' : 'FULL';
             fs.setAttribute('aria-pressed', document.fullscreenElement ? 'true' : 'false');
         });
         // the letterbox ROWS (pad off): the frame set rides on top of the game
@@ -505,6 +533,7 @@
         // #sv-main would fork the layout and split the height budget)
 
         var toggle = document.createElement('button');
+        toggle.className = 'sv-sbtn';
         toggle.id = 'sv-pad-toggle';
         toggle.type = 'button';
         toggle.textContent = 'PAD';
@@ -514,8 +543,10 @@
         setFrame.appendChild(title);
         setFrame.appendChild(status);
         setFrame.appendChild(frameExtra);
-        setFrame.appendChild(fs);
-        setFrame.appendChild(toggle);
+        setFrame.appendChild(sysbtns);
+        sysbtns.appendChild(sysbtnExtra);
+        sysbtns.appendChild(fs);
+        sysbtns.appendChild(toggle);
 
         body.appendChild(top);
         body.appendChild(bottom);
@@ -850,10 +881,24 @@
         '#sv-title { font-size: 11px; letter-spacing: 2px; color: #00ffcc; }' +
         '#sv-status { font-size: 11px; letter-spacing: 2px; color: #7a9bbd; }' +
         '#sv-frame-extra { display: flex; flex-direction: column; gap: 6px; min-width: 0; }' +
-        '#sv-fs, #sv-pad-toggle { background: rgba(17,34,51,0.7); color: #7a9bbd; border: 1px solid #2a4a66;' +
-        ' border-radius: 8px; font-family: inherit; font-size: 11px; letter-spacing: 1px; padding: 6px 10px; cursor: pointer; }' +
-        '#sv-fs:hover, #sv-pad-toggle:hover { color: #00ffcc; }' +
+        // (system button styling lives in .sv-sbtn — shared with the pad's
+        // .sv-tbtn look; the toggle's off state keeps the dashed border)
         '#sv-pad-toggle.off { color: #7a9bbd; border-style: dashed; }' +
+        // the SYSTEM buttons: the SAME look and cell metrics as the gamepad
+        // buttons (.sv-tbtn), placed by the same GENESIS order in a 3-col
+        // grid; pad-off the letterbox row carries them as compact same-color
+        // chips (a 44px cell cannot fit a two-text-row frame)
+        '#sv-sysbtns { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }' +
+        'body.sv-pad-on #sv-sysbtns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }' +
+        'body:not(.sv-pad-on) #sv-sysbtns { flex-direction: row; justify-content: flex-start; }' +
+        '#sv-sysbtn-extra { display: contents; }' +
+        '.sv-sbtn { background: #111; color: #00ffcc; border: 1px solid #2a4a66; border-radius: 8px;' +
+        ' font-family: inherit; font-size: 12px; letter-spacing: 1px; padding: 12px 6px; white-space: nowrap;' +
+        ' overflow: hidden; text-overflow: ellipsis; text-decoration: none; user-select: none; -webkit-user-select: none;' +
+        ' touch-action: manipulation; cursor: pointer; }' +
+        '.sv-sbtn:hover { color: #7dffb0; border-color: #3a5a76; }' +
+        '.sv-sbtn:active { background: #00ffcc; color: #111; }' +
+        'body:not(.sv-pad-on) .sv-sbtn { padding: 5px 9px; font-size: 11px; border-radius: 6px; }' +
         '#sv-slot canvas { pointer-events: auto; }' +
         '#sv-joy { position: relative; border: 2px dashed rgba(0, 255, 204, 0.25); border-radius: 12px; background: rgba(17, 34, 51, 0.35); touch-action: none; }' +
         '#sv-joy::before { content: ""; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px;' +
@@ -875,6 +920,8 @@
         ' overflow: hidden; text-overflow: ellipsis;' +
         ' user-select: none; -webkit-user-select: none; touch-action: manipulation; cursor: pointer; }' +
         '.sv-tbtn.held { background: #00ffcc; color: #111; }' +
+        // a toggle's ON state (pages flip it; labels stay ≤4 characters)
+        '.sv-tbtn.sv-on { background: rgba(0, 255, 204, 0.16); border-color: #00ffcc; }' +
         '#sv-padrow { display: flex; width: 100%; flex: 1 1 auto; min-height: 130px; gap: 10px; }' +
         // the band's left half: [info above the joystick] — the mirror of the
         // right half's [widget above tip + buttons]

@@ -107,22 +107,16 @@ export class Controls {
         this.syncStabButton();
     }
 
-    // The pad buttons (built by sv-embed.js from data-sv-buttons) get live
-    // labels: the touch affordance shows the same state the keyboard reads.
+    // The pad buttons (built by sv-embed.js from data-sv-buttons) show their
+    // toggle state as a LIT style (.sv-on) — labels stay ≤4 characters.
     syncStabButton(): void {
         let btn = document.querySelector('.sv-tbtn[data-id="stab"]');
-        if (btn) {
-            btn.textContent = 'STAB: ' + (this.stab ? 'ON' : 'OFF');
-            btn.classList.toggle('off', !this.stab);
-        }
+        if (btn) btn.classList.toggle('sv-on', this.stab);
     }
 
     syncDrillButton(): void {
         let btn = document.querySelector('.sv-tbtn[data-id="drill"]');
-        if (btn) {
-            btn.textContent = 'DRILL: ' + (this.scene.drillEnabled ? 'ON' : 'OFF');
-            btn.classList.toggle('off', !this.scene.drillEnabled);
-        }
+        if (btn) btn.classList.toggle('sv-on', this.scene.drillEnabled);
     }
 
     onDown(p: Phaser.Input.Pointer): void {

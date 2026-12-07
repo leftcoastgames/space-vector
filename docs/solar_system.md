@@ -472,8 +472,9 @@ pad OFF (letterbox)           TOUCH portrait (pad on)      TOUCH / revealed land
   read it); phix confirms START/GAME OVER/NEXT LEVEL with SPACE/ENTER.
 - **Info block (`#sv-info`) + game widget (`#sv-slot`)**: the left/right mirror
   pair of standard regions. The info block holds the SYSTEM set; the hub's
-  chrome rows (SOI • speed line, FAST TRAVEL, GAME LIST and — while a
-  game is open — the session group: game name, state, END — BACK TO FLIGHT,
+  chrome rows (SOI • speed line, MAP, HTML and — while a
+  game is open — the session group: game name, state, with QUIT riding the
+  system grid,
   plus the parked-game chip) live in its `#sv-frame-extra` slot.
   The widget owns game visuals (the hub's minimap); pad-off it overlays the
   game area's bottom-right corner, so the minimap never moves.
@@ -497,7 +498,7 @@ pad OFF (letterbox)           TOUCH portrait (pad on)      TOUCH / revealed land
   mid-game, pause → toggle → resume → END, and pause → toggle → END-while-
   paused must all leave the GAME set empty afterwards.
 - **Hub chips → info block rows**: `{SOI} • {velocity}` (top of the block),
-  FAST TRAVEL (opens the menu — rows and the button are tappable), GAME LIST,
+  MAP (opens the menu — rows and the button are tappable), HTML,
   FULLSCREEN. Hidden while a game is open: the flight rows (the scene is
   parked), the list (would abandon it) and the minimap.
 - **Planet banner** (replaces the old full-screen SPACE / TAP overlay): copy ON the
