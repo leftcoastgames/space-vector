@@ -890,7 +890,7 @@
         // chips (a 44px cell cannot fit a two-text-row frame)
         '#sv-sysbtns { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }' +
         'body.sv-pad-on #sv-sysbtns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }' +
-        'body:not(.sv-pad-on) #sv-sysbtns { flex-direction: row; justify-content: flex-start; }' +
+        'body:not(.sv-pad-on) #sv-sysbtns { flex-direction: row; justify-content: flex-start; width: auto; flex: 0 0 auto; }' +
         '#sv-sysbtn-extra { display: contents; }' +
         '.sv-sbtn { background: #111; color: #00ffcc; border: 1px solid #2a4a66; border-radius: 8px;' +
         ' font-family: inherit; font-size: 12px; letter-spacing: 1px; padding: 12px 6px; white-space: nowrap;' +
@@ -957,7 +957,7 @@
         'body:not(.sv-pad-on) #sv-top,' +
         'body:not(.sv-pad-on) #sv-bottom #sv-set-game { justify-content: space-between; }' +
         'body:not(.sv-pad-on) #sv-top #sv-set-frame,' +
-        'body:not(.sv-pad-on) #sv-bottom #sv-set-game { flex: 1 1 auto; width: 100%; }' +
+        'body:not(.sv-pad-on) #sv-bottom #sv-set-game { flex: 1 1 auto; width: 100%; justify-content: space-between; }' +
         'body:not(.sv-pad-on) #sv-top #sv-set-frame > * { flex: 0 0 auto; }' +
         'body:not(.sv-pad-on) #sv-frame-extra { display: flex; flex-direction: row; gap: 4px 12px; align-items: center; }' +
         // descendant (not >): the host's mirror clones ride inside #sv-hudmirror
