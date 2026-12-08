@@ -643,9 +643,14 @@
             }
         });
 
-        var ox = 0, oy = 0, active = false;
+        var ox = 0, oy = 0, active = false, joyPid = null;
         joy.addEventListener('pointerdown', function (e) {
+            // SINGLE-TOUCH: while a finger drives the stick, further fingers
+            // landing here are ignored - re-centering the origin would jump
+            // the driver's vector to the new finger
+            if (active) return;
             active = true;
+            joyPid = e.pointerId;
             ox = e.clientX; oy = e.clientY;
             try { joy.setPointerCapture(e.pointerId); } catch (err) { /* detached */ }
             stick.style.opacity = '1';
@@ -656,7 +661,7 @@
             e.preventDefault();
         });
         joy.addEventListener('pointermove', function (e) {
-            if (!active) return;
+            if (!active || e.pointerId !== joyPid) return;   // only the driver finger steers
             var dx = e.clientX - ox, dy = e.clientY - oy;
             var len = Math.hypot(dx, dy), R = 60;
             if (len > R) { dx = dx / len * R; dy = dy / len * R; }
@@ -664,8 +669,12 @@
             setJoy(dx / R, dy / R, 'touch');
             e.preventDefault();
         });
-        var release = function () {
+        var release = function (e) {
+            // only the driving finger's release ends the gesture (a second
+            // finger's events never reach here - capture - but guard anyway)
+            if (joyPid !== null && e && e.pointerId !== undefined && e.pointerId !== joyPid) return;
             active = false;
+            joyPid = null;
             stick.style.transform = 'translate(0,0)';
             stick.style.opacity = '0.35';
             // the dynamic stick origin came from inline left/top — clear it so
@@ -676,22 +685,34 @@
         };
         joy.addEventListener('pointerup', release);
         joy.addEventListener('pointercancel', release);
+        joy.addEventListener('lostpointercapture', function (e) { release(e); });
+        // per-FINGER holds: a button releases only when NO pointer that is
+        // pressing it has lifted - two fingers on FIRE, one lifts, FIRE stays
+        var btnHolders = {};
         btns.addEventListener('pointerdown', function (e) {
             var b = e.target.closest('.sv-tbtn');
             if (!b) return;
+            var id = b.dataset.id;
+            (btnHolders[id] = btnHolders[id] || {})[e.pointerId] = true;
+            try { b.setPointerCapture(e.pointerId); } catch (err) { /* detached */ }
             // a TOGGLE flips its sticky state on the press; releases are
             // meaningless for it (the state lives until the next tap)
-            setBtnHeld(b.dataset.id, b.dataset.toggle ? !held[b.dataset.id] : true);
+            setBtnHeld(id, b.dataset.toggle ? !held[id] : true);
             e.preventDefault();
         });
         var unheld = function (e) {
             var b = e.target.closest('.sv-tbtn');
             if (!b || b.dataset.toggle) return;
-            setBtnHeld(b.dataset.id, false);
+            var id = b.dataset.id;
+            var hs = btnHolders[id];
+            if (!hs || !hs[e.pointerId]) return;   // not this finger's press
+            delete hs[e.pointerId];
+            var remaining = 0;
+            for (var k in hs) remaining++;
+            if (remaining === 0) setBtnHeld(id, false);
         };
         btns.addEventListener('pointerup', unheld);
         btns.addEventListener('pointercancel', unheld);
-        btns.addEventListener('pointerleave', unheld);
     }
 
     // button hold state + the declared KEY synthesized while held
@@ -707,8 +728,10 @@
         if ((was !== undefined || v) && b && b.dataset.key && !b.dataset.toggle) sendKey(b.dataset.key, v);
         // a TOGGLE's key is a PULSE per tap: down now, up a couple of frames
         // later - keyboard-edge games (PB's _tLatched) see exactly one press,
-        // hold-readers (phix SLOW) use the sticky held() state instead
-        if (b && b.dataset.toggle && b.dataset.key) {
+        // hold-readers (phix SLOW) use the sticky held() state instead. Only
+        // on ENGAGE: a release (the harness sweep, a host correction) must
+        // never pulse - it is not a tap
+        if (b && b.dataset.toggle && b.dataset.key && v) {
             sendKey(b.dataset.key, true);
             clearTimeout(pendingToggleUp[id]);
             pendingToggleUp[id] = setTimeout(function () { sendKey(b.dataset.key, false); }, 60);

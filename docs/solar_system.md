@@ -470,6 +470,14 @@ pad OFF (letterbox)           TOUCH portrait (pad on)      TOUCH / revealed land
   saved preference); a hosted game's state reaches the hub's pad as `sv:toggle`.
   All button labels site-wide are ≤4 characters (MAP / HTML / FULL / EXIT / PAD /
   PAUS / QUIT / BACK / GO / SYNC / GRIP / MINE / ROTL / ROTR).
+- **Per-pointer touch** (v7.1): every finger owns its own input state. The
+  joystick is single-touch — while a finger drives the stick, further fingers are
+  ignored (re-centering would jump the driver's vector). Buttons hold PER FINGER:
+  a press captures its pointer and releases only when that finger lifts, so two
+  fingers on FIRE and one lifting keeps FIRE held. Games with in-canvas gestures
+  key their state by pointer id and route `wasCanceled` pointers to cleanup
+  (PeriLune: the first touch to drag claims the drive gesture; a second finger's
+  tap fires from its own record and can never clear the driver's gesture).
 - **One shared pad module**: the hub includes it too; its flight consumes the analog
   `svPad` state + GENESIS button holds (ENG hold, FIRE/PING/MATCH edges).
   `data-sv-keys="off"` on the hub — no synthetic keys there, so the fast-travel menu
@@ -526,7 +534,8 @@ pad OFF (letterbox)           TOUCH portrait (pad on)      TOUCH / revealed land
   parked), the list (would abandon it) and the minimap.
 - **Planet banner** (replaces the old full-screen SPACE / TAP overlay): copy ON the
   prompt body, constant screen size, tracks it — `Fire to customize your ship`
-  (station), `FIRE to PLAY {NAME}` (playable), `{NAME} COMING SOON` (soon, named),
+  (the url-less customization station only), `FIRE to PLAY {NAME}` (playable AND
+  game-link stations like Numero), `{NAME} COMING SOON` (soon, named),
   `????` (concealed). Same in every context.
 - **Stick re-center**: release always restores the resting center (the dynamic
   origin's inline left/top is cleared) — the ghost never parks at the last touch.
@@ -654,7 +663,7 @@ go/no-go is the Cloudflare hostname flip `dunaway.io → http://hub-web:80`
 | friction | DELETED — replaced by MATCH SPEED (click a target, press T); hub is pure Newtonian (owner, 2026-11-29 handfly) |
 | orbits | circular, Kepler ratios, UTC-locked; outermost = 24 h (owner + design) |
 | planets | inner half rocky / outer half gas giants, 2 colors from each game's palette; planets at 2x scale so the cola-size ship reads small (owner) |
-| station | Numero (new tab) + customization menu (SHIP / PLAY NUMERO / CLOSE); dockable; INNERMOST object, spawn rides its orbit (owner) |
+| station | Numero (new tab) + customization menu (SHIP / CLOSE — stations are single-purpose); dockable; INNERMOST object, spawn rides its orbit (owner) |
 | docking | matched-speed lock + rising `DOCKED — <NAME>` float (owner) |
 | fast travel | REWRITTEN 2026-11-30, v3: burn (velocity vector at the lead insertion point) / DARK FLIP (~1.7 s, engine off) / retrograde brake (tight cone, latched, one ignition) / thruster zero / prograde circularize. The flip is the ENERGY FORM of the stopping distance — `h − safeDive ≤ [½(v_rel² − V_MATCH²) + μ(1/arrive − 1/d)]/MAIN_ACC + v_rel·T_LEAD` — one line, geometry-independent, with an aim gate (impact parameter ≤ 2.5× the ring) and a hysteretic coast guard + go-around latch for odd starts. The main engine never runs on a velocity servo (that was the arrival spin) and never fires after the brake. Whole autopilot algebra, p99 ≤ 0.05 ms/frame (owner) |
 | fast travel arrival | planets: stop at the insertion radius (dip ≤ SAFE_DIVE), RCS onto a prograde circular orbit (±15 px / ±10 px/s completion); station: massless — releases hotter (≤ 200 px/s), the RCS approach walks it into the dock band matched (owner) |

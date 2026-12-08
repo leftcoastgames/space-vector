@@ -963,6 +963,94 @@ console.log('');
     errors.length = 0;
 }
 
+// ---- v7.1: multi-touch — per-finger button holds, single-touch stick, -----
+// ---- and PeriLune's per-pointer drive/tap model ----------------------------
+{
+    const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+    page.on('pageerror', (e) => errors.push('v7.1 pageerror: ' + String(e?.message || e)));
+    await page.goto(`http://127.0.0.1:${PORT}/lunarpatrol/`, { waitUntil: 'load' });
+    await page.waitForFunction('window.gameLoaded === true', null, { timeout: 20000 });
+    await page.waitForTimeout(600);
+    const pe = (id, type, x, y) => page.evaluate(({ id, type, x, y }) => {
+        const el = document.getElementById('sv-joy');
+        el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 101, bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: type === 'pointerup' || type === 'pointercancel' ? 0 : 1 }));
+    }, { id, type, x, y });
+    // finger 101 lands low-left and drags
+    await pe(101, 'pointerdown', 120, 820);
+    await pe(101, 'pointermove', 90, 820);
+    const driveA = await page.evaluate(() => window.svPad.state());
+    // finger 102 lands on the joystick too and moves — the stick must keep
+    // finger 101's vector (single-touch stick)
+    await pe(102, 'pointerdown', 200, 860);
+    await pe(102, 'pointermove', 260, 860);
+    const driveB = await page.evaluate(() => ({ x: window.svPad.state().x, y: window.svPad.state().y }));
+    // finger 102 lifts: the stick still follows finger 101, then releases
+    await pe(102, 'pointerup', 260, 860);
+    await pe(101, 'pointermove', 60, 820);
+    const driveC = await page.evaluate(() => ({ x: window.svPad.state().x, y: window.svPad.state().y }));
+    await pe(101, 'pointerup', 60, 820);
+    const driveD = await page.evaluate(() => ({ x: window.svPad.state().x, y: window.svPad.state().y }));
+    const stickOk = Math.abs(driveA.x + 0.5) < 0.06 && Math.abs(driveB.x + 0.5) < 0.06 &&
+                    Math.abs(driveC.x + 1) < 0.06 && driveD.x === 0 && driveD.y === 0;
+    if (!stickOk) pass = false;
+    console.log(`  ${stickOk ? 'PASS' : 'FAIL'}  v7.1 stick is single-touch (second finger never re-centers) — A=${JSON.stringify(driveA)} +B=${JSON.stringify(driveB)} +A-move=${JSON.stringify(driveC)} lift=${JSON.stringify(driveD)}`);
+    // per-finger button holds: GO down by two fingers, one lifts, GO stays
+    const btn = (id, pid, type) => page.evaluate(({ id, pid, type }) => {
+        const el = document.querySelector('.sv-tbtn[data-id="' + id + '"]');
+        el.dispatchEvent(new PointerEvent(type, { pointerId: pid, pointerType: 'touch', isPrimary: false, bubbles: true, cancelable: true, buttons: type === 'pointerup' ? 0 : 1 }));
+    }, { id, pid, type });
+    await btn('start', 201, 'pointerdown');
+    await btn('start', 202, 'pointerdown');
+    const fireTwo = await page.evaluate(() => window.svPad.state().held('start'));
+    await btn('start', 202, 'pointerup');
+    const fireOne = await page.evaluate(() => window.svPad.state().held('start'));
+    await btn('start', 201, 'pointerup');
+    const fireNone = await page.evaluate(() => window.svPad.state().held('start'));
+    const holdOk = fireTwo === true && fireOne === true && fireNone === false;
+    if (!holdOk) pass = false;
+    console.log(`  ${holdOk ? 'PASS' : 'FAIL'}  v7.1 buttons hold per finger (two down, one lifts, FIRE stays) — two=${fireTwo} oneLift=${fireOne} none=${fireNone}`);
+    // PeriLune: finger 1 drags the canvas (drive), finger 2 taps (fire) —
+    // the tap fires exactly once and the drive survives it
+    await page.evaluate(() => {
+        const sc = window.lpScene;
+        sc.startGame();
+        sc.startWave = () => {};              // silence enemies: nothing else fires
+    });
+    await page.waitForTimeout(300);
+    const dual = await page.evaluate(async () => {
+        const sc = window.lpScene;
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const ptr = (id, x, y, canceled) => ({ id, x, y, wasTouch: true, wasCanceled: !!canceled });
+        const m0 = sc.missiles.length;
+        sc.input.emit('pointerdown', ptr(1, 500, 200));
+        await sleep(30);
+        sc.input.emit('pointermove', ptr(1, 460, 200));
+        await sleep(30);
+        const driveBefore = window.touchInput.left === true;
+        sc.input.emit('pointerdown', ptr(2, 300, 150));
+        await sleep(40);
+        sc.input.emit('pointerup', ptr(2, 300, 150));
+        await sleep(80);
+        const firedFromTap = sc.missiles.length - m0 === 1;
+        const driveThroughTap = window.touchInput.left === true;
+        sc.input.emit('pointermove', ptr(1, 420, 200));
+        await sleep(40);
+        const driveAfter = window.touchInput.left === true;
+        // a cancelled driver finger: cleans up, never fires
+        sc.input.emit('pointermove', ptr(1, 380, 200));
+        sc.input.emit('pointerup', ptr(1, 380, 200, true));
+        await sleep(60);
+        const driveCleared = window.touchInput.left === false && window.touchInput.right === false;
+        const noMisfire = sc.missiles.length - m0 === 1;
+        return { driveBefore, firedFromTap, driveThroughTap, driveAfter, driveCleared, noMisfire };
+    });
+    const dualOk = dual.driveBefore && dual.firedFromTap && dual.driveThroughTap && dual.driveAfter && dual.driveCleared && dual.noMisfire;
+    if (!dualOk) pass = false;
+    console.log(`  ${dualOk ? 'PASS' : 'FAIL'}  v7.1 PeriLune dual-touch (drive + tap: one missile, drive survives, cancel cleans) — ${JSON.stringify(dual)}`);
+    await page.close();
+    errors.length = 0;
+}
+
 // ---- v7b: standalone knobs (VOLUME + MUSIC only where declared) -----------
 {
     const sp = await browser.newPage({ viewport: { width: 900, height: 900 } });

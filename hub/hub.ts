@@ -1029,9 +1029,6 @@ class HubScene extends Phaser.Scene {
                 localStorage.setItem('solar.name', this.shipName);
             });
         }
-        document.getElementById('st-numero')?.addEventListener('click', (): void => {
-            window.open('https://bj21.dunaway.io', '_blank');
-        });
         document.getElementById('st-close')?.addEventListener('click', (): void => this.closeStation());
     }
 
@@ -1970,7 +1967,9 @@ class HubScene extends Phaser.Scene {
 // planet-banner copy (docs §11): the exact construction for every body
 function bannerCopy(b: BodyDef): string {
     if (b.soon) return b.name === '????' ? '????' : `${b.name} COMING SOON`;
-    if (b.kind === 'station') return 'Fire to customize your ship';
+    // a station WITH a url is an external game (Numero) — it plays; only the
+    // url-less customization station customizes
+    if (b.kind === 'station' && !b.url) return 'Fire to customize your ship';
     return `FIRE to PLAY ${b.name}`;
 }
 

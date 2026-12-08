@@ -161,8 +161,12 @@ export class PeriluneScene extends Phaser.Scene {
     declare hasMouse: boolean;
     /** A touch landed on the canvas: the reticle shows at the aim point. */
     declare touchAim: boolean;
-    /** The pointer that is down right now; null while none is. */
-    declare pointerDown: PointerDown | null;
+    /** Per-finger touch state, keyed by Phaser pointer id: every finger owns
+     *  its own record, so a second finger's tap can never clobber the first
+     *  finger's drive gesture (or fire from its stale record). */
+    declare touches: Map<number, PointerDown>;
+    /** The pointer that claimed the drive gesture (first touch to drag). */
+    declare driverId: number | null;
     // --- Texts ---
     declare titleText: Phaser.GameObjects.Text;
     declare subtitleText: Phaser.GameObjects.Text;
@@ -295,24 +299,30 @@ export class PeriluneScene extends Phaser.Scene {
             this.crossY = H / 2;
             this.hasMouse = false;
             this.touchAim = false;
-            this.pointerDown = null;
+            this.touches = new Map<number, PointerDown>();
+            this.driverId = null;
 
             this.input.on('pointermove', (p: Phaser.Input.Pointer): void => {
                 this.crossX = Phaser.Math.Clamp(p.x, 0, W);
                 this.crossY = Phaser.Math.Clamp(p.y, 0, H);
                 if (!p.wasTouch) this.setMouse(true);
-                if (this.pointerDown && this.pointerDown.touch) {
-                    let dx = p.x - this.pointerDown.x;
-                    if (Math.abs(dx) > 18) this.pointerDown.moved = true;
-                    window.touchInput.left = this.pointerDown.moved && dx < -8;
-                    window.touchInput.right = this.pointerDown.moved && dx > 8;
+                const rec = this.touches.get(p.id);
+                if (!rec || !rec.touch) return;
+                const dx = p.x - rec.x;
+                if (Math.abs(dx) > 18) rec.moved = true;
+                // the first touch that becomes a drag claims the drive; other
+                // fingers (aim taps) never write the drive gesture
+                if (rec.moved && this.driverId === null) this.driverId = p.id;
+                if (this.driverId === p.id) {
+                    window.touchInput.left = rec.moved && dx < -8;
+                    window.touchInput.right = rec.moved && dx > 8;
                 }
             });
             this.input.on('gameout', () => this.setMouse(false));
             this.input.on('pointerdown', (p: Phaser.Input.Pointer): void => {
                 if (this.gameState === 'READY') { this.startGame(); return; }
                 if (this.gameState === 'GAMEOVER') { this.scene.restart(); return; }
-                this.pointerDown = { x: p.x, y: p.y, t: this.time.now, moved: false, touch: !!p.wasTouch };
+                this.touches.set(p.id, { x: p.x, y: p.y, t: this.time.now, moved: false, touch: !!p.wasTouch });
                 if (p.wasTouch) {
                     // a tap aims the gun where it landed and shows the reticle
                     // (the mouse cursor never appears on a touch device)
@@ -322,18 +332,26 @@ export class PeriluneScene extends Phaser.Scene {
                 }
             });
             this.input.on('pointerup', (p: Phaser.Input.Pointer): void => {
-                if (this.pointerDown) {
-                    let dur = this.time.now - this.pointerDown.t;
-                    if (!this.pointerDown.moved && dur < 350 && this.gameState === 'PLAYING') {
+                // Phaser routes touchcancel through here with wasCanceled — a
+                // cancelled finger cleans up but never fires
+                const rec = this.touches.get(p.id);
+                this.touches.delete(p.id);
+                if (rec && !p.wasCanceled) {
+                    const dur = this.time.now - rec.t;
+                    if (!rec.moved && dur < 350 && this.gameState === 'PLAYING') {
                         // weapon select by reticle: below the ground-relative
                         // shot floor the autocannon takes over from the tubes
                         if (p.y > this.shotFloorY(p.x)) this.fireCannon(p.x, p.y);
                         else this.fireMissile(p.x, p.y);
                     }
                 }
-                this.pointerDown = null;
-                window.touchInput.left = false;
-                window.touchInput.right = false;
+                // only the DRIVER's release clears the drive gesture: a second
+                // finger's tap must not kill finger one's drag
+                if (this.driverId === p.id) {
+                    this.driverId = null;
+                    window.touchInput.left = false;
+                    window.touchInput.right = false;
+                }
             });
 
             // --- Texts ---

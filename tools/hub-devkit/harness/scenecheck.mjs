@@ -228,7 +228,46 @@ try {
     ok('S5b opening the station menu docks you',
        stDockOpen.dockedTo === 'customization' && stDockOpen.stationOpen === true,
        `dockedTo=${stDockOpen.dockedTo}, stationOpen=${stDockOpen.stationOpen}`);
+    ok('S5b customization prompts customize (its banner copy is its own)',
+       bn5.text === 'Fire to customize your ship', `banner="${bn5.text}"`);
+    const panelSingle = await page.evaluate(() => ({
+        numero: document.getElementById('st-numero') === null,
+        swatches: !!document.getElementById('st-swatches'),
+        close: !!document.getElementById('st-close'),
+    }));
+    ok('S5b the customization station is single-purpose (no Numero link)',
+       panelSingle.numero && panelSingle.swatches && panelSingle.close, JSON.stringify(panelSingle));
     await page.click('#st-close');
+    // deterministic undock: the hover pin would fight a thrust-undock here
+    await page.evaluate(() => { window.solarDebug.scene().dockedTo = null; });
+    await page.waitForTimeout(150);
+
+    // S5c: NUMERO is a game-link station — its banner reads FIRE to PLAY
+    // NUMERO and FIRE opens its window (stubbed: no real tab); the
+    // customization panel must NOT open for it
+    const numeroBody = BODIES.find((x) => x.id === 'numero');
+    await hoverAt(numeroBody, 20, 0);
+    await page.waitForTimeout(300);
+    await hoverAt(numeroBody, 20, 0);            // re-hover: it kept orbiting
+    await page.waitForTimeout(60);
+    const bnNum = await bannerState();
+    ok('S5c Numero prompts FIRE to PLAY NUMERO (not customize)',
+       bnNum.shown && bnNum.text === 'FIRE to PLAY NUMERO', `banner="${bnNum.text}"`);
+    await page.evaluate(() => {
+        window.__openedUrls = [];
+        window.open = (u) => { window.__openedUrls.push(String(u)); return null; };
+    });
+    await holdKey('Space');
+    await page.waitForTimeout(600);
+    const numFire = await page.evaluate(() => ({
+        opened: window.__openedUrls,
+        stationOpen: window.solarDebug.state().stationOpen,
+        dockedTo: window.solarDebug.state().dockedTo,
+    }));
+    ok('S5c FIRE on Numero opens its game window (and nothing else)',
+       numFire.opened.length === 1 && numFire.opened[0].includes('bj21.dunaway.io') && numFire.stationOpen === false,
+       `opened=${JSON.stringify(numFire.opened)} stationOpen=${numFire.stationOpen}`);
+
 
     // S6: fast travel via the menu, then player input cancels the autopilot
     await page.keyboard.press('Escape');
