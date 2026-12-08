@@ -426,10 +426,15 @@ class HubScene extends Phaser.Scene {
             }
             if (type === 'sv:toggle') {
                 // a hosted game pushed its toggle state (e.g. Platinum Belt's
-                // GRIP after a physical-keyboard T) — light the pad button
+                // GRIP after a physical-keyboard T) — correct THIS pad's
+                // sticky state (the next tap must compute its flip from the
+                // game's truth) and light the button
                 const id = String(e.data.id || '');
+                const on = !!e.data.on;
+                const w = window as unknown as { svPad?: { setToggle?(id: string, on: boolean): void } };
+                try { w.svPad?.setToggle?.(id, on); } catch { /* contract older than the page */ }
                 const btn = document.querySelector('#sv-btns .sv-tbtn[data-id="' + id + '"], #sv-sysbtns [data-id="' + id + '"]');
-                if (btn) btn.classList.toggle('sv-on', !!e.data.on);
+                if (btn) btn.classList.toggle('sv-on', on);
                 return;
             }
             if (type === 'sv:quit') { this.endGame(); return; }

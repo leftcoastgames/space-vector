@@ -695,16 +695,24 @@
     }
 
     // button hold state + the declared KEY synthesized while held
+    var pendingToggleUp = {};
     function setBtnHeld(id, v) {
         var was = held[id];
         if (was === v) return;
         held[id] = v;
         var b = document.querySelector('.sv-tbtn[data-id="' + id + '"]');
-        if (b) b.classList.toggle('held', v);
-        if (b && b.dataset.toggle) b.classList.toggle('sv-on', v);
+        if (b) { b.classList.toggle('held', v); if (b.dataset.toggle) b.classList.toggle('sv-on', v); }
         // a key moves only on a real transition: releasing a never-held
         // button (the harness hook's initial sweep) sends nothing
-        if ((was !== undefined || v) && b && b.dataset.key) sendKey(b.dataset.key, v);
+        if ((was !== undefined || v) && b && b.dataset.key && !b.dataset.toggle) sendKey(b.dataset.key, v);
+        // a TOGGLE's key is a PULSE per tap: down now, up a couple of frames
+        // later - keyboard-edge games (PB's _tLatched) see exactly one press,
+        // hold-readers (phix SLOW) use the sticky held() state instead
+        if (b && b.dataset.toggle && b.dataset.key) {
+            sendKey(b.dataset.key, true);
+            clearTimeout(pendingToggleUp[id]);
+            pendingToggleUp[id] = setTimeout(function () { sendKey(b.dataset.key, false); }, 60);
+        }
         emitForward();
     }
 
@@ -864,13 +872,22 @@
             if (t) t.textContent = text || '';
         },
         // a game pushes a TOGGLE button's true state (a physical-keyboard
-        // flip, a saved preference); the pad lights .sv-on and a hosted host
-        // is told through sv:toggle
+        // flip, a saved preference). SILENT: no key is synthesized (the game
+        // already reacted to the real input — a pulse here would toggle it
+        // AGAIN); the sticky state + .sv-on are corrected and a hosted host
+        // is told through sv:toggle so its own pad agrees.
         setToggle: function (id, on) {
             var v = !!on;
-            if (held[id] !== v) setBtnHeld(id, v);
+            var was = !!held[id];
+            held[id] = v;
             var bs = document.querySelectorAll('.sv-tbtn[data-id="' + id + '"], .sv-sbtn[data-id="' + id + '"]');
-            for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('sv-on', v);
+            for (var i = 0; i < bs.length; i++) {
+                bs[i].classList.toggle('sv-on', v);
+                if (bs[i].dataset.toggle) bs[i].classList.toggle('held', v);
+            }
+            // NOTE: no emitForward here — in hosted mode the sv:toggle post is
+            // the only channel to the host, and a forward would echo the OLD
+            // frame state right back through remote(), cancelling the flip
             if (hosted) { try { window.parent.postMessage({ type: 'sv:toggle', id: id, on: v }, location.origin); } catch (e) { /* ignore */ } }
         },
         // host hook: called with the local pad state after every change
