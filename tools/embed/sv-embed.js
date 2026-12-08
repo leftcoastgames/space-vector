@@ -197,7 +197,12 @@
                 wrap.insertBefore(slot, tip);
             }
         } else if (want === 'top') {
-            if (root) main.insertBefore(root, main.firstChild);
+            // NOTE: the root is NEVER moved. Re-inserting [data-sv-root] (which
+            // hosts a hosted game's iframe) discards and reloads the frame's
+            // browsing context in Chromium — the "orientation/pad/fullscreen
+            // reloads the game" bug. The root stays where restructure() put
+            // it; the hidden letterbox rows around it and the appended padrow
+            // give exactly [game, band] among the VISIBLE children.
             main.appendChild(padrow);                        // pad band joins the column
             info.appendChild(setFrame);                      // LEFT half: SYSTEM set
             joywrap.appendChild(info);                       // …above the stick
@@ -838,6 +843,12 @@
         'html, body { height: 100%; overflow: hidden; }' +
         'body { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1vh 1vw; box-sizing: border-box; gap: 8px; }' +
         '[data-sv-root] { position: relative; margin: 0; flex: 0 0 auto; }' +
+        // the GAME VIEW frame: the same dotted line the joystick draws, so the
+        // player always sees exactly where the display ends (night-sky
+        // backgrounds bleed into the page color otherwise). A ::after border
+        // draws over the canvas AND a hosted iframe without affecting layout.
+        '[data-sv-root]::after { content: ""; position: absolute; inset: 0; pointer-events: none;' +
+        ' border: 2px dashed rgba(0, 255, 204, 0.25); border-radius: 2px; z-index: 60; }' +
         '#sv-main { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }' +
         'body.sv-pad-on #sv-main { height: 100%; }' +
         '#sv-side-l, #sv-side-r { display: none; flex: 0 0 auto; flex-direction: column; width: var(--sv-side-w, 220px); height: 100%; box-sizing: border-box; min-height: 0; }' +
@@ -872,9 +883,12 @@
         '                             align-items: stretch !important; gap: 4px !important; flex-wrap: nowrap !important;' +
         '                             height: auto !important; min-height: 0 !important; }' +
         'body.sv-pad-on #sv-set-game [data-sv-hud] > * { max-width: 100%; margin: 0 !important; }' +
-        // a bar row's piece stretches to EXACTLY the column width (beats the
-        // mirror's frozen inline widths)
-        'body.sv-pad-on #sv-set-game [data-sv-hud]:has(> :only-child) > * { width: 100% !important; }' +
+        // a BAR row (the page marks its track with data-sv-bar): the TRACK is
+        // the piece — full column width pad-on — and the FILL is never
+        // touched (its inline % width IS the game's data; forcing the fill
+        // was the "bar is always full" bug). Height matches one text row.
+        'body.sv-pad-on #sv-set-game [data-sv-bar] { width: 100% !important; height: 1.5em !important;' +
+        '                              flex: 0 0 auto !important; min-height: 0 !important; }' +
         // the frame SET: title · status · page slot · fullscreen · pad — a
         // stacked column in the left block, one row in the letterbox top
         '#sv-set-frame { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }' +
@@ -971,10 +985,13 @@
         'body:not(.sv-pad-on) #sv-set-game [data-sv-hud] { display: contents !important; }' +
         'body:not(.sv-pad-on) #sv-set-game [data-sv-hud] > * { margin: 0 !important; flex: 0 0 auto;' +
         '                             white-space: nowrap; max-width: 100%; }' +
-        // a bar row's piece is the standard bar: fixed 96x12 in every game
-        // (percentage heights have no box to resolve against once the row
-        // dissolves, so the height is absolute here)
-        'body:not(.sv-pad-on) #sv-set-game [data-sv-hud]:has(> :only-child) > * { flex: 0 0 96px; width: 96px; height: 12px; min-width: 0; box-sizing: border-box; }' +
+        // pad-off the bar row does NOT dissolve (display:contents would leave
+        // the FILL as the piece — forcing it to a fixed width was the
+        // "ore bar fills to 100% on the first pickup" bug): the TRACK is the
+        // standard 96px piece, its height one text row, fill untouched
+        'body:not(.sv-pad-on) #sv-set-game [data-sv-hud][data-sv-bar] { display: block !important; flex: 0 0 96px;' +
+        '                     width: 96px !important; height: 1.5em !important; margin: 0 !important;' +
+        '                     min-width: 0; box-sizing: border-box; }' +
         // the host's mirror wrapper dissolves into the letterbox row (pad-off;
         // pad-on the host page styles it as a stacked column)
         'body:not(.sv-pad-on) #sv-set-game #sv-hudmirror { display: contents; }' +
@@ -1042,17 +1059,47 @@
             paused = true;
             window.__svPaused = true;
             try { if (g) { g.loop.sleep(); g.scene.getScenes(true).forEach(function (s) { s.scene.pause(); }); } } catch (err) { /* not booted */ }
-            var ctxs = audioContexts();
-            for (i = 0; i < ctxs.length; i++) { c = ctxs[i]; try { if (c.state === 'running') c.suspend(); } catch (err) { /* ignore */ } }
+            suspendAudio();
         }
         if (e.data.type === 'sv:resume' && paused) {
             paused = false;
             window.__svPaused = false;
-            var ctxs2 = audioContexts();
-            for (i = 0; i < ctxs2.length; i++) { c = ctxs2[i]; try { if (c.state === 'suspended') c.resume(); } catch (err) { /* ignore */ } }
+            resumeAudio();
             try { if (g) { g.scene.getScenes(true).forEach(function (s) { s.scene.resume(); }); g.loop.wake(); } } catch (err) { /* not booted */ }
         }
     });
+
+    // ---- audio primitives (shared by sv:pause / the pause menu) -------------
+    function suspendAudio() {
+        var ctxs = audioContexts();
+        for (var i = 0; i < ctxs.length; i++) { var c = ctxs[i]; try { if (c.state === 'running') c.suspend(); } catch (err) { /* ignore */ } }
+    }
+    function resumeAudio() {
+        var ctxs = audioContexts();
+        for (var i = 0; i < ctxs.length; i++) { var c = ctxs[i]; try { if (c.state === 'suspended') c.resume(); } catch (err) { /* ignore */ } }
+    }
+    // The browser may suspend audio on its own while hidden; on return the
+    // contract puts it back (unless the contract itself has the game paused).
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden || paused) return;
+        resumeAudio();
+        try { var g2 = window.svGame; if (g2 && g2.sound) g2.sound.gameLostFocus = false; } catch (err) { /* not booted */ }
+    });
+    // window blur must NEVER silence the game: Phaser 4 hard-codes
+    // pauseOnBlur on the sound manager, and a hosted frame loses window focus
+    // to every hub system button (FULL / PAD / MAP / PAUS) — the game stayed
+    // silent until the canvas was tapped again. The contract owns
+    // pause/resume explicitly, so focus changes are silent. (One-shot: the
+    // flags are read live by the manager, so this also undoes a blur that
+    // already happened.)
+    var blurTamed = false;
+    setInterval(function () {
+        if (blurTamed) return;
+        var g3 = window.svGame;
+        if (g3 && g3.sound) {
+            try { g3.sound.pauseOnBlur = false; g3.sound.gameLostFocus = false; blurTamed = true; } catch (err) { /* headless */ }
+        }
+    }, 200);
 
     // ---- handshake + scores ------------------------------------------------
     window.svScore = function (score) {
