@@ -30,7 +30,10 @@
   #hub-soi-line, #hub-session, #hub-paused {
     color: #7a9bbd; font-family: inherit; font-size: 11px; letter-spacing: 1px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #hub-soi-line { display: flex; flex-direction: column; gap: 2px; }
   #hub-soi-line b { color: #7dffb0; font-weight: normal; }
+  /* the letterbox top row flows the SOI pieces inline instead of stacked */
+  body:not(.sv-pad-on) #sv-frame-extra #hub-soi-line { flex-direction: row; gap: 12px; }
   /* session group: game name + state on one line, shown only while a game
      is open. In the letterbox frame row it flows on ONE line. */
   #hub-session { display: none; flex-direction: row; gap: 8px; }
@@ -39,10 +42,11 @@
   body.sv-playing #hub-controls { display: none; }
   body.sv-playing #minimap { display: none !important; }
   #sv-set-frame #hub-session { flex-wrap: nowrap; }
-  #hub-session .sess-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  #hub-session .sess-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; width: 100%; }
+  #hub-session .sess-row > * { min-width: 0; }
+  #hub-session .sess-row > :last-child { flex: 0 0 auto; }
   #hub-overlay-title { font-size: 11px; letter-spacing: 1px; color: #00ffcc; }
-  #hub-overlay-state { font-size: 11px; letter-spacing: 1px; }
-  #hub-overlay-state::before { content: "· "; color: #4d6a8a; }
+  #hub-overlay-state { font-size: 11px; letter-spacing: 1px; white-space: nowrap; }
   #hub-overlay-state.running { color: #7dffb0; }
   #hub-overlay-state.loading { color: #7a9bbd; }
   #hub-overlay-state.paused { color: #ffb347; }
@@ -177,7 +181,7 @@
      #sv-info (the left mirror of the game widget) once the contract has built
      it — hidden here so they never flash at body level before that -->
 <div hidden>
-  <div id="hub-soi-line"><span id="hub-hud-speed">DEEP SPACE • 0 px/s</span></div>
+  <div id="hub-soi-line"><span id="hub-soi-name">DEEP SPACE</span><span id="hub-soi-speed">0 px/s</span></div>
   <button id="hub-fast" class="sv-sbtn" type="button" title="open the fast-travel map">MAP</button>
   <a id="hub-list" class="sv-sbtn" href="#" title="the plain HTML game list" onclick="return simpleList(event)">HTML</a>
   <div id="hub-session">

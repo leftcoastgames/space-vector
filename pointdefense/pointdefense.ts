@@ -839,7 +839,7 @@ class PointDefenseScene extends Phaser.Scene {
 
     refreshHUD(): void {
         if (window.updateStats) {
-            window.updateStats(this.score, this.highScore, this.buildings.filter(b => b.alive).length, this.level);
+            window.updateStats(this.score, this.highScore, this.level, this.buildings.filter(b => b.alive).length);
         }
     }
 }

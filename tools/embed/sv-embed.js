@@ -425,8 +425,8 @@
         if (tg) kids.push(tg);
         for (var i = 0, k = 0; i < kids.length && k < GEN.length; i++) {
             if (!kids[i].offsetHeight) continue;   // hidden buttons take no slot
-            kids[k].style.gridRow = String(GEN[k][0]);
-            kids[k].style.gridColumn = String(GEN[k][1]);
+            kids[i].style.gridRow = String(GEN[k][0]);
+            kids[i].style.gridColumn = String(GEN[k][1]);
             k++;
         }
     }
@@ -843,7 +843,7 @@
         '#sv-side-l, #sv-side-r { display: none; flex: 0 0 auto; flex-direction: column; width: var(--sv-side-w, 220px); height: 100%; box-sizing: border-box; min-height: 0; }' +
         'body.sv-sides #sv-main { flex-direction: row; justify-content: center; height: 100%; }' +
         'body.sv-sides #sv-side-l, body.sv-sides #sv-side-r { display: flex; }' +
-        'body.sv-sides #sv-side-l { gap: 8px; }' +
+        'body.sv-sides #sv-side-l { gap: 8px; justify-content: center; }' +
         'body.sv-sides #sv-side-r { align-items: center; justify-content: center; gap: 8px; }' +
         // the INFO BLOCK (pad on): the SYSTEM set — title · status · page
         // controls · fullscreen · pad, stacked above the joystick. Hidden
@@ -927,14 +927,16 @@
         // right half's [widget above tip + buttons]
         '#sv-joywrap { display: none; }' +
         '#sv-padrow #sv-joywrap { display: flex; flex-direction: column; gap: 8px; flex: 1 1 50%; min-width: 0; min-height: 0; }' +
-        '#sv-padrow #sv-joy { flex: 1 1 auto; min-height: 90px; }' +
+        '#sv-padrow #sv-joy { aspect-ratio: 1 / 1; width: 100%; flex: 0 0 auto; min-height: 0; }' +
+        '#sv-padrow #sv-joywrap { justify-content: center; }' +
         '#sv-padrow #sv-btnwrap { flex: 1 1 50%; }' +
         // the game widget: game visuals (minimap etc.) above the buttons
         '#sv-slot { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; min-height: 0; }' +
         '#sv-slot:empty { display: none; }' +
         '#sv-slot > * { max-width: 100%; }' +
-        'body.sv-sides #sv-joy { flex: 1 1 auto; width: 100%; }' +
+        'body.sv-sides #sv-joy { aspect-ratio: 1 / 1; width: 100%; flex: 0 0 auto; }' +
         'body.sv-sides #sv-btnwrap { width: 100%; }' +
+        'body.sv-sides #sv-side-l { justify-content: center; }' +
         'body.sv-sides #sv-padrow { display: none !important; }' +
         'body.sv-sides #sv-btnwrap { display: none !important; }' +
         'body.sv-sides #sv-joywrap { display: none !important; }' +
@@ -950,19 +952,28 @@
         'body:not(.sv-pad-on) #sv-bottom #sv-set-game { display: flex !important; }' +
         'body:not(.sv-pad-on) #sv-top #sv-set-frame,' +
         'body:not(.sv-pad-on) #sv-bottom #sv-set-game { flex-direction: row; align-items: center; flex-wrap: nowrap !important; }' +
-        // the GAME info row is JUSTIFIED: the set spans the full safe width
-        // (it is bottom's only child) and space-between separates the pieces
-        'body:not(.sv-pad-on) #sv-bottom #sv-set-game { justify-content: space-between; flex: 1 1 auto; width: 100%; }' +
+        // BOTH letterbox rows are JUSTIFIED the same way: they span the full
+        // safe width and space-between separates their pieces
+        'body:not(.sv-pad-on) #sv-top,' +
+        'body:not(.sv-pad-on) #sv-bottom #sv-set-game { justify-content: space-between; }' +
+        'body:not(.sv-pad-on) #sv-top #sv-set-frame { flex: 1 1 auto; width: 100%; }' +
         'body:not(.sv-pad-on) #sv-top #sv-set-frame > * { flex: 0 0 auto; }' +
         'body:not(.sv-pad-on) #sv-frame-extra { display: flex; flex-direction: row; gap: 4px 12px; align-items: center; }' +
         // descendant (not >): the host's mirror clones ride inside #sv-hudmirror
         // (dissolved below pad-off), so they must take the SAME single-row
         // styling the page's own rows get
-        'body:not(.sv-pad-on) #sv-bottom #sv-set-game [data-sv-hud] { width: auto !important; max-width: 100%;' +
-        '                     margin: 0 !important; flex: 0 1 auto; flex-wrap: nowrap !important; white-space: nowrap; }' +
-        // HUD rows that are a single bar (progress / ore) get a FIXED length —
-        // the same in every game, comparable to the text pieces beside them
-        'body:not(.sv-pad-on) #sv-bottom #sv-set-game [data-sv-hud]:has(> :only-child) { flex: 0 0 96px; min-width: 0; max-width: 96px; }' +
+        // PAD-OFF the rows dissolve (display: contents) — every game-info
+        // PIECE (a stat, a widget, a bar) becomes a justified flex item of
+        // the letterbox GAME row: leftmost flush left, rightmost flush right,
+        // everything else evenly between. Nothing can be clipped: pieces
+        // never shrink below their content.
+        'body:not(.sv-pad-on) #sv-set-game [data-sv-hud] { display: contents !important; }' +
+        'body:not(.sv-pad-on) #sv-set-game [data-sv-hud] > * { margin: 0 !important; flex: 0 0 auto;' +
+        '                             white-space: nowrap; max-width: 100%; }' +
+        // a bar row's piece is the standard bar: fixed 96x12 in every game
+        // (percentage heights have no box to resolve against once the row
+        // dissolves, so the height is absolute here)
+        'body:not(.sv-pad-on) #sv-set-game [data-sv-hud]:has(> :only-child) > * { flex: 0 0 96px; width: 96px; height: 12px; min-width: 0; box-sizing: border-box; }' +
         // the host's mirror wrapper dissolves into the letterbox row (pad-off;
         // pad-on the host page styles it as a stacked column)
         'body:not(.sv-pad-on) #sv-set-game #sv-hudmirror { display: contents; }' +

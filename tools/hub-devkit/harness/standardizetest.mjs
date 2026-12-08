@@ -72,8 +72,15 @@ const geometry = (page, inFrame) => page.evaluate((fd) => {
     const [aw, ab] = (root.getAttribute('data-sv-aspect') || '4/3').split('/').map(Number);
     const rows = [...gameRowsScope.querySelectorAll('#sv-set-game [data-sv-hud]')];
     const rowPos = rows.map((e) => {
-        const r = e.getBoundingClientRect();
-        if (!r.width) return 'hidden';
+        let r = e.getBoundingClientRect();
+        if (!r.width) {
+            // a dissolved row (display:contents) has no box — measure the
+            // union of its visible pieces instead
+            const ks = [...e.children].map((k) => k.getBoundingClientRect()).filter((k) => k.width > 0);
+            if (!ks.length) return 'hidden';
+            r = { left: Math.min(...ks.map((k) => k.left)), right: Math.max(...ks.map((k) => k.right)),
+                  top: Math.min(...ks.map((k) => k.top)), bottom: Math.max(...ks.map((k) => k.bottom)) };
+        }
         // VERTICAL first: a justified letterbox row spans the full width and
         // legitimately sits beside the game horizontally — it is still UNDER
         if (r.top >= gameArea.bottom - 2) return 'UNDER';
@@ -123,8 +130,11 @@ const layoutStd = (page, padOn) => page.evaluate((on) => {
     if (!set) return { missing: 'sv-set-game' };
     const out = { sliders: document.querySelectorAll('#sv-set-game input[type=range]').length };
     const rows = [...set.querySelectorAll('[data-sv-hud]')].filter((e) => getComputedStyle(e).visibility !== 'hidden');
-    const pieces = rows.flatMap((r) => [...r.children]).filter((e) => e.getBoundingClientRect().width > 0);
-    const barRows = rows.filter((r) => r.children.length === 1);
+    const vis = (e) => e.getBoundingClientRect().width > 0;
+    // pad-off the rows dissolve (display:contents) — the PIECES are the
+    // justified items of the letterbox row
+    const pieces = rows.flatMap((r) => [...r.children]).filter(vis);
+    const barPieces = rows.filter((r) => r.children.length === 1).map((r) => r.children[0]).filter(vis);
     if (on) {
         const col = document.body.classList.contains('sv-sides') ? document.getElementById('sv-side-r') : document.getElementById('sv-btnwrap');
         const cr = col?.getBoundingClientRect();
@@ -143,18 +153,35 @@ const layoutStd = (page, padOn) => page.evaluate((on) => {
         const setR = set.getBoundingClientRect();
         const tipR = document.getElementById('sv-tip')?.getBoundingClientRect();
         out.noBehind = !tipR || setR.bottom <= tipR.top + 1;
-        const barErr = barRows.map((r) => Math.round(Math.abs(r.children[0].getBoundingClientRect().width - cr.width)));
+        const barErr = barPieces.map((e) => Math.round(Math.abs(e.getBoundingClientRect().width - cr.width)));
         out.barFull = barErr.every((e) => e <= 6);
         out.barErr = Math.max(0, ...barErr);
+        // the joystick is a SQUARE that width-fits its panel
+        const joy = document.getElementById('sv-joy');
+        if (joy && joy.offsetHeight > 0) {
+            const jr = joy.getBoundingClientRect();
+            out.joySquare = Math.abs(jr.width - jr.height) <= 2;
+            out.joy = [Math.round(jr.width), Math.round(jr.height)];
+        }
+        // no two visible system buttons share a GENESIS cell
+        const sys = [...document.querySelectorAll('#sv-sysbtns :is(button, a)')]
+            .filter((e) => e.offsetHeight > 0).map((e) => e.style.gridRow + ',' + e.style.gridColumn);
+        out.sysUnique = new Set(sys).size === sys.length;
     } else {
         const rr = set.getBoundingClientRect();
-        const rowRects = rows.map((e) => e.getBoundingClientRect());
-        out.leftGap = rowRects.length ? Math.round(rowRects[0].left - rr.left) : 0;
-        out.rightGap = rowRects.length ? Math.round(rr.right - rowRects[rowRects.length - 1].right) : 0;
-        out.justified = rowRects.length < 2 || (out.leftGap <= 26 && out.rightGap <= 26);
-        const widths = barRows.map((r) => Math.round(r.getBoundingClientRect().width));
-        out.barsFixed = widths.every((wd) => Math.abs(wd - 96) <= 3);
-        out.widths = widths;
+        const prs = pieces.map((e) => e.getBoundingClientRect());
+        out.leftGap = prs.length ? Math.round(prs[0].left - rr.left) : 0;
+        out.rightGap = prs.length ? Math.round(rr.right - prs[prs.length - 1].right) : 0;
+        out.justified = prs.length < 2 || (out.leftGap <= 26 && out.rightGap <= 26);
+        const dims = barPieces.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+        out.barsFixed = dims.every(([wd, ht]) => Math.abs(wd - 96) <= 3 && Math.abs(ht - 12) <= 3);
+        out.dims = dims;
+        // the TOP row is justified the same way: first piece flush left,
+        // last piece flush right
+        const top = document.getElementById('sv-top');
+        const tp = top ? [...top.querySelectorAll('#sv-set-frame > *')]
+            .filter(vis).map((e) => e.getBoundingClientRect()) : [];
+        out.topJustified = tp.length < 2 || (Math.round(tp[0].left - rr.left) <= 26 && Math.round(rr.right - tp[tp.length - 1].right) <= 26);
     }
     return out;
 }, padOn);
@@ -218,6 +245,12 @@ for (const v of VIEWPORTS) {
                 });
                 ok(btn.long.length === 0, `${label}: every button label ≤4 chars`, JSON.stringify(btn.long));
                 if (padOn) ok(btn.sizeOk, `${label}: system buttons match gamepad button size`);
+                if (padOn) {
+                    ok(std.joySquare !== false, `${label}: joystick is a square`, `joy=${JSON.stringify(std.joy)}`);
+                    ok(std.sysUnique !== false, `${label}: system grid cells unique`);
+                } else {
+                    ok(std.topJustified, `${label}: letterbox top row justified`);
+                }
             } catch (e) {
                 ok(false, label, `boot failed: ${String(e?.message).slice(0, 80)}`);
             }
@@ -283,7 +316,31 @@ for (const v of VIEWPORTS) {
                     ok(stdH.barFull, `${label}: bars exactly the column width`, `err=${stdH.barErr}px`);
                 } else {
                     ok(stdH.justified, `${label}: letterbox game info justified`, `l=${stdH.leftGap} r=${stdH.rightGap}`);
-                    ok(stdH.barsFixed, `${label}: bars are the standard 96px`, `widths=${JSON.stringify(stdH.widths)}`);
+                    ok(stdH.barsFixed, `${label}: bars are the standard 96x12`, `dims=${JSON.stringify(stdH.dims)}`);
+                    ok(stdH.topJustified, `${label}: letterbox top row justified`);
+                }
+                // the hub's own system rows: session fits, SOI pieces stack
+                // pad-on / flow inline pad-off (hidden while a game is open),
+                // PD stats read true values
+                const hubRows = await page.evaluate(() => {
+                    const soi = document.getElementById('hub-soi-line');
+                    const kids = soi ? [...soi.children].filter((e) => e.offsetHeight > 0) : [];
+                    const sess = document.getElementById('hub-session');
+                    const frame = document.getElementById('hub-frame').contentDocument;
+                    const stats = frame ? [...frame.querySelectorAll('[data-sv-stat]')].map((s) => s.textContent) : [];
+                    return { playing: document.body.classList.contains('sv-playing'),
+                             soiRows: kids.length, soiH: soi ? Math.round(soi.getBoundingClientRect().height) : 0,
+                             sessFits: !sess || sess.scrollWidth <= sess.clientWidth + 1, stats };
+                });
+                ok(hubRows.sessFits, `${label}: session row fits the panel`);
+                if (hubRows.playing) {
+                    if (game === 'pointdefense') {
+                        ok(hubRows.stats[2] === '1' && hubRows.stats[3] === '24',
+                           `${label}: PD stats in true order (WAVE=level, BUILDINGS=24)`, `stats=${JSON.stringify(hubRows.stats)}`);
+                    }
+                } else {
+                    if (padOn) ok(hubRows.soiRows >= 2 && hubRows.soiH >= 24, `${label}: SOI name and speed on separate rows`, `rows=${hubRows.soiRows} h=${hubRows.soiH}`);
+                    else ok(hubRows.soiRows >= 2 && hubRows.soiH < 22, `${label}: SOI pieces flow inline in the letterbox`, `rows=${hubRows.soiRows} h=${hubRows.soiH}`);
                 }
                 // hub-side: labels ≤4, system cells == pad cells, the SYSTEM
                 // rows are plain (no chips), title hidden, RUNNING said once
@@ -326,11 +383,14 @@ for (const v of VIEWPORTS) {
                 // full row width)
                 if (!padOn) {
                     const single = await page.evaluate(() => {
-                        const rows = [...document.querySelectorAll('#sv-hudmirror [data-sv-hud]')];
+                        // the mirror's PIECES are the justified items (the rows
+                        // themselves are display:contents in the letterbox)
+                        const rows = [...document.querySelectorAll('#sv-hudmirror [data-sv-hud] > *')]
+                            .filter((e) => e.getBoundingClientRect().width > 0);
                         if (rows.length === 0) return { ok: false, n: 0 };
                         // one ROW = vertical centers aligned (the row centers
                         // items of differing heights, e.g. volume sliders) and
-                        // every clone inside #sv-bottom's box
+                        // every piece inside #sv-bottom's box
                         const centers = rows.map((e) => {
                             const r = e.getBoundingClientRect();
                             return r.top + r.height / 2;

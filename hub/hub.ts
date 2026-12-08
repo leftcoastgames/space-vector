@@ -114,7 +114,7 @@ class HubScene extends Phaser.Scene {
     declare bodyHighlight: Map<string, number>;
     declare bodyArt: Map<string, BodyArt>;
     declare belt: BeltHandle;
-    declare el: { hud: HTMLElement | null; sunAlert: HTMLElement | null; minimap: HTMLCanvasElement | null };
+    declare el: { soiName: HTMLElement | null; soiSpeed: HTMLElement | null; sunAlert: HTMLElement | null; minimap: HTMLCanvasElement | null };
     declare banner: Phaser.GameObjects.Text;
     declare mmT: number;
     declare menuT: number;
@@ -184,7 +184,8 @@ class HubScene extends Phaser.Scene {
         // DOM refs cached once (plan §4.5) — the per-frame getElementById
         // walk went away with them; text writes below are on-change only
         this.el = {
-            hud: document.getElementById('hub-hud-speed'),
+            soiName: document.getElementById('hub-soi-name'),
+            soiSpeed: document.getElementById('hub-soi-speed'),
             sunAlert: document.getElementById('hub-sunalert'),
             minimap: document.getElementById('minimap') as HTMLCanvasElement | null,
         };
@@ -1939,11 +1940,15 @@ class HubScene extends Phaser.Scene {
             }
             this.banner.setVisible(showBanner && (beltBanner || !!banner.at));
         }
-        const hud = this.el.hud;
-        if (hud) {
+        const soiName = this.el.soiName;
+        const soiSpeed = this.el.soiSpeed;
+        if (soiName) {
             const nm = this.dockedTo ? bodyById(this.dockedTo).name : (soiAtTable(eph, this.ship.x, this.ship.y) || { name: 'DEEP SPACE' }).name;
-            const hudText = `${nm} • ${Math.round(speed)} px/s`;
-            if (hud.textContent !== hudText) hud.textContent = hudText;
+            if (soiName.textContent !== nm) soiName.textContent = nm;
+        }
+        if (soiSpeed) {
+            const spdText = `${Math.round(speed)} px/s`;
+            if (soiSpeed.textContent !== spdText) soiSpeed.textContent = spdText;
         }
         const sunAlert = this.el.sunAlert;
         if (sunAlert) sunAlert.classList.toggle('show', Math.hypot(this.ship.x, this.ship.y) < TUNE.SUN_ALERT_R);

@@ -385,7 +385,7 @@ for (const [vw, vh] of TOUCH_VIEWPORTS) {
             const setFrame = d.getElementById('sv-set-frame');
             const ih = window.innerHeight, iw = window.innerWidth;
             const loW = iw * 0.008, hiW = iw * 0.992, loH = ih * 0.008, hiH = ih * 0.992;
-            const outside = [root, ...rows.filter((e) => getComputedStyle(e).visibility !== 'hidden')].filter((e) => {
+            const outside = [root, ...rows.filter((e) => getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0)].filter((e) => {
                 const r = e.getBoundingClientRect();
                 return r.top < loH - 1 || r.bottom > hiH + 1 || r.left < loW - 1 || r.right > hiW + 1;
             }).map((e) => e.id || e.className || 'el').slice(0, 4);
