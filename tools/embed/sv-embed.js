@@ -956,7 +956,8 @@
         // safe width and space-between separates their pieces
         'body:not(.sv-pad-on) #sv-top,' +
         'body:not(.sv-pad-on) #sv-bottom #sv-set-game { justify-content: space-between; }' +
-        'body:not(.sv-pad-on) #sv-top #sv-set-frame { flex: 1 1 auto; width: 100%; }' +
+        'body:not(.sv-pad-on) #sv-top #sv-set-frame,' +
+        'body:not(.sv-pad-on) #sv-bottom #sv-set-game { flex: 1 1 auto; width: 100%; }' +
         'body:not(.sv-pad-on) #sv-top #sv-set-frame > * { flex: 0 0 auto; }' +
         'body:not(.sv-pad-on) #sv-frame-extra { display: flex; flex-direction: row; gap: 4px 12px; align-items: center; }' +
         // descendant (not >): the host's mirror clones ride inside #sv-hudmirror
