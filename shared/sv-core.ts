@@ -34,8 +34,19 @@ declare global {
             setVisible(v: boolean): void;
             declare(spec: string): void;
             tip(text: string): void;
+            /** Push a TOGGLE button's real state (sv-embed v7): lights .sv-on. */
+            setToggle?(id: string, on: boolean): void;
             forward(fn: ((s: { x: number; y: number; held: Record<string, boolean> }) => void) | null): void;
             remote(s: { x: number; y: number; held?: Record<string, boolean> }): void;
+        };
+        /** The pause menu's volume knobs (sv-embed v7): the page registers
+         * adapters; the knobs persist sv.vol.master / sv.vol.music and call
+         * these on change and whenever a fresh scene registers. */
+        svVolume?: {
+            master(v: number): void;
+            music?(v: number): void;
+            /** set by the contract: the last applied volume signature */
+            __svVol?: string;
         };
     }
 }

@@ -159,6 +159,8 @@ export class PeriluneScene extends Phaser.Scene {
     declare fireLatch: boolean;
     declare crossY: number;
     declare hasMouse: boolean;
+    /** A touch landed on the canvas: the reticle shows at the aim point. */
+    declare touchAim: boolean;
     /** The pointer that is down right now; null while none is. */
     declare pointerDown: PointerDown | null;
     // --- Texts ---
@@ -292,6 +294,7 @@ export class PeriluneScene extends Phaser.Scene {
             this.crossX = W / 2;
             this.crossY = H / 2;
             this.hasMouse = false;
+            this.touchAim = false;
             this.pointerDown = null;
 
             this.input.on('pointermove', (p: Phaser.Input.Pointer): void => {
@@ -310,6 +313,13 @@ export class PeriluneScene extends Phaser.Scene {
                 if (this.gameState === 'READY') { this.startGame(); return; }
                 if (this.gameState === 'GAMEOVER') { this.scene.restart(); return; }
                 this.pointerDown = { x: p.x, y: p.y, t: this.time.now, moved: false, touch: !!p.wasTouch };
+                if (p.wasTouch) {
+                    // a tap aims the gun where it landed and shows the reticle
+                    // (the mouse cursor never appears on a touch device)
+                    this.crossX = Phaser.Math.Clamp(p.x, 0, W);
+                    this.crossY = Phaser.Math.Clamp(p.y, 0, H);
+                    this.touchAim = true;
+                }
             });
             this.input.on('pointerup', (p: Phaser.Input.Pointer): void => {
                 if (this.pointerDown) {
@@ -354,28 +364,37 @@ export class PeriluneScene extends Phaser.Scene {
 
             this.soundManager = new SoundManager(this);
             window.lpScene = this;             // dev hook for tools/framecheck.mjs
-            // Volume sliders (index.html) drive these through window setters
+            // The pause menu's knobs (sv-embed v7) persist sv.vol.music /
+            // sv.vol.master site-wide; the music knob's first-run default keeps
+            // this game's historical 0.3.
             try {
-                this.musicVol = parseFloat(localStorage.getItem('lpVolM') || '');
-                if (isNaN(this.musicVol)) this.musicVol = 0.3;
+                const mv = parseFloat(localStorage.getItem('sv.vol.music') || '');
+                this.musicVol = isNaN(mv) ? 0.3 : Phaser.Math.Clamp(mv, 0, 1);
+                if (isNaN(mv)) localStorage.setItem('sv.vol.music', String(this.musicVol));
             } catch (e) { this.musicVol = 0.3; }
             let savedFx = 1;
             try {
-                savedFx = parseFloat(localStorage.getItem('lpVolF') || '');
+                savedFx = parseFloat(localStorage.getItem('sv.vol.master') || '');
                 if (isNaN(savedFx)) savedFx = 1;
             } catch (e) {}
-            this.soundManager.setMaster(savedFx);
-            window.setMusicVol = (p: number): void => {
+            this.soundManager.setMaster(Phaser.Math.Clamp(savedFx, 0, 1));
+            const setMusicVol2 = (p: number): void => {
                 this.musicVol = Phaser.Math.Clamp(p, 0, 1);
                 if (this.music) this.music.setVolume(this.musicVol);
             };
-            window.setFxVol = (p: number): void => {
+            const setFxVol2 = (p: number): void => {
                 this.soundManager.setMaster(Phaser.Math.Clamp(p, 0, 1));
+            };
+            window.setMusicVol = setMusicVol2;
+            window.setFxVol = setFxVol2;
+            // the pause menu's knobs (sv-embed v7): VOLUME + MUSIC
+            window.svVolume = {
+                master: setFxVol2,
+                music: setMusicVol2,
             };
             this.events.once('shutdown', () => this.soundManager.destroy());
 
             window.updateStats(0, this.hi, this.lives, 1, 0);
-            window.updateProgress(100);
             window.gameLoaded = true;
         } catch (err) {
             console.error('Scene create() failed:', err);
@@ -473,9 +492,11 @@ export class PeriluneScene extends Phaser.Scene {
     }
 
     getInput(): DriveInput {
+        // the tap-and-drag gesture (pointermove below) drives too — the
+        // shared-pad commit dropped these two ORs and touch driving went dead
         return {
-            left: this.cursors.left.isDown || this.keys.A.isDown,
-            right: this.cursors.right.isDown || this.keys.D.isDown,
+            left: this.cursors.left.isDown || this.keys.A.isDown || window.touchInput.left,
+            right: this.cursors.right.isDown || this.keys.D.isDown || window.touchInput.right,
             up: this.cursors.up.isDown || this.keys.W.isDown,
             down: this.cursors.down.isDown || this.keys.S.isDown
         };
@@ -775,7 +796,7 @@ export class PeriluneScene extends Phaser.Scene {
 
     drawCursor(): void {
         this.uiG.clear();
-        if (!this.hasMouse || this.gameState !== 'PLAYING') return;
+        if ((!this.hasMouse && !this.touchAim) || this.gameState !== 'PLAYING') return;
         let x = Math.round(this.crossX), y = Math.round(this.crossY);
         let col = y > this.shotFloorY(x) ? 0xff8800 : 0x00ffff;   // orange = cannon armed
         this.uiG.lineStyle(1, col, 0.9);
@@ -1016,8 +1037,6 @@ export class PeriluneScene extends Phaser.Scene {
         this.drawCursor();
 
         // HUD
-        let minC = Math.min.apply(null, this.cooldowns);
-        window.updateProgress(minC <= 0 ? 100 : (1 - minC / COOLDOWN) * 100);
         this.hudTimer -= dt;
         if (this.hudTimer <= 0) {
             this.hudTimer = 0.15;

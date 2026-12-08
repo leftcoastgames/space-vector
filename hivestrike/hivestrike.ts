@@ -370,6 +370,8 @@ class HiveStrikeScene extends Phaser.Scene {
                 this.stars = new Starfield(this);
                 this.controls = new Controls(this);
                 this.snd = new SoundManager(this);
+                // the pause menu's VOLUME knob (sv-embed v7)
+                window.svVolume = { master: (v: number): void => this.snd.setVolume(v) };
                 this.hud = new Hud(this, this.vr);
 
                 // player state

@@ -223,7 +223,7 @@ for (const [vw, vh] of VIEWPORTS) {
             playing: document.body.classList.contains('sv-playing'),
             sessionShown: getComputedStyle(g('hub-session')).display !== 'none',
             sessionInTopRow: g('sv-top').contains(g('hub-session')),
-            endInTopRow: g('sv-top').contains(g('hub-overlay-end')),
+            endInTopRow: getComputedStyle(g('sv-pause-btn')).display !== 'none' && g('sv-sysbtns').contains(g('sv-pause-btn')),
             frameSetInTopRow: g('sv-top').contains(g('sv-set-frame')),
             title: g('hub-overlay-title').textContent,
             state: g('hub-overlay-state').textContent,
@@ -291,7 +291,17 @@ for (const [vw, vh] of VIEWPORTS) {
     await page.waitForFunction(
         `document.getElementById('hub-frame').contentWindow.__svPaused === false`, null, { timeout: 5000 },
     ).catch(() => {});
-    await page.click('#hub-overlay-end');
+    // QUIT now rides the frame's pause menu: ESC opens it (the hub forwards),
+    // the menu's QUIT button ends the game
+    const quitViaMenu = async () => {
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(
+            `document.getElementById('hub-frame').contentWindow.__svPaused === true`, null, { timeout: 5000 },
+        ).catch(() => {});
+        await page.evaluate(() => document.getElementById('hub-frame').contentDocument.getElementById('sv-pause-quit').click());
+        await page.waitForTimeout(400);
+    };
+    await quitViaMenu();
     await page.waitForTimeout(400);
     const ended = await page.evaluate(() => ({
         playing: document.body.classList.contains('sv-playing'),
@@ -323,7 +333,7 @@ for (const [vw, vh] of VIEWPORTS) {
         `document.getElementById('hub-frame').contentWindow.__svPaused === true`, null, { timeout: 5000 },
     ).catch(() => {});
     await togglePad(); await page.waitForTimeout(350);
-    await page.click('#hub-overlay-end');
+    await quitViaMenu();
     await page.waitForTimeout(400);
     const endedFromPaused = await page.evaluate(() => ({
         clones: document.querySelectorAll('#sv-set-game [data-mh-row]').length,
@@ -571,10 +581,11 @@ const hub = await vpage.evaluate(() => {
     const frameSet = document.getElementById('sv-set-frame');
     const extra = document.getElementById('sv-frame-extra');
     const infoHasChrome = !!frameSet && !!extra &&
-        ['hub-soi-line', 'hub-session', 'hub-paused'].every((id) => extra.contains(document.getElementById(id))) &&
-        ['hub-fast', 'hub-list', 'hub-overlay-end'].every((id) => (document.getElementById('sv-sysbtn-extra') || document.createElement('div')).contains(document.getElementById(id))) &&
+        ['hub-soi-line', 'hub-session'].every((id) => extra.contains(document.getElementById(id))) &&
+        ['hub-fast', 'hub-list'].every((id) => (document.getElementById('sv-sysbtn-extra') || document.createElement('div')).contains(document.getElementById(id))) &&
+        frameSet.contains(document.getElementById('sv-pause-btn')) &&
         frameSet.contains(document.getElementById('sv-fs')) && frameSet.contains(document.getElementById('sv-pad-toggle')) &&
-        !document.getElementById('hub-fs');
+        !document.getElementById('hub-fs') && !document.getElementById('hub-paused') && !document.getElementById('hub-overlay-end');
     return { root: rr ? [Math.round(rr.width), Math.round(rr.height)] : null,
              asp: rr ? (rr.width / rr.height).toFixed(2) : '0',
              joy: !!joy, btns,
@@ -883,7 +894,103 @@ console.log(`  ${bustAllOk ? 'PASS' : 'FAIL'}  v3.4 staged module graph fully ha
 }
 
 console.log('');
+
+// ---- v7: the pause menu + the un-reloadable frame (hosted) ----------------
+{
+    const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+    page.on('pageerror', (e) => errors.push('v7 pageerror: ' + String(e?.message || e)));
+    await page.goto(`http://127.0.0.1:${PORT}/hub/`, { waitUntil: 'load' });
+    await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+    await page.waitForTimeout(1000);
+    const flightPauseHidden = await page.evaluate(() =>
+        document.getElementById('sv-pause-btn') && getComputedStyle(document.getElementById('sv-pause-btn')).display === 'none');
+    await page.evaluate(() => {
+        const scene = window.solarDebug.scene();
+        scene.openGame({ id: 'phix', name: 'PHIX', dir: 'phix', hubPath: '/phix/', bestKey: 'phixHighScore',
+                         url: null, kind: 'gas', r: 95, colors: ['#ff00ff', '#ff5500'], seed: 44 });
+    });
+    await page.waitForFunction(`document.getElementById('hub-overlay-state')?.textContent === 'RUNNING'`, null, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    const frame = page.frames().find((f) => f.url().includes('svframe'));
+    await frame.evaluate(() => { window.__v7marker = 1; });   // the frame must NEVER re-navigate
+    let navCount = 0;
+    page.on('framenavigated', (f) => { if (f.url().includes('svframe')) navCount++; });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(`document.getElementById('hub-frame').contentWindow.__svPaused === true`, null, { timeout: 5000 }).catch(() => {});
+    const pausedState = await page.evaluate(() => ({
+        menuOpen: document.getElementById('hub-frame').contentDocument.getElementById('sv-pause').classList.contains('open'),
+        badge: document.getElementById('hub-overlay-state').textContent,
+        pausLit: document.getElementById('sv-pause-btn').classList.contains('sv-on'),
+        knobs: [...document.getElementById('hub-frame').contentDocument.querySelectorAll('#sv-pause .sv-knobrow .sv-knoblabel')].map((k) => k.textContent),
+        gameName: document.getElementById('hub-frame').contentDocument.getElementById('sv-pause-name')?.textContent,
+    }));
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(`document.getElementById('hub-overlay-state')?.textContent === 'RUNNING'`, null, { timeout: 5000 }).catch(() => {});
+    const resumedState = await page.evaluate(() => ({
+        badge: document.getElementById('hub-overlay-state').textContent,
+        open: document.getElementById('hub-frame').contentDocument.getElementById('sv-pause').classList.contains('open'),
+    }));
+    await page.click('#sv-pause-btn');
+    await page.waitForFunction(`document.getElementById('hub-frame').contentWindow.__svPaused === true`, null, { timeout: 5000 }).catch(() => {});
+    const pausBtn = await page.evaluate(() => document.getElementById('hub-frame').contentDocument.getElementById('sv-pause').classList.contains('open'));
+    await page.evaluate(() => document.getElementById('hub-frame').contentDocument.getElementById('sv-pause-back').click());
+    await page.waitForFunction(`document.getElementById('hub-overlay-state')?.textContent === 'RUNNING'`, null, { timeout: 5000 }).catch(() => {});
+    await page.setViewportSize({ width: 430, height: 860 }); await page.waitForTimeout(1200);
+    await page.setViewportSize({ width: 900, height: 900 }); await page.waitForTimeout(1200);
+    await page.click('#sv-pad-toggle'); await page.waitForTimeout(900);
+    await page.click('#sv-pad-toggle'); await page.waitForTimeout(900);
+    const markerAlive = await frame.evaluate(() => window.__v7marker === 1).catch(() => false);
+    const blurTamed = await frame.evaluate(() => {
+        const g = window.svGame;
+        return g && g.sound ? g.sound.pauseOnBlur === false : null;
+    });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(`document.getElementById('hub-frame').contentWindow.__svPaused === true`, null, { timeout: 5000 }).catch(() => {});
+    await page.evaluate(() => document.getElementById('hub-frame').contentDocument.getElementById('sv-pause-quit').click());
+    await page.waitForTimeout(400);
+    const quitEnd = await page.evaluate(() => ({
+        open: document.getElementById('hub-overlay').classList.contains('open'),
+        playing: document.body.classList.contains('sv-playing'),
+    }));
+    const v7ok = flightPauseHidden && pausedState.menuOpen && pausedState.badge === 'PAUSED' && pausedState.pausLit &&
+                 JSON.stringify(pausedState.knobs) === JSON.stringify(['VOLUME']) && pausedState.gameName === 'Phix' &&
+                 resumedState.badge === 'RUNNING' && !resumedState.open && pausBtn && markerAlive && navCount === 0 &&
+                 blurTamed === true && !quitEnd.open && !quitEnd.playing;
+    if (!v7ok) pass = false;
+    console.log(`  ${v7ok ? 'PASS' : 'FAIL'}  v7 pause menu (ESC toggle + PAUS + BACK + QUIT) + no frame reloads + blur tamed — ` +
+        `hidden=${flightPauseHidden} paused=${JSON.stringify(pausedState)} resumed=${JSON.stringify(resumedState)} pausBtn=${pausBtn} navs=${navCount} marker=${markerAlive} blur=${blurTamed} quit=${JSON.stringify(quitEnd)}`);
+    await page.close();
+    errors.length = 0;
+}
+
+// ---- v7b: standalone knobs (VOLUME + MUSIC only where declared) -----------
+{
+    const sp = await browser.newPage({ viewport: { width: 900, height: 900 } });
+    sp.on('pageerror', (e) => errors.push('v7b pageerror: ' + String(e?.message || e)));
+    await sp.goto(`http://127.0.0.1:${PORT}/lunarpatrol/`, { waitUntil: 'load' });
+    await sp.waitForFunction('window.gameLoaded === true', null, { timeout: 20000 }).catch(() => {});
+    await sp.waitForTimeout(800);
+    const kn = await sp.evaluate(() => {
+        const labels = [...document.querySelectorAll('#sv-pause .sv-knoblabel')].map((k) => k.textContent);
+        window.__volSpy = 0;
+        const old = window.svVolume.master;
+        window.svVolume.master = (v) => { window.__volSpy = v; old(v); };
+        const wheel = document.querySelectorAll('#sv-pause .sv-knob')[0];
+        wheel.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, cancelable: true }));
+        return { labels, spied: window.__volSpy, stored: localStorage.getItem('sv.vol.master'),
+                 pauseable: 'svPauseable' in document.body.dataset, home: document.body.dataset.svHome,
+                 blur: window.svGame && window.svGame.sound ? window.svGame.sound.pauseOnBlur : null };
+    });
+    await sp.waitForTimeout(600);
+    const knobOk = JSON.stringify(kn.labels) === JSON.stringify(['VOLUME', 'MUSIC']) && kn.spied > 0 && kn.spied < 1 &&
+                   kn.stored !== null && kn.pauseable && kn.home === 'https://dunaway.io/' && kn.blur === false;
+    if (!knobOk) pass = false;
+    console.log(`  ${knobOk ? 'PASS' : 'FAIL'}  v7 standalone knobs (VOLUME+MUSIC on perilune) + svVolume wiring + persistence — ${JSON.stringify(kn)}`);
+    await sp.close();
+    errors.length = 0;
+}
+
 server.kill();            // the devserver would otherwise keep the loop alive forever
 await browser.close();    // chromium handles too
 if (!pass) { console.log('RESULT: FAIL'); process.exit(1); }
-console.log('RESULT: PASS (embed contract v6: letterbox, left/right set standard, 4:3 layout, safe area, GENESIS pad, synthetic keys, gamepad-ready, show/hide, canvas re-fit, pause, handshake)');
+console.log('RESULT: PASS (embed contract v7: letterbox, left/right set standard, 4:3 layout, safe area, GENESIS pad, synthetic keys, gamepad-ready, show/hide, canvas re-fit, pause menu + knobs, hosted mirror, handshake)');

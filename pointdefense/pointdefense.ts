@@ -388,6 +388,8 @@ class PointDefenseScene extends Phaser.Scene {
             this.gameOverText = this.add.text(W / 2, 240, 'GAME OVER', { fontFamily: 'Courier New', fontSize: '48px', color: '#ff3333' }).setOrigin(0.5).setVisible(false);
 
             this.soundManager = new SoundManager(this);
+            // the pause menu's VOLUME knob (sv-embed v7)
+            window.svVolume = { master: (v: number): void => this.soundManager.setVolume(v) };
             this.events.once('shutdown', () => this.soundManager.destroy());
 
             this.refreshHUD();

@@ -27,7 +27,7 @@
      button's twin. */
   #sv-title { display: none; }                    /* the hub IS the site */
   body.sv-playing #sv-status { display: none; }   /* the game state says it once */
-  #hub-soi-line, #hub-session, #hub-paused {
+  #hub-soi-line, #hub-session {
     color: #7a9bbd; font-family: inherit; font-size: 11px; letter-spacing: 1px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #hub-soi-line { display: flex; flex-direction: column; gap: 2px; }
@@ -51,10 +51,9 @@
   #hub-overlay-state.loading { color: #7a9bbd; }
   #hub-overlay-state.paused { color: #ffb347; }
   #hub-overlay-state.failed { color: #ff6b6b; }
-  /* QUIT rides the system grid (the gamepad-button twin) — red on hover,
-     visible only while a game is open */
-  body:not(.sv-playing) #hub-overlay-end { display: none; }
-  #hub-overlay-end:hover { color: #ff6b6b; border-color: #ff6b6b; }
+  /* PAUS rides the system grid (the gamepad-button twin) — it forwards into
+     the hosted frame; visible only while a game is open */
+  body:not(.sv-playing) #sv-pause-btn { display: none !important; }
   #hub-controls { position: fixed; top: 64px; right: 20px; text-align: right; z-index: 12;
                   pointer-events: none; font-size: 13px; letter-spacing: 1px;
                   transition: opacity .4s; }
@@ -76,14 +75,7 @@
                border: 1px solid #1c4a42; padding: 8px 18px; border-radius: 6px;
                opacity: 0; transition: opacity .3s; z-index: 20; pointer-events: none; }
   #hub-toast.show { opacity: 1; }
-  /* persistent parked-game chip: plain rows in the info block while a game is
-     paused (the overlay itself is hidden) — QUIT rides the system grid */
-  #hub-paused { display: none; align-items: center; gap: 10px; color: #ffb347; }
-  #hub-paused.show { display: flex; }
-  #hub-paused b { color: #ffd28a; }
-  #hub-paused span { color: #c9d1d9; font-size: 11px; }
-  #hub-paused.confirm { color: #ff6b6b; }
-  #hub-paused.confirm b { color: #ff9b9b; }
+  /* the pause state lives in the frame's own pause menu now — no parked chip */
   /* the overlay IS the game area: it fills the 4:3 root exactly — no bar, the
      game gets every pixel; the frame around it (info block, widget, pad)
      stays visible and usable */
@@ -189,11 +181,6 @@
       <span id="hub-overlay-title">GAME</span>
       <span id="hub-overlay-state" class="running">RUNNING</span>
     </div>
-  </div>
-  <button id="hub-overlay-end" class="sv-sbtn" title="quit the game and return to flight">QUIT</button>
-  <div id="hub-paused">
-    <span><b id="hub-paused-name">GAME</b> PAUSED</span>
-    <span id="hub-paused-hint">FIRE ON THE PLANET TO RESUME</span>
   </div>
 </div>
 

@@ -19,6 +19,7 @@
 // The shell appends the loading overlay, the #fatal[data-sv-fatal] panel, the
 // shared inline script and the module entry tag. The build rejects a fragment
 // that still hand-rolls any of those.
+import { HUB_URL } from './games.mjs';
 
 const SHELL_CSS = `  html, body { margin: 0; padding: 0; height: 100%; background: var(--sv-bg, #050a10);
                overflow: hidden; font-family: 'Courier New', Courier, monospace; touch-action: none; }
@@ -138,7 +139,7 @@ ${SHELL_CSS}</style>
 ${f.styles ? `<style>\n${f.styles}\n</style>\n` : ''}<script src="sv-embed.js"></script>
 <script src="phaser4.min.js"></script>
 </head>
-<body ${f.attrs}>
+<body ${f.attrs} data-sv-pauseable data-sv-home="${HUB_URL}">
 ${f.markup}
 <div id="loading-screen">
   <div id="loadbar-container"><div id="loadbar"></div></div>

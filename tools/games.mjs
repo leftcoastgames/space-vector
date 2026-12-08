@@ -20,6 +20,9 @@ export const GAMES = [
     { dir: 'hub',          remote: 'hub',          container: 'hub-web',          url: 'https://dunaway.io', entry: 'hub.js' },
 ];
 
+/** Where a standalone game's QUIT (pause menu) returns to — the hub front door. */
+export const HUB_URL = 'https://dunaway.io/';
+
 /** The server folder name (and deploy/ subfolder) for a game's source dir. */
 export function remoteOf(game) {
     const g = GAMES.find((x) => x.dir === game);

@@ -40,6 +40,12 @@ export class SoundManager {
     declare scene: Phaser.Scene;
     declare ctx: AudioContext | null;
     declare master: GainNode | null;
+    /** The pause-menu VOLUME knob (sv-embed v7): scales the master gain. */
+    private userVol = 1;
+    setVolume(v: number): void {
+        this.userVol = Math.min(1, Math.max(0, v));
+        if (this.master) this.master.gain.value = 0.8 * this.userVol;
+    }
     declare _dead: boolean;
     // Created by the first _satCurve() call and reused from then on.
     declare _curve: Float32Array<ArrayBuffer> | undefined;
@@ -79,6 +85,7 @@ export class SoundManager {
             if (!g) return;
             this.ctx = g.ctx;
             this.master = g.master;
+            this.master.gain.value = 0.8 * this.userVol;
         }
         resumeContext(this.ctx);
     }

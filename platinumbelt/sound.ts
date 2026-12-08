@@ -20,6 +20,12 @@ export class SoundManager {
     declare scene: CollisteroidsScene;
     declare ctx: AudioContext | null;
     declare master: GainNode | null;
+    /** The pause-menu VOLUME knob (sv-embed v7): scales the master gain. */
+    private userVol = 1;
+    setVolume(v: number): void {
+        this.userVol = Math.min(1, Math.max(0, v));
+        if (this.master) this.master.gain.value = 0.8 * this.userVol;
+    }
     declare heartSide: number;
     declare heartTimer: number;
     declare engineSrc: AudioBufferSourceNode | null;
@@ -59,6 +65,7 @@ export class SoundManager {
             if (!g) return;
             this.ctx = g.ctx;
             this.master = g.master;
+            this.master.gain.value = 0.8 * this.userVol;
         }
         resumeContext(this.ctx);
     }

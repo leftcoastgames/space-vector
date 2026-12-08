@@ -325,15 +325,26 @@ with zero assets. Two colors per planet, taken from the game's own palette:
   own `sound.suspend/resume` are gated by its gesture lock (an iframe may never see
   one), so the shim drives `svGame.sound.context` directly; the hub's FIRE gesture
   reaches the same-origin frame's context.
-  ESC inside the overlay pauses + returns to flight: the hub listens for keydown on
+  ESC inside the overlay toggles the GAME'S OWN pause menu (v7): the hub listens on
   BOTH windows (a focused iframe swallows the parent's keydown), swallows ESC before
-  the game sees it, hides the overlay (game stays booted — FIRE resumes the same
-  boot) and calls `window.focus()` so flight keys answer the same frame.
-- **Pause is visible (implemented)**: the overlay bar carries a `RUNNING / PAUSED`
-  badge, and while a game is parked over the hub a persistent chip shows
-  `<GAME> PAUSED — FIRE ON THE PLANET TO RESUME` with its own **END** button (quit a
-  parked game without flying back). scenecheck asserts the badge, the chip, and the
-  audio-context state flip (`suspended` on ESC, `running` on resume).
+  the game sees it, and forwards `sv:pausemenu` / `sv:resume` into the frame. There is
+  no parked-in-hub state anymore: the overlay stays open, the frame renders the menu
+  centered on the game view, and QUIT (a menu button) is the only way out
+  (`sv:quit` -> the hub tears the frame down). The hub's PAUS system button forwards
+  the same way; the frame reports `sv:paused` so the badge and the button's lit state
+  always agree.
+- **The pause menu (implemented, v7)**: the contract renders `#sv-pause` INSIDE
+  `[data-sv-root]` — centered on the game view, standalone and hosted alike. It
+  hosts the Settings contract's first tenants: a **VOLUME** knob on every game and a
+  **MUSIC** knob where the page declares `data-sv-music` (PeriLune). Knobs persist
+  `sv.vol.master` / `sv.vol.music` and feed the page's `window.svVolume` adapter
+  (each sound manager scales its master gain; PeriLune maps music to its music
+  bus). Buttons: **BACK** (resume) and **QUIT**. ESC toggles the menu (never
+  quits); visibilitychange-to-hidden pauses with the menu up, so coming back from a
+  screen-off shows the menu instead of a game that ran unseen; a screen Wake Lock is
+  held while a game runs. Phaser's hard-coded `sound.pauseOnBlur` is disabled by the
+  contract — a hosted frame loses window focus to every hub system button and must
+  not go silent (the hub also refocuses the frame after system-button taps).
 - **Embed sizing**: Phix relaxes its standalone 800px wrapper cap when
   `window.parent !== window` (`html.sv-embed`), so its 4:3 FIT canvas fills the
   overlay frame (the hub bar is the only reservation; coarse-pointer pads get their
@@ -364,7 +375,7 @@ with zero assets. Two colors per planet, taken from the game's own palette:
   multiplayer upgrade is out of scope for now). Embedding + pause there is phase-5
   material. Ship customization (section 15) lives on the station too — hub-side panel.
 
-### 11.1 The game embed contract, v6
+### 11.1 The game embed contract, v7
 
 One file — `tools/embed/sv-embed.js` — stamped **byte-identical** into every game's
 deploy folder **and the hub** by `tools/build.mjs` (embedtest verifies the copies).
@@ -443,10 +454,22 @@ pad OFF (letterbox)           TOUCH portrait (pad on)      TOUCH / revealed land
   its own row** (a row's children are forced to a stretched column), the whole
   [info + tooltip + buttons] group is **vertically centered** in the column, the
   set never shrinks below its content (nothing slides behind the buttons), and a
-  bar row's piece stretches to exactly the column width. Pad-off bars have a
-  fixed 96px length in every game. Standalone and hub-hosted are pixel-equivalent.
-  Volume sliders are REMOVED from the GAME contract — a future Settings contract
-  owns audio preferences (games keep their persisted/default volumes).
+  bar track (the page marks it `data-sv-bar`) stretches to exactly the column
+  width. Pad-off bars are a fixed 96px piece in every game, **one text row tall**
+  (`1.5em`) in both modes — and the FILL is never styled by the contract (its
+  inline % width is the game's data; styling the fill was the always-full-bar
+  bug). The root is NEVER re-inserted by `arrange()` (moving it discards a
+  hosted iframe — Chromium reloads it, which used to fire on orientation, pad
+  and fullscreen changes). The game view wears the joystick's dotted line
+  (`[data-sv-root]::after`). Standalone and hub-hosted are pixel-equivalent.
+- **Toggle buttons** (`id:LABEL:KEY:toggle`, v7): PB's GRIP and Phix's SLOW flip a
+  sticky state per tap; the synthetic key pulses down on engage and up on
+  disengage (so keyboard-edge code toggles exactly once — reading `held()` for the
+  same button TOO used to double-toggle), the button lights `.sv-on`, and games
+  push the real state through `svPad.setToggle()` (a physical-keyboard flip or a
+  saved preference); a hosted game's state reaches the hub's pad as `sv:toggle`.
+  All button labels site-wide are ≤4 characters (MAP / HTML / FULL / EXIT / PAD /
+  PAUS / QUIT / BACK / GO / SYNC / GRIP / MINE / ROTL / ROTR).
 - **One shared pad module**: the hub includes it too; its flight consumes the analog
   `svPad` state + GENESIS button holds (ENG hold, FIRE/PING/MATCH edges).
   `data-sv-keys="off"` on the hub — no synthetic keys there, so the fast-travel menu

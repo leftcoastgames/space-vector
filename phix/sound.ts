@@ -25,6 +25,12 @@ export class SoundManager {
     // constructor sets them all, or throws and disables the manager.
     declare ctx: AudioContext;
     declare masterGain: GainNode;
+    /** The pause-menu VOLUME knob (sv-embed v7): scales the master gain. */
+    private userVol = 1;
+    setVolume(v: number): void {
+        this.userVol = Math.min(1, Math.max(0, v));
+        if (this.masterGain) this.masterGain.gain.value = 0.8 * this.userVol;
+    }
     declare rumbleSource: AudioBufferSourceNode | null;
     declare rumbleFilter: BiquadFilterNode | null;
     declare rumbleGain: GainNode | null;
@@ -53,7 +59,7 @@ export class SoundManager {
             this.ctx = ctx;
 
             this.masterGain = this.ctx.createGain();
-            this.masterGain.gain.value = 0.8;
+            this.masterGain.gain.value = 0.8 * this.userVol;
             this.masterGain.connect(this.ctx.destination);
 
             this.rumbleSource = null;

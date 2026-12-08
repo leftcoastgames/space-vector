@@ -49,7 +49,6 @@ export class Controls {
     declare pingQueued: boolean;
     declare friction: boolean;
     declare _padPingLatch: boolean;   // shared-pad PING edge tracker
-    declare _padFricLatch: boolean;   // shared-pad FRICTION edge tracker
     declare spool: number;
     // Edge latches. The first read of each one happens before its first write
     // (it reads as undefined, i.e. "not latched", exactly as in the original)
@@ -68,7 +67,6 @@ export class Controls {
         this.pingQueued = false;
         this.friction = true;
         this._padPingLatch = false;
-        this._padFricLatch = false;
         this.spool = 0;
         try {
             let v = localStorage.getItem('collisteroidsFriction');
@@ -121,11 +119,9 @@ export class Controls {
     }
 
     syncFrictionButton(): void {
-        let fricBtn = document.getElementById('btn-friction');
-        if (fricBtn) {
-            fricBtn.textContent = 'FRICTION: ' + (this.friction ? 'ON' : 'OFF');
-            fricBtn.classList.toggle('off', !this.friction);
-        }
+        // GRIP is a contract TOGGLE (sv-embed v7): push the real state so the
+        // lit flag survives physical-keyboard T flips and the saved preference
+        window.svPad?.setToggle?.('friction', this.friction);
     }
 
     onDown(p: Phaser.Input.Pointer): void {
@@ -324,14 +320,9 @@ export class Controls {
         const padPing = padHeld('ping');
         if (padPing && !this._padPingLatch) this.pingQueued = true;
         this._padPingLatch = padPing;
-        const padFric = padHeld('friction');
-        if (padFric && !this._padFricLatch) {
-            this.friction = !this.friction;
-            try { localStorage.setItem('collisteroidsFriction', this.friction ? 'on' : 'off'); } catch (e) { /* ignore */ }
-            const fb = document.getElementById('btn-friction');
-            if (fb) fb.textContent = 'FRICTION: ' + (this.friction ? 'ON' : 'OFF');
-        }
-        this._padFricLatch = padFric;
+        // GRIP is the contract's TOGGLE button: its tap pulses the synthetic
+        // T key exactly once (the keyboard edge above consumes it) — reading
+        // padHeld('friction') here too used to toggle TWICE per tap (a no-op)
         let target = wantMain ? 1 : 0;
         let rate = target > this.spool ? TUNE_CTRL.spoolUp : TUNE_CTRL.spoolDown;
         this.spool += (target - this.spool) * Math.min(1, rate * dt);

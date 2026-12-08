@@ -214,6 +214,8 @@ class CollisteroidsScene extends Phaser.Scene {
             this.shotSolver = new ShotSolver(this);             // time-marched shot prediction
 
             this.snd = new SoundManager(this);
+            // the pause menu's VOLUME knob (sv-embed v7)
+            window.svVolume = { master: (v: number): void => this.snd.setVolume(v) };
             this.events.once('shutdown', () => this.snd.destroy());
 
             this.pingSys = new PingSystem(this);
@@ -788,7 +790,10 @@ class CollisteroidsScene extends Phaser.Scene {
     updateSolver(t: number): void {
         this.solverGfx.clear();
         this.solverText.setVisible(false);
-        if (this.gameState !== 'PLAYING' || !this.hasMouse) return;
+        // touch players get the solver too: the prediction returns null unless
+        // the nose ray actually hits a rock, so it shows exactly when the ship
+        // is oriented towards an asteroid — mouse or not
+        if (this.gameState !== 'PLAYING') return;
         if (!this.ship || this.ship.destroyed) return;
         const fx = Math.cos(this.ship.angle), fy = Math.sin(this.ship.angle);
         this.shotSolver.update(fx, fy, t, this.solverGfx, this.solverText);

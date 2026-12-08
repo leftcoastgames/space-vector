@@ -475,51 +475,46 @@ try {
        fill.cw >= fill.fw * 0.95 && Math.abs(aspect - 4 / 3) < 0.04,
        `canvas ${Math.round(fill.cw)}x${Math.round(fill.ch)} in ${Math.round(fill.fw)}-wide frame (aspect ${aspect.toFixed(2)})`);
 
+    // S13: ESC toggles the frame's own pause menu - the overlay STAYS open
+    // (no parked-in-hub state), the badge flips to PAUSED, audio suspends
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(450);
+    await page.waitForFunction(() => { try { return document.getElementById('hub-frame')?.contentWindow?.__svPaused === true; } catch (e) { return false; } }, null, { polling: 100, timeout: 9000 }).catch(() => {});
     const s13 = await page.evaluate(() => {
         const g = document.getElementById('hub-frame')?.contentWindow?.svGame;
+        const fd = document.getElementById('hub-frame')?.contentDocument;
         return {
             open: document.getElementById('hub-overlay')?.classList.contains('open') === true,
             paused: document.getElementById('hub-frame')?.contentWindow?.__svPaused === true,
-            chip: document.getElementById('hub-paused')?.classList.contains('show') === true,
-            chipText: document.getElementById('hub-paused')?.textContent ?? '',
+            menu: fd?.getElementById('sv-pause')?.classList.contains('open') === true,
+            badge: document.getElementById('hub-overlay-state')?.textContent,
+            pausLit: document.getElementById('sv-pause-btn')?.classList.contains('sv-on') === true,
             snd: g?.sound?.context ? g.sound.context.state : 'n/a',
         };
     });
-    ok('S13 ESC pauses + hides the overlay (the game never sees ESC)', s13.open === false && s13.paused === true,
-       `open=${s13.open} paused=${s13.paused}`);
-    ok('S13 pause is loud — parked chip shows the game + resume hint, audio bus suspended',
-       s13.chip && /PHIX/.test(s13.chipText) && (s13.snd === 'suspended' || s13.snd === 'n/a'),
-       `chip=${s13.chip} "${s13.chipText.slice(0, 44)}" audio=${s13.snd}${s13.snd === 'n/a' ? ' (no webaudio ctx exposed)' : ''}`);
-    await page.keyboard.down('w');
-    await page.waitForTimeout(450);
-    const wSees = await page.evaluate(() => {
-        const s = window.solarDebug && window.solarDebug.scene();
-        return !!(s && s.input2 && s.input2.keys && s.input2.keys.W && s.input2.keys.W.isDown);
-    });
-    await page.keyboard.up('w');
-    ok('S13 focus reclaimed — flight keys answer immediately', wSees);
+    ok('S13 ESC pauses the game with its own menu (the overlay stays open)', s13.open === true && s13.paused === true && s13.menu,
+       `open=${s13.open} paused=${s13.paused} menu=${s13.menu}`);
+    ok('S13 pause is loud - PAUSED badge, PAUS lit, audio bus suspended',
+       s13.badge === 'PAUSED' && s13.pausLit && (s13.snd === 'suspended' || s13.snd === 'n/a'),
+       `badge=${s13.badge} paus=${s13.pausLit} audio=${s13.snd}`);
 
-    await holdKey('Space');
-    await page.waitForTimeout(500);
+    // S14: ESC again resumes the SAME boot (ESC toggles; no teardown)
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => { try { return document.getElementById('hub-frame')?.contentWindow?.__svPaused === false; } catch (e) { return false; } }, null, { polling: 100, timeout: 9000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById('hub-overlay-state')?.textContent === 'RUNNING', null, { polling: 200, timeout: 9000 }).catch(() => {});
     const s14 = await page.evaluate(() => {
         const g = document.getElementById('hub-frame')?.contentWindow?.svGame;
         return {
             open: document.getElementById('hub-overlay')?.classList.contains('open') === true,
             paused: document.getElementById('hub-frame')?.contentWindow?.__svPaused === true,
-            chip: document.getElementById('hub-paused')?.classList.contains('show') === true,
+            menu: document.getElementById('hub-frame')?.contentDocument?.getElementById('sv-pause')?.classList.contains('open') === true,
+            badge: document.getElementById('hub-overlay-state')?.textContent,
             snd: g?.sound?.context ? g.sound.context.state : 'n/a',
         };
     });
-    ok('S14 FIRE resumes the SAME boot (no teardown)', s14.open === true && s14.paused === false,
-       `open=${s14.open} paused=${s14.paused}`);
-    const focusIn = await page.evaluate(() => document.activeElement?.id === 'hub-frame');
-    ok('S14b focus retaken by the game frame (no click to retake control)', focusIn,
-       `activeElement=${await page.evaluate(() => document.activeElement?.id ?? 'none')}`);
-    ok('S14 resume is loud — chip gone, RUNNING badge, audio bus back',
-       !s14.chip && (s14.snd === 'running' || s14.snd === 'n/a'),
-       `chip=${s14.chip} audio=${s14.snd}`);
+    ok('S14 ESC resumes the SAME boot (menu closed, badge RUNNING)', s14.open === true && s14.paused === false && !s14.menu && s14.badge === 'RUNNING',
+       `open=${s14.open} paused=${s14.paused} menu=${s14.menu} badge=${s14.badge}`);
+    ok('S14 resume is loud - audio bus back',
+       s14.snd === 'running' || s14.snd === 'n/a', `audio=${s14.snd}`);
 
     const gameFrame = page.frames().find((f) => f.url().includes('/phix/'));
     ok('S15 game frame present for the score post', !!gameFrame);
@@ -527,45 +522,35 @@ try {
         parent.postMessage({ type: 'sv:score', score: 4210 }, location.origin);   // the game posts to the hub
     });
     await page.waitForTimeout(400);
-    // ESC chain: pause → arm → end → menu. Each step POLLS for its state —
-    // fixed sleeps batch up under load and all four presses land before the
-    // first assert runs.
+    // S15: quit through the pause menu - ESC opens it, the frame's QUIT ends
+    // the game (frame torn down), and the next ESC is the fast-travel menu again
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => document.getElementById('hub-paused')?.classList.contains('show') === true, null, { polling: 150, timeout: 9000 }).catch(() => {});
-    // the frame's shim processes sv:pause on its next task — wait for it, don't race it
-    await page.waitForFunction(() => { try { return document.getElementById('hub-frame')?.contentWindow?.__svPaused === true; } catch (e) { return false; } }, null, { polling: 100, timeout: 4000 }).catch(() => {});
-    const dbg = await page.evaluate(() => window.solarDebug.state());
+    await page.waitForFunction(() => { try { return document.getElementById('hub-frame')?.contentWindow?.__svPaused === true; } catch (e) { return false; } }, null, { polling: 100, timeout: 9000 }).catch(() => {});
     const parked = await page.evaluate(() => ({
-        chip: document.getElementById('hub-paused')?.classList.contains('show') === true,
-        menu: document.getElementById('hub-menu')?.classList.contains('open') === true,
+        menu: document.getElementById('hub-frame')?.contentDocument?.getElementById('sv-pause')?.classList.contains('open') === true,
+        hubMenu: document.getElementById('hub-menu')?.classList.contains('open') === true,
         paused: document.getElementById('hub-frame')?.contentWindow?.__svPaused === true,
+        badge: document.getElementById('hub-overlay-state')?.textContent,
     }));
-    ok('S15 first ESC parks the game (chip out, no menu sneak-in)',
-       parked.chip === true && parked.menu === false && parked.paused === true,
-       `chip=${parked.chip} menu=${parked.menu} paused=${parked.paused} hub=[game=${dbg.overlayGame} paused=${dbg.overlayPaused}]`);
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => document.getElementById('hub-paused')?.classList.contains('confirm') === true, null, { polling: 200, timeout: 9000 }).catch(() => {});
-    const arm = await page.evaluate(() => ({
-        confirm: document.getElementById('hub-paused')?.classList.contains('confirm') === true,
-        hint: document.getElementById('hub-paused-hint')?.textContent ?? '',
-    }));
-    ok('S15 second ESC arms the END confirm (keyboard-only teardown)',
-       arm.confirm && /ESC AGAIN TO END/i.test(arm.hint), `"${arm.hint}"`);
-    await page.keyboard.press('Escape');
+    ok('S15 first ESC opens the pause menu (no chip, no fast-travel sneak-in)',
+       parked.menu === true && parked.hubMenu === false && parked.paused === true && parked.badge === 'PAUSED',
+       `menu=${parked.menu} hubMenu=${parked.hubMenu} paused=${parked.paused} badge=${parked.badge}`);
+    await page.evaluate(() => document.getElementById('hub-frame')?.contentDocument?.getElementById('sv-pause-quit')?.click());
     await page.waitForFunction(() => {
         const f = document.getElementById('hub-frame');
         return f?.getAttribute('src') === 'about:blank';
     }, null, { polling: 200, timeout: 9000 }).catch(() => {});
     const ended = await page.evaluate(() => ({
-        chip: document.getElementById('hub-paused')?.classList.contains('show') === true,
+        playing: document.body.classList.contains('sv-playing'),
+        overlay: document.getElementById('hub-overlay')?.classList.contains('open') === true,
         src: document.getElementById('hub-frame')?.getAttribute('src'),
     }));
-    ok('S15 third ESC ends the parked game (frame torn down, chip gone)',
-       ended.chip === false && ended.src === 'about:blank', `src=${ended.src}`);
+    ok('S15 the menu QUIT ends the game (frame torn down, overlay closed)',
+       ended.src === 'about:blank' && !ended.playing && !ended.overlay, `src=${ended.src} playing=${ended.playing} overlay=${ended.overlay}`);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.getElementById('hub-menu')?.classList.contains('open') === true, null, { polling: 200, timeout: 9000 }).catch(() => {});
     const menuOpen = await page.evaluate(() => document.getElementById('hub-menu')?.classList.contains('open') === true);
-    ok('S15 fourth ESC opens the fast-travel menu (ESC is a button again)', menuOpen);
+    ok('S15 next ESC opens the fast-travel menu (ESC is a flight button again)', menuOpen);
     const metaGone = await page.evaluate(() => document.getElementById('hub-meta-phix') === null);
     ok('S15 menu meta is gone (estimates removed; scores live on the planet board)', metaGone);
     const soon = await page.evaluate(() => Array.from(document.querySelectorAll('#menu-items .hub-row.soon .hub-name')).map((n) => n.textContent ?? ''));

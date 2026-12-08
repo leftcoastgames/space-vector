@@ -400,6 +400,10 @@
             b.textContent = (kv[1] || id).trim();
             var key = (kv[2] || '').trim();
             if (key) b.dataset.key = key;   // synthesized while held (docs §12)
+            // `id:LABEL:KEY:toggle` — a TOGGLE: tap flips a sticky state (the
+            // key pulses down on engage and up on disengage), the button
+            // carries .sv-on while engaged (PB GRIP, phix SLOW)
+            if ((kv[3] || '').trim().toLowerCase() === 'toggle') b.dataset.toggle = '1';
             container.appendChild(b);
             btnIds.push(id);
         });
@@ -424,8 +428,10 @@
         if (!g) return;
         var extra = document.getElementById('sv-sysbtn-extra');
         var kids = extra ? Array.prototype.slice.call(extra.children) : [];
+        var pb = g.querySelector('#sv-pause-btn');
         var fs = g.querySelector('#sv-fs');
         var tg = g.querySelector('#sv-pad-toggle');
+        if (pb) kids.push(pb);
         if (fs) kids.push(fs);
         if (tg) kids.push(tg);
         for (var i = 0, k = 0; i < kids.length && k < GEN.length; i++) {
@@ -545,13 +551,69 @@
         toggle.title = 'show / hide virtual controls (gamepad Start also toggles)';
         toggle.setAttribute('aria-pressed', String(padOn()));
         toggle.addEventListener('click', function () { setPadVisible(!padOn()); });
+        // the PAUSE button (docs §12): every game page can pause; the hub
+        // page hides it outside a game session (its CSS) and forwards the
+        // taps into the hosted frame instead of pausing itself
+        var pauseBtn = document.createElement('button');
+        pauseBtn.className = 'sv-sbtn';
+        pauseBtn.id = 'sv-pause-btn';
+        pauseBtn.type = 'button';
+        pauseBtn.textContent = 'PAUS';
+        pauseBtn.title = 'pause / resume the game';
+        pauseBtn.style.display = 'none';   // shown once the page reports ready
+        pauseBtn.addEventListener('click', function () {
+            if (!document.body || !('svPauseable' in document.body.dataset)) return;   // the hub wires its own
+            setPause(!pauseOpen);
+        });
         setFrame.appendChild(title);
         setFrame.appendChild(status);
         setFrame.appendChild(frameExtra);
         setFrame.appendChild(sysbtns);
         sysbtns.appendChild(sysbtnExtra);
+        sysbtns.appendChild(pauseBtn);
         sysbtns.appendChild(fs);
         sysbtns.appendChild(toggle);
+
+        // ---- the PAUSE MENU (docs §12): centered on the game view — the
+        // contract renders it inside [data-sv-root] (which fills the game
+        // area standalone AND hosted), so it is always over the game. ESC /
+        // PAUS open it; BACK resumes; QUIT leaves the game. The knobs are the
+        // Settings contract's first tenants: VOLUME everywhere, MUSIC where
+        // the page declares data-sv-music (PeriLune today).
+        var pause = document.createElement('div');
+        pause.id = 'sv-pause';
+        var pbox = document.createElement('div');
+        pbox.id = 'sv-pausebox';
+        var ptitle = document.createElement('div');
+        ptitle.id = 'sv-pause-title';
+        ptitle.innerHTML = 'PAUSED &middot; <b id="sv-pause-name"></b>';
+        ptitle.querySelector('#sv-pause-name').textContent = document.title;
+        pbox.appendChild(ptitle);
+        pbox.appendChild(buildKnob('VOLUME', 'master'));
+        if (document.body.dataset.svMusic != null) pbox.appendChild(buildKnob('MUSIC', 'music'));
+        var pbtns = document.createElement('div');
+        pbtns.className = 'sv-pausebtns';
+        var backBtn = document.createElement('button');
+        backBtn.className = 'sv-sbtn';
+        backBtn.id = 'sv-pause-back';
+        backBtn.type = 'button';
+        backBtn.textContent = 'BACK';
+        backBtn.title = 'resume the game';
+        backBtn.addEventListener('click', function () { setPause(false); });
+        var quitBtn = document.createElement('button');
+        quitBtn.className = 'sv-sbtn';
+        quitBtn.id = 'sv-pause-quit';
+        quitBtn.type = 'button';
+        quitBtn.textContent = 'QUIT';
+        quitBtn.title = 'exit the game and return to orbit';
+        quitBtn.addEventListener('click', function () {
+            if (hosted) { try { window.parent.postMessage({ type: 'sv:quit' }, location.origin); } catch (e) { /* ignore */ } }
+            else { var home = document.body.dataset.svHome; if (home) location.href = home; }
+        });
+        pbtns.appendChild(backBtn);
+        pbtns.appendChild(quitBtn);
+        pbox.appendChild(pbtns);
+        pause.appendChild(pbox);
 
         body.appendChild(top);
         body.appendChild(bottom);
@@ -567,6 +629,10 @@
         body.appendChild(joy);
         body.appendChild(tip);
         body.appendChild(btns);
+        // the menu lives INSIDE the game view: centered on the game, and it
+        // must never be a reason to move the root (the iframe reload bug)
+        var pRoot = document.querySelector('[data-sv-root]');
+        (pRoot || document.body).appendChild(pause);
         window.addEventListener('storage', function (e) {
             // same-origin agreement: the hub's toggle propagates to open games
             // (never in hosted mode — the host decides)
@@ -613,12 +679,14 @@
         btns.addEventListener('pointerdown', function (e) {
             var b = e.target.closest('.sv-tbtn');
             if (!b) return;
-            setBtnHeld(b.dataset.id, true);
+            // a TOGGLE flips its sticky state on the press; releases are
+            // meaningless for it (the state lives until the next tap)
+            setBtnHeld(b.dataset.id, b.dataset.toggle ? !held[b.dataset.id] : true);
             e.preventDefault();
         });
         var unheld = function (e) {
             var b = e.target.closest('.sv-tbtn');
-            if (!b) return;
+            if (!b || b.dataset.toggle) return;
             setBtnHeld(b.dataset.id, false);
         };
         btns.addEventListener('pointerup', unheld);
@@ -633,6 +701,7 @@
         held[id] = v;
         var b = document.querySelector('.sv-tbtn[data-id="' + id + '"]');
         if (b) b.classList.toggle('held', v);
+        if (b && b.dataset.toggle) b.classList.toggle('sv-on', v);
         // a key moves only on a real transition: releasing a never-held
         // button (the harness hook's initial sweep) sends nothing
         if ((was !== undefined || v) && b && b.dataset.key) sendKey(b.dataset.key, v);
@@ -794,6 +863,16 @@
             var t = document.getElementById('sv-tip');
             if (t) t.textContent = text || '';
         },
+        // a game pushes a TOGGLE button's true state (a physical-keyboard
+        // flip, a saved preference); the pad lights .sv-on and a hosted host
+        // is told through sv:toggle
+        setToggle: function (id, on) {
+            var v = !!on;
+            if (held[id] !== v) setBtnHeld(id, v);
+            var bs = document.querySelectorAll('.sv-tbtn[data-id="' + id + '"], .sv-sbtn[data-id="' + id + '"]');
+            for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('sv-on', v);
+            if (hosted) { try { window.parent.postMessage({ type: 'sv:toggle', id: id, on: v }, location.origin); } catch (e) { /* ignore */ } }
+        },
         // host hook: called with the local pad state after every change
         forward: function (fn) { window.__svForward = fn; }
     };
@@ -887,8 +966,9 @@
         // the piece — full column width pad-on — and the FILL is never
         // touched (its inline % width IS the game's data; forcing the fill
         // was the "bar is always full" bug). Height matches one text row.
+        // the track's own font pins `1.5em` to one standard text row (~18px)
         'body.sv-pad-on #sv-set-game [data-sv-bar] { width: 100% !important; height: 1.5em !important;' +
-        '                              flex: 0 0 auto !important; min-height: 0 !important; }' +
+        '                              font-size: 12px !important; flex: 0 0 auto !important; min-height: 0 !important; }' +
         // the frame SET: title · status · page slot · fullscreen · pad — a
         // stacked column in the left block, one row in the letterbox top
         '#sv-set-frame { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }' +
@@ -906,6 +986,25 @@
         'body.sv-pad-on #sv-sysbtns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }' +
         'body:not(.sv-pad-on) #sv-sysbtns { flex-direction: row; justify-content: flex-start; width: auto; flex: 0 0 auto; }' +
         '#sv-sysbtn-extra { display: contents; }' +
+        // the PAUSE MENU: centered on the game view (it lives INSIDE
+        // [data-sv-root]), above the view border and the hub overlay
+        '#sv-pause { display: none; position: absolute; inset: 0; z-index: 80;' +
+        ' align-items: center; justify-content: center; background: rgba(5, 10, 16, 0.72); }' +
+        '#sv-pause.open { display: flex; }' +
+        '#sv-pausebox { display: flex; flex-direction: column; gap: 16px; align-items: center;' +
+        ' padding: 20px 26px; background: #0a121c; border: 1px solid #2a4a66; border-radius: 10px; min-width: 230px; }' +
+        '#sv-pause-title { font-size: 13px; letter-spacing: 3px; color: #00ffcc; }' +
+        '#sv-pause-title b { color: #ffffff; }' +
+        '.sv-knobrow { display: flex; align-items: center; gap: 12px; width: 100%;' +
+        ' justify-content: space-between; }' +
+        '.sv-knoblabel { font-size: 11px; letter-spacing: 2px; color: #7a9bbd; }' +
+        '.sv-knobval { font-size: 11px; color: #c9d1d9; min-width: 38px; text-align: right; }' +
+        '.sv-knob { width: 54px; height: 54px; border-radius: 50%; background: #111; position: relative;' +
+        ' border: 2px dashed rgba(0, 255, 204, 0.3); touch-action: none; cursor: pointer; flex: 0 0 auto; }' +
+        '.sv-knobmark { position: absolute; left: calc(50% - 1.5px); top: 7px; width: 3px; height: 16px;' +
+        ' background: #00ffcc; border-radius: 2px; transform-origin: 1.5px 20px; }' +
+        '.sv-pausebtns { display: flex; gap: 10px; }' +
+        '#sv-pause-quit:hover { color: #ff6b6b; border-color: #ff6b6b; }' +
         '.sv-sbtn { background: #111; color: #00ffcc; border: 1px solid #2a4a66; border-radius: 8px;' +
         ' font-family: inherit; font-size: 12px; letter-spacing: 1px; padding: 12px 6px; white-space: nowrap;' +
         ' overflow: hidden; text-overflow: ellipsis; text-decoration: none; user-select: none; -webkit-user-select: none;' +
@@ -990,8 +1089,8 @@
         // "ore bar fills to 100% on the first pickup" bug): the TRACK is the
         // standard 96px piece, its height one text row, fill untouched
         'body:not(.sv-pad-on) #sv-set-game [data-sv-hud][data-sv-bar] { display: block !important; flex: 0 0 96px;' +
-        '                     width: 96px !important; height: 1.5em !important; margin: 0 !important;' +
-        '                     min-width: 0; box-sizing: border-box; }' +
+        '                     width: 96px !important; height: 1.5em !important; font-size: 12px !important;' +
+        '                     margin: 0 !important; min-width: 0; box-sizing: border-box; }' +
         // the host's mirror wrapper dissolves into the letterbox row (pad-off;
         // pad-on the host page styles it as a stacked column)
         'body:not(.sv-pad-on) #sv-set-game #sv-hudmirror { display: contents; }' +
@@ -1061,9 +1160,21 @@
             try { if (g) { g.loop.sleep(); g.scene.getScenes(true).forEach(function (s) { s.scene.pause(); }); } } catch (err) { /* not booted */ }
             suspendAudio();
         }
+        if (e.data.type === 'sv:pausemenu') {   // the hub's ESC / PAUS button
+            if (e.data.on === undefined || e.data.on === null) togglePause();
+            else setPause(!!e.data.on);
+        }
         if (e.data.type === 'sv:resume' && paused) {
+            // the hub resumed us (ESC toggle / PAUS): the menu closes with it
             paused = false;
+            pauseOpen = false;
             window.__svPaused = false;
+            var mel = document.getElementById('sv-pause');
+            if (mel) mel.classList.remove('open');
+            var mpb = document.getElementById('sv-pause-btn');
+            if (mpb) mpb.classList.remove('sv-on');
+            keepAwake(booted());
+            if (hosted) { try { window.parent.postMessage({ type: 'sv:paused', on: false }, location.origin); } catch (err2) { /* ignore */ } }
             resumeAudio();
             try { if (g) { g.scene.getScenes(true).forEach(function (s) { s.scene.resume(); }); g.loop.wake(); } } catch (err) { /* not booted */ }
         }
@@ -1098,6 +1209,149 @@
         var g3 = window.svGame;
         if (g3 && g3.sound) {
             try { g3.sound.pauseOnBlur = false; g3.sound.gameLostFocus = false; blurTamed = true; } catch (err) { /* headless */ }
+        }
+    }, 200);
+
+    // ---- the PAUSE MENU (docs §12) -------------------------------------------
+    // ESC / PAUS toggle it, BACK resumes, QUIT leaves. `sv:pausemenu` from the
+    // hub drives a hosted frame; `sv:paused` / `sv:toggle` report back. The
+    // knobs persist sv.vol.master / sv.vol.music and feed the page's
+    // window.svVolume adapter (the Settings contract's first tenants).
+    var pauseOpen = false;
+    function booted() { return !!(window.gameLoaded || window.solarBooted); }
+    function setPause(on) {
+        on = !!on;
+        if (on === pauseOpen) return;
+        if (on && !booted()) return;                 // nothing to pause yet
+        pauseOpen = on;
+        var el = document.getElementById('sv-pause');
+        if (el) el.classList.toggle('open', pauseOpen);
+        paused = pauseOpen;                          // the sv:pause state machine
+        window.__svPaused = pauseOpen;
+        var g = window.svGame;
+        try {
+            if (g) {
+                if (pauseOpen) { g.loop.sleep(); g.scene.getScenes(true).forEach(function (s) { s.scene.pause(); }); }
+                else { g.scene.getScenes(true).forEach(function (s) { s.scene.resume(); }); g.loop.wake(); }
+            }
+        } catch (err) { /* not booted */ }
+        if (pauseOpen) suspendAudio(); else resumeAudio();
+        var pb = document.getElementById('sv-pause-btn');
+        if (pb) pb.classList.toggle('sv-on', pauseOpen);
+        keepAwake(!pauseOpen && booted());
+        if (hosted) { try { window.parent.postMessage({ type: 'sv:paused', on: pauseOpen }, location.origin); } catch (e) { /* ignore */ } }
+    }
+    function togglePause() { setPause(!pauseOpen); }
+    // ESC (pages declaring data-sv-pauseable — the hub handles its own and
+    // forwards into a hosted frame): captured, so a focused canvas cannot
+    // swallow it and a game never sees it.
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        // NOTE: data-sv-pauseable is an empty attribute — test presence, not
+        // truthiness (an empty string is falsy and would disable ESC forever)
+        if (!document.body || !('svPauseable' in document.body.dataset)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        togglePause();
+    }, true);
+    // screen off / tab hide: pause with the menu up — coming back shows the
+    // menu instead of a game that kept running unseen (or was discarded)
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) return;
+        if (document.body && ('svPauseable' in document.body.dataset) && booted() && !pauseOpen) setPause(true);
+    });
+    // ---- wake lock: an automatic screen off must not cost the session -------
+    var wakeLock = null, wakeWant = false;
+    function keepAwake(on) {
+        wakeWant = !!on;
+        if (!navigator.wakeLock || !navigator.wakeLock.request) return;
+        if (wakeWant && !wakeLock && !document.hidden) {
+            try {
+                navigator.wakeLock.request('screen').then(function (l) {
+                    wakeLock = l;
+                    l.addEventListener('release', function () { wakeLock = null; });
+                }).catch(function () { /* unsupported / denied */ });
+            } catch (e) { /* unsupported */ }
+        } else if (!wakeWant && wakeLock) {
+            try { wakeLock.release(); } catch (e) { /* already gone */ }
+            wakeLock = null;
+        }
+    }
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && wakeWant) keepAwake(true);   // the API auto-releases on hide
+    });
+    // ---- the volume knobs -----------------------------------------------------
+    function clamp01(v) { return Math.min(1, Math.max(0, isNaN(v) ? 0 : v)); }
+    var vols = { master: 1, music: 1 };
+    try { const mv = parseFloat(localStorage.getItem('sv.vol.master')); vols.master = clamp01(isNaN(mv) ? 1 : mv); } catch (e) { /* storage off */ }
+    try { const muc = parseFloat(localStorage.getItem('sv.vol.music')); vols.music = clamp01(isNaN(muc) ? 1 : muc); } catch (e) { /* storage off */ }
+    function applyVolumes() {
+        var vv = window.svVolume;
+        if (!vv) return;
+        var sig = vols.master.toFixed(3) + '|' + vols.music.toFixed(3);
+        if (vv.__svVol === sig) return;
+        vv.__svVol = sig;
+        try { if (vv.master) vv.master(vols.master); } catch (e) { /* adapter missing */ }
+        try { if (vv.music) vv.music(vols.music); } catch (e) { /* no music here */ }
+    }
+    setInterval(function () { applyVolumes(); }, 400);   // covers scene restarts too
+    function buildKnob(label, kind) {
+        var row = document.createElement('div');
+        row.className = 'sv-knobrow';
+        var lab = document.createElement('span');
+        lab.className = 'sv-knoblabel';
+        lab.textContent = label;
+        var knob = document.createElement('div');
+        knob.className = 'sv-knob';
+        knob.setAttribute('role', 'slider');
+        knob.setAttribute('aria-label', label + ' volume');
+        var mark = document.createElement('div');
+        mark.className = 'sv-knobmark';
+        knob.appendChild(mark);
+        var val = document.createElement('span');
+        val.className = 'sv-knobval';
+        function render() {
+            mark.style.transform = 'rotate(' + Math.round(-135 + vols[kind] * 270) + 'deg)';
+            val.textContent = Math.round(vols[kind] * 100) + '%';
+            knob.setAttribute('aria-valuenow', String(Math.round(vols[kind] * 100)));
+        }
+        function setV(v) {
+            vols[kind] = clamp01(v);
+            try { localStorage.setItem('sv.vol.' + kind, String(Math.round(vols[kind] * 100) / 100)); } catch (e) { /* storage off */ }
+            render();
+            applyVolumes();
+        }
+        var dragging = false, startY = 0, startV = 0;
+        knob.addEventListener('pointerdown', function (e) {
+            dragging = true; startY = e.clientY; startV = vols[kind];
+            try { knob.setPointerCapture(e.pointerId); } catch (err) { /* detached */ }
+            e.preventDefault();
+        });
+        knob.addEventListener('pointermove', function (e) {
+            if (!dragging) return;
+            setV(startV + (startY - e.clientY) / 150);
+            e.preventDefault();
+        });
+        var endDrag = function () { dragging = false; };
+        knob.addEventListener('pointerup', endDrag);
+        knob.addEventListener('pointercancel', endDrag);
+        knob.addEventListener('wheel', function (e) {
+            e.preventDefault();
+            setV(vols[kind] - Math.sign(e.deltaY || 0) * 0.05);
+        }, { passive: false });
+        knob.addEventListener('dblclick', function () { setV(kind === 'music' ? 0.3 : 1); });
+        render();
+        row.appendChild(lab);
+        row.appendChild(val);
+        row.appendChild(knob);
+        return row;
+    }
+    // the PAUS button only means something once the page can pause
+    setInterval(function () {
+        var pb = document.getElementById('sv-pause-btn');
+        if (pb && booted() && pb.style.display !== '') {
+            pb.style.display = '';
+            placeSystemButtons();
         }
     }, 200);
 

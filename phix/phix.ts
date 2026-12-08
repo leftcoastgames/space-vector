@@ -184,6 +184,8 @@ class PhixScene extends Phaser.Scene {
             this.spawnPhixes();
 
             this.soundManager = new SoundManager(this);
+            // the pause menu's VOLUME knob (sv-embed v7)
+            window.svVolume = { master: (v: number): void => this.soundManager.setVolume(v) };
 
             this.events.once('shutdown', (): void => {
                 this.soundManager.stopAll();

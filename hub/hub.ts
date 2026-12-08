@@ -245,14 +245,28 @@ class HubScene extends Phaser.Scene {
             const host = document.getElementById('sv-frame-extra');
             if (el && host) host.appendChild(el);
         };
-        ['hub-session', 'hub-soi-line', 'hub-paused'].forEach(toFrame);
+        ['hub-session', 'hub-soi-line'].forEach(toFrame);
         // the hub's system BUTTONS ride the contract's system grid (#sv-sysbtns)
         const toGrid = (id: string): void => {
             const el = document.getElementById(id);
             const host = document.getElementById('sv-sysbtn-extra');
             if (el && host) host.appendChild(el);
         };
-        ['hub-fast', 'hub-list', 'hub-overlay-end'].forEach(toGrid);
+        ['hub-fast', 'hub-list'].forEach(toGrid);
+        // PAUS: the contract builds it (hidden until a game is open, this CSS);
+        // a tap forwards into the hosted frame — it never pauses the hub itself
+        document.getElementById('sv-pause-btn')?.addEventListener('click', (): void => {
+            if (!this.overlayGame) return;
+            this.postToGame(this.gamePaused ? 'sv:resume' : 'sv:pausemenu');
+            this.focusGame();
+        });
+        // any system-button tap moves focus to the hub document; give it
+        // straight back so the game's keyboard never goes dark
+        ['hub-fast', 'hub-list', 'sv-fs', 'sv-pad-toggle'].forEach((id): void => {
+            document.getElementById(id)?.addEventListener('click', (): void => {
+                if (this.overlayGame) this.focusGame();
+            });
+        });
         const mm = document.getElementById('minimap');
         const slot = document.getElementById('sv-slot');
         if (mm && slot) slot.appendChild(mm);
@@ -373,20 +387,18 @@ class HubScene extends Phaser.Scene {
                     autopilot: !!(scene.ap && scene.ap.active),
                     apPhase: scene.ap ? scene.ap.phase : null,
                     overlayGame: scene.overlayGame ? scene.overlayGame.id : null,
-                    overlayPaused: scene.overlayPaused,
+                    overlayPaused: scene.gamePaused,
                 };
             },
         };
         // game overlay: ESC captured on BOTH windows (a focused iframe
-        // swallows the parent's keydown) pauses + hides; the game never sees
-        // it. sv:score from a game updates its YOU label in the menu.
+        // swallows the parent's keydown) toggles the frame's own pause menu —
+        // the game never sees ESC, and there is no parked-in-hub state to arm
         const overlayEsc = (e: KeyboardEvent): void => {
-            escLog(`esc paused=${this.overlayPaused} armed=${this.endArmT > 0}`);
             if (this.overlayGame && e.key === 'Escape') {
                 e.preventDefault();
                 e.stopImmediatePropagation();
-                if (this.overlayPaused) this.armEnd();
-                else this.hideOverlay();
+                this.postToGame(this.gamePaused ? 'sv:resume' : 'sv:pausemenu');
             }
         };
         window.addEventListener('keydown', overlayEsc, true);
@@ -398,7 +410,6 @@ class HubScene extends Phaser.Scene {
             } catch (e) { /* same-origin always fine */ }
         });
         frame?.contentWindow?.addEventListener('keydown', overlayEsc, true);
-        document.getElementById('hub-overlay-end')?.addEventListener('click', (): void => this.endGame());
         window.addEventListener('message', (e: MessageEvent): void => {
             if (e.origin !== location.origin || !e.data || typeof e.data.type !== 'string') return;
             const f = this.overlayFrame();
@@ -406,6 +417,22 @@ class HubScene extends Phaser.Scene {
             const type = e.data.type as string;
             if (type === 'sv:ready') { this.onGameReady(); return; }
             if (type === 'sv:fatal') { this.onGameFatal(String(e.data.message || 'unknown error')); return; }
+            if (type === 'sv:paused') {
+                this.gamePaused = !!e.data.on;
+                this.setOverlayState(this.gamePaused ? 'paused' : (this.overlayBooted === this.overlayGame?.id ? 'running' : 'loading'));
+                const pb = document.getElementById('sv-pause-btn');
+                if (pb) pb.classList.toggle('sv-on', this.gamePaused);
+                return;
+            }
+            if (type === 'sv:toggle') {
+                // a hosted game pushed its toggle state (e.g. Platinum Belt's
+                // GRIP after a physical-keyboard T) — light the pad button
+                const id = String(e.data.id || '');
+                const btn = document.querySelector('#sv-btns .sv-tbtn[data-id="' + id + '"], #sv-sysbtns [data-id="' + id + '"]');
+                if (btn) btn.classList.toggle('sv-on', !!e.data.on);
+                return;
+            }
+            if (type === 'sv:quit') { this.endGame(); return; }
             if (type !== 'sv:score') return;
             const g = this.overlayGame;
             if (!g || !g.bestKey || typeof e.data.score !== 'number' || !Number.isFinite(e.data.score)) return;
@@ -471,8 +498,7 @@ class HubScene extends Phaser.Scene {
 
     private toggleMenu(): void {
         (window as unknown as { __escLog?: string[] }).__escLog = (window as unknown as { __escLog?: string[] }).__escLog || [];
-        escLog(`toggle paused=${this.overlayPaused} armed=${this.endArmT > 0}`);
-        if (this.overlayGame && this.overlayPaused) { this.armEnd(); return; }   // ESC chain: pause → arm → end
+        escLog(`toggle menuOpen=${this.menuOpen}`);
         this.menuOpen = !this.menuOpen;
         if (this.menuOpen) this.menuUsed = true;   // the station hint's job is done
         const el = document.getElementById('hub-menu');
@@ -499,20 +525,37 @@ class HubScene extends Phaser.Scene {
     }
 
     private overlayGame: BodyDef | null = null;
-    private overlayPaused = false;
-    private endArmT = 0;                 // ESC-again-to-END confirm window
+    private gamePaused = false;          // the FRAME's pause menu state (sv:paused)
     private bootTimer = 0;               // 15 s game-boot watchdog
     private overlayBooted: string | null = null;
     private boards = new Map<string, { daily: Phaser.GameObjects.Text; you: Phaser.GameObjects.Text }>(); // flank boards
+    private wakeLock: { release(): Promise<void>; addEventListener(t: string, f: () => void): void } | null = null;
 
     private overlayFrame(): HTMLIFrameElement | null {
         return document.getElementById('hub-frame') as HTMLIFrameElement | null;
     }
 
-    private postToGame(type: string): void {
+    private postToGame(type: string, extra: Record<string, unknown> = {}): void {
         const f = this.overlayFrame();
         if (!f || !this.overlayGame) return;
-        try { f.contentWindow?.postMessage({ type }, location.origin); } catch (e) { /* cross-origin guard */ }
+        try { f.contentWindow?.postMessage(Object.assign({ type }, extra), location.origin); } catch (e) { /* cross-origin guard */ }
+    }
+
+    /** Screen Wake Lock while a game is open: an automatic screen off must
+     * not cost the session (the frame keeps its own lock too; the top-level
+     * document's is the one browsers honor most readily). */
+    private async setWakeLock(on: boolean): Promise<void> {
+        const nav = navigator as unknown as { wakeLock?: { request(kind: string): Promise<{ release(): Promise<void>; addEventListener(t: string, f: () => void): void }> } };
+        if (!nav.wakeLock) return;
+        if (on && !this.wakeLock && !document.hidden) {
+            try {
+                this.wakeLock = await nav.wakeLock.request('screen');
+                this.wakeLock.addEventListener('release', (): void => { this.wakeLock = null; });
+            } catch { /* unsupported / denied */ }
+        } else if (!on && this.wakeLock) {
+            try { await this.wakeLock.release(); } catch { /* already gone */ }
+            this.wakeLock = null;
+        }
     }
 
     // ---- pad hand-off: while a game is open, the hub's pad BECOMES that
@@ -657,7 +700,9 @@ class HubScene extends Phaser.Scene {
         document.body.classList.remove('sv-playing');
     }
 
-    /** The overlay bar badge + the parked-game chip: the pause state is always visible. */
+    /** The session badge: LOADING / RUNNING / PAUSED / FAILED, driven by the
+     * frame's handshake and sv:paused. (The pause state itself lives in the
+     * frame's pause menu — there is no parked-game chip anymore.) */
     private setOverlayState(state: 'loading' | 'running' | 'paused' | 'failed'): void {
         const badge = document.getElementById('hub-overlay-state');
         const text = { loading: 'LOADING…', running: 'RUNNING', paused: 'PAUSED', failed: 'FAILED TO LOAD' }[state];
@@ -668,10 +713,6 @@ class HubScene extends Phaser.Scene {
             badge.classList.toggle('paused', state === 'paused');
             badge.classList.toggle('failed', state === 'failed');
         }
-        const chip = document.getElementById('hub-paused');
-        const name = document.getElementById('hub-paused-name');
-        if (name && this.overlayGame) name.textContent = this.overlayGame.name;
-        chip?.classList.toggle('show', state === 'paused' && !!this.overlayGame);
     }
 
     /** Keyboard focus into the game frame (contract: no click needed after open/resume). */
@@ -686,7 +727,7 @@ class HubScene extends Phaser.Scene {
         if (!this.overlayGame) return;
         this.overlayBooted = this.overlayGame.id;
         window.clearTimeout(this.bootTimer);
-        if (!this.overlayPaused) this.setOverlayState('running');
+        if (!this.gamePaused) this.setOverlayState('running');
     }
 
     private onGameFatal(message: string): void {
@@ -694,32 +735,6 @@ class HubScene extends Phaser.Scene {
         window.clearTimeout(this.bootTimer);
         this.setOverlayState('failed');
         this.toast(`GAME ERROR — ${message.slice(0, 48)}`);
-    }
-
-    /** ESC while a game is parked: first press arms, second press (4 s) ends it. */
-    private armEnd(): void {
-        (window as unknown as { __escLog?: string[] }).__escLog = (window as unknown as { __escLog?: string[] }).__escLog || [];
-        escLog(`arm endArmT=${this.endArmT > 0}`);
-        if (this.endArmT > 0 && Date.now() - this.endArmT < 4000) {
-            const name = this.overlayGame?.name ?? 'GAME';
-            this.endGame();
-            this.toast(`GAME ENDED — ${name}`);
-            return;
-        }
-        this.endArmT = Date.now();
-        document.getElementById('hub-paused')?.classList.add('confirm');
-        const hint = document.getElementById('hub-paused-hint');
-        if (hint) hint.textContent = 'ESC AGAIN TO END THE GAME';
-        window.setTimeout((): void => {
-            if (this.endArmT > 0 && Date.now() - this.endArmT >= 3900) this.disarmEnd();
-        }, 4100);
-    }
-
-    private disarmEnd(): void {
-        this.endArmT = 0;
-        document.getElementById('hub-paused')?.classList.remove('confirm');
-        const hint = document.getElementById('hub-paused-hint');
-        if (hint) hint.textContent = 'FIRE ON THE PLANET TO RESUME';
     }
 
     /** Top-10 personal history per game (DAILY/YOU board's YOU column). */
@@ -792,6 +807,7 @@ class HubScene extends Phaser.Scene {
         if (!f) return;
         const title = document.getElementById('hub-overlay-title');
         if (title) title.textContent = b.name;
+        this.gamePaused = false;              // a fresh open is never paused
         this.setOverlayState('running');
         const url = new URL(f.src, location.origin);
         if (url.pathname !== b.hubPath) {     // fresh boot: LOADING until sv:ready
@@ -800,7 +816,7 @@ class HubScene extends Phaser.Scene {
             this.setOverlayState('loading');
             window.clearTimeout(this.bootTimer);
             this.bootTimer = window.setTimeout((): void => {
-                if (this.overlayGame === b && !this.overlayPaused && this.overlayBooted !== b.id) {
+                if (this.overlayGame === b && this.overlayBooted !== b.id) {
                     this.setOverlayState('failed');
                 }
             }, 15000);
@@ -819,33 +835,18 @@ class HubScene extends Phaser.Scene {
         this.postToGame('sv:resume');         // no-op on a fresh boot
         this.toast(`PLAYING — ${b.name}`);
         this.parkLoop();                      // the game owns the frame budget now
-    }
-
-    private hideOverlay(): void {
-        if (!this.overlayGame) return;
-        this.postToGame('sv:pause');
-        document.getElementById('hub-overlay')?.classList.remove('open');
-        if (this.menuOpen) this.toggleMenu();   // Phaser's ESC may have opened it first
-        this.overlayPaused = true;
-        this.setOverlayState('paused');
-        this.snd.duck(false);
-        this.restoreHubPad();                 // the flight pad back (the player flies home)
-        this.input2.setInputLocked(false);
-        window.focus();                       // flight keys answer the same frame
-        this.toast(`PAUSED — ${this.overlayGame.name} — FIRE TO RESUME`);
-        this.unparkLoop();                    // the hub is visible and flyable again
+        void this.setWakeLock(true);          // an auto screen-off must not end the session
     }
 
     private endGame(): void {
         if (!this.overlayGame) return;
         this.postToGame('sv:pause');
-        this.overlayPaused = false;
+        this.gamePaused = false;
         this.overlayGame = null;
         this.overlayBooted = null;
         this.park = null;                     // unpark: resume on the derived state
         window.clearTimeout(this.bootTimer);
-        this.disarmEnd();
-        this.setOverlayState('paused');   // chip hidden: no game
+        this.setOverlayState('loading');      // badge cleared until the next game
         this.snd.duck(false);
         this.restoreHubPad();                 // the flight pad back
         this.input2.setInputLocked(false);
@@ -855,6 +856,7 @@ class HubScene extends Phaser.Scene {
         window.focus();
         this.toast('GAME ENDED');
         this.unparkLoop();
+        void this.setWakeLock(false);
     }
 
     private bestFor(b: BodyDef): number {
@@ -1087,20 +1089,9 @@ class HubScene extends Phaser.Scene {
             return;
         }
         if (b.hubPath) {
-            if (this.overlayGame && this.overlayPaused) {
-                document.getElementById('hub-overlay')?.classList.add('open');
-                this.overlayPaused = false;
-                this.setOverlayState(this.overlayBooted === b.id ? 'running' : 'loading');
-                this.disarmEnd();
-                this.input2.setInputLocked(true);
-                this.snd.duck(true);
-                this.adoptGamePad();                // the pad is the game's again
-                this.postToGame('sv:resume');
-                this.focusGame();                   // contract: no click to retake control
-                this.toast(`RESUMED — ${b.name}`);
-                this.parkLoop();                    // back under the overlay: park again
-                return;
-            }
+            // a game that is merely PAUSED stays parked under its overlay —
+            // the pause menu (ESC / PAUS) is the only way back into it, and
+            // QUIT is the only way out. Firing at the planet boots it fresh.
             this.openGame(b);
             return;
         }
@@ -1925,7 +1916,7 @@ class HubScene extends Phaser.Scene {
         // the planet banner: constant screen size, riding its body — the old
         // full-screen SPACE / TAP overlay is gone (docs §11)
         if (this.banner) {
-            const showBanner = !!(this.promptBody || this.dockedTo) && !this.stationOpen && !(this.overlayGame && !this.overlayPaused);
+            const showBanner = !!(this.promptBody || this.dockedTo) && !this.stationOpen && !this.overlayGame;
             // the belt is an annulus with no single anchor — its banner is a
             // TOP-CENTER SCREEN-SPACE banner instead of a body rider
             const beltBanner = this.promptBody?.kind === 'belt';

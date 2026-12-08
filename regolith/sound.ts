@@ -16,6 +16,12 @@ export class SoundManager {
     declare ctx: AudioContext;
     // null after destroy()
     declare masterGain: GainNode | null;
+    /** The pause-menu VOLUME knob (sv-embed v7): scales the master gain. */
+    private userVol = 1;
+    setVolume(v: number): void {
+        this.userVol = Math.min(1, Math.max(0, v));
+        if (this.masterGain) this.masterGain.gain.value = 0.7 * this.userVol;
+    }
     declare activeSFX: AudioBufferSourceNode | null;
     declare currentSound: SoundName | null;
     declare lastPlayTime: Partial<Record<SoundName, number>>;
@@ -57,9 +63,8 @@ export class SoundManager {
             this.ctx = ctx;
 
             this.masterGain = this.ctx.createGain();
-            // No volume UI (the Settings contract will own audio preferences):
-            // fixed default until then.
-            this.masterGain.gain.value = 0.7;
+            // scaled by the pause menu's VOLUME knob (sv-embed v7)
+            this.masterGain.gain.value = 0.7 * this.userVol;
             this.masterGain.connect(this.ctx.destination);
 
             this.activeSFX = null;

@@ -132,9 +132,11 @@ const layoutStd = (page, padOn) => page.evaluate((on) => {
     const rows = [...set.querySelectorAll('[data-sv-hud]')].filter((e) => getComputedStyle(e).visibility !== 'hidden');
     const vis = (e) => e.getBoundingClientRect().width > 0;
     // pad-off the rows dissolve (display:contents) — the PIECES are the
-    // justified items of the letterbox row
-    const pieces = rows.flatMap((r) => [...r.children]).filter(vis);
-    const barPieces = rows.filter((r) => r.children.length === 1).map((r) => r.children[0]).filter(vis);
+    // justified items of the letterbox row. EXCEPT bar rows (data-sv-bar):
+    // they stay intact boxes and the TRACK is the piece (their fill child is
+    // the game's data, never a layout piece)
+    const pieces = rows.flatMap((r) => ('svBar' in r.dataset ? [r] : [...r.children])).filter(vis);
+    const barPieces = rows.filter((r) => 'svBar' in r.dataset).filter(vis);
     if (on) {
         const col = document.body.classList.contains('sv-sides') ? document.getElementById('sv-side-r') : document.getElementById('sv-btnwrap');
         const cr = col?.getBoundingClientRect();
@@ -174,7 +176,8 @@ const layoutStd = (page, padOn) => page.evaluate((on) => {
         out.rightGap = prs.length ? Math.round(rr.right - prs[prs.length - 1].right) : 0;
         out.justified = prs.length < 2 || (out.leftGap <= 26 && out.rightGap <= 26);
         const dims = barPieces.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
-        out.barsFixed = dims.every(([wd, ht]) => Math.abs(wd - 96) <= 3 && Math.abs(ht - 12) <= 3);
+        // width: the standard 96px piece · height: one text row (~1.5em, 14-20px)
+        out.barsFixed = dims.every(([wd, ht]) => Math.abs(wd - 96) <= 3 && ht >= 13 && ht <= 22);
         out.dims = dims;
         // the TOP row is justified the same way: first piece flush left,
         // last piece flush right
@@ -216,7 +219,7 @@ for (const v of VIEWPORTS) {
                     ok(std.barFull, `${label}: bars exactly the column width`, `err=${std.barErr}px`);
                 } else {
                     ok(std.justified, `${label}: letterbox game info justified`, `l=${std.leftGap} r=${std.rightGap}`);
-                    ok(std.barsFixed, `${label}: bars are the standard 96px`, `widths=${JSON.stringify(std.widths)}`);
+                    ok(std.barsFixed, `${label}: bars are the standard 96px`, `dims=${JSON.stringify(std.dims)}`);
                 }
                 // button standard: ≤4 characters everywhere; system buttons are
                 // the gamepad button's twin (same cell metrics) while the pad is on
@@ -316,7 +319,7 @@ for (const v of VIEWPORTS) {
                     ok(stdH.barFull, `${label}: bars exactly the column width`, `err=${stdH.barErr}px`);
                 } else {
                     ok(stdH.justified, `${label}: letterbox game info justified`, `l=${stdH.leftGap} r=${stdH.rightGap}`);
-                    ok(stdH.barsFixed, `${label}: bars are the standard 96x12`, `dims=${JSON.stringify(stdH.dims)}`);
+                    ok(stdH.barsFixed, `${label}: bars are the standard 96px, one text row tall`, `dims=${JSON.stringify(stdH.dims)}`);
                     ok(stdH.topJustified, `${label}: letterbox top row justified`);
                 }
                 // the hub's own system rows: session fits, SOI pieces stack
@@ -367,7 +370,7 @@ for (const v of VIEWPORTS) {
                         .map((e) => e.textContent).join(' ');
                     const runningCount = visible.split('RUNNING').length - 1;
                     const playing = document.body.classList.contains('sv-playing');
-                    const rows = ['hub-soi-line', 'hub-session', 'hub-paused'].map((id) => document.getElementById(id)).filter(Boolean);
+                    const rows = ['hub-soi-line', 'hub-session'].map((id) => document.getElementById(id)).filter(Boolean);
                     return { long, sizeOk,
                              titleHidden: !title || getComputedStyle(title).display === 'none',
                              runningCount, playing,
@@ -406,11 +409,11 @@ for (const v of VIEWPORTS) {
                     });
                     ok(single.ok, `${label}: hosted mirror is ONE letterbox row`, JSON.stringify(single));
                 }
-                await page.evaluate(() => document.getElementById('hub-overlay-end').click());
+                await page.evaluate(() => document.getElementById('hub-frame')?.contentDocument?.getElementById('sv-pause-quit')?.click());
                 await page.waitForTimeout(400);
             } catch (e) {
                 ok(false, label, `failed: ${String(e?.message).slice(0, 80)}`);
-                await page.evaluate(() => document.getElementById('hub-overlay-end')?.click()).catch(() => {});
+                await page.evaluate(() => document.getElementById('hub-frame')?.contentDocument?.getElementById('sv-pause-quit')?.click()).catch(() => {});
                 await page.waitForTimeout(300);
             }
         }
