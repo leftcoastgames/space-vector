@@ -1,0 +1,425 @@
+{
+  "date": "2026-12-12T23:12:57.150Z",
+  "mode": "baseline",
+  "results": [
+    {
+      "page": "hub",
+      "profile": "desktop",
+      "ok": true,
+      "boot": true,
+      "ttfb": 2,
+      "fcp": 48,
+      "lcp": 48,
+      "lcpEl": "div.boot-title",
+      "cls": 0.0003,
+      "tbt": 31,
+      "requests": 10,
+      "bytes": 1696374,
+      "top": [
+        {
+          "f": "phaser4.min.js",
+          "kb": 1344
+        },
+        {
+          "f": "hub.js",
+          "kb": 92.2
+        },
+        {
+          "f": "sv-embed.js",
+          "kb": 81.3
+        },
+        {
+          "f": "system.js",
+          "kb": 57.8
+        },
+        {
+          "f": "render.js",
+          "kb": 40.2
+        },
+        {
+          "f": "input.js",
+          "kb": 6.6
+        }
+      ],
+      "viewport": "width=device-width, initial-scale=1",
+      "main": true,
+      "h1": "Left Coast Games — Solar System",
+      "axe": [],
+      "shifts": [],
+      "errors": []
+    },
+    {
+      "page": "perilune",
+      "profile": "desktop",
+      "ok": true,
+      "boot": true,
+      "ttfb": 1,
+      "fcp": 116,
+      "lcp": 116,
+      "lcpEl": "#loadtext",
+      "cls": 0.0002,
+      "tbt": 20,
+      "requests": 14,
+      "bytes": 1654540,
+      "top": [
+        {
+          "f": "phaser4.min.js",
+          "kb": 1344
+        },
+        {
+          "f": "sv-embed.js",
+          "kb": 81.3
+        },
+        {
+          "f": "perilune.js",
+          "kb": 44.7
+        },
+        {
+          "f": "enemies.js",
+          "kb": 29.7
+        },
+        {
+          "f": "lander.js",
+          "kb": 26.7
+        },
+        {
+          "f": "missiles.js",
+          "kb": 22.4
+        }
+      ],
+      "viewport": "width=device-width, initial-scale=1",
+      "main": true,
+      "h1": "PeriLune — Left Coast Games",
+      "axe": [],
+      "shifts": [],
+      "errors": []
+    },
+    {
+      "page": "list",
+      "profile": "desktop",
+      "ok": true,
+      "boot": true,
+      "ttfb": 1,
+      "fcp": 28,
+      "lcp": 28,
+      "lcpEl": "h1",
+      "cls": 0,
+      "tbt": 0,
+      "requests": 2,
+      "bytes": 28194,
+      "top": [
+        {
+          "f": "motd.txt",
+          "kb": 21.3
+        }
+      ],
+      "viewport": "width=device-width, initial-scale=1",
+      "main": false,
+      "h1": "Left Coast Games",
+      "axe": [
+        {
+          "id": "landmark-one-main",
+          "impact": "moderate",
+          "nodes": 1,
+          "help": "Document should have one main landmark"
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "nodes": 1,
+          "help": "All page content should be contained by landmarks"
+        }
+      ],
+      "shifts": [],
+      "errors": []
+    },
+    {
+      "page": "hub",
+      "profile": "mobile",
+      "ok": true,
+      "boot": true,
+      "ttfb": 151,
+      "fcp": 2204,
+      "lcp": 2236,
+      "lcpEl": "div.boot-title",
+      "cls": 0.0361,
+      "tbt": 370,
+      "requests": 10,
+      "bytes": 1696374,
+      "top": [
+        {
+          "f": "phaser4.min.js",
+          "kb": 1344
+        },
+        {
+          "f": "hub.js",
+          "kb": 92.2
+        },
+        {
+          "f": "sv-embed.js",
+          "kb": 81.3
+        },
+        {
+          "f": "system.js",
+          "kb": 57.8
+        },
+        {
+          "f": "render.js",
+          "kb": 40.2
+        },
+        {
+          "f": "input.js",
+          "kb": 6.6
+        }
+      ],
+      "viewport": "width=device-width, initial-scale=1",
+      "main": true,
+      "h1": "Left Coast Games — Solar System",
+      "axe": null,
+      "shifts": [
+        {
+          "v": 0.0308,
+          "t": 8908,
+          "sources": [
+            {
+              "el": "#sv-joy",
+              "from": [
+                3.890625,
+                509.9375,
+                190.109375,
+                190.109375
+              ],
+              "to": [
+                3.890625,
+                546.9375,
+                190.109375,
+                190.109375
+              ]
+            },
+            {
+              "el": "#sv-btns",
+              "from": [
+                200,
+                533,
+                186.109375,
+                88
+              ],
+              "to": [
+                200,
+                622,
+                186.109375,
+                88
+              ]
+            },
+            {
+              "el": "#sv-info",
+              "from": [
+                3.890625,
+                437.9375,
+                186.109375,
+                64
+              ],
+              "to": [
+                3.890625,
+                400.9375,
+                186.109375,
+                138
+              ]
+            },
+            {
+              "el": "#sv-sysbtns",
+              "from": [
+                3.890625,
+                424.9375,
+                186.109375,
+                40
+              ],
+              "to": [
+                3.890625,
+                450.9375,
+                186.109375,
+                88
+              ]
+            }
+          ]
+        },
+        {
+          "v": 0.0053,
+          "t": 8999,
+          "sources": [
+            {
+              "el": "#hub-fast",
+              "from": [
+                133.296875,
+                450.9375,
+                56.703125,
+                40
+              ],
+              "to": [
+                3.890625,
+                450.9375,
+                56.703125,
+                40
+              ]
+            },
+            {
+              "el": "#hub-list",
+              "from": [
+                3.890625,
+                498.9375,
+                56.703125,
+                40
+              ],
+              "to": [
+                68.59375,
+                450.9375,
+                56.703125,
+                40
+              ]
+            },
+            {
+              "el": "#sv-fs",
+              "from": [
+                3.890625,
+                450.9375,
+                56.703125,
+                40
+              ],
+              "to": [
+                3.890625,
+                498.9375,
+                56.703125,
+                40
+              ]
+            },
+            {
+              "el": "#sv-pad-toggle",
+              "from": [
+                68.59375,
+                450.9375,
+                56.703125,
+                40
+              ],
+              "to": [
+                68.59375,
+                498.9375,
+                56.703125,
+                40
+              ]
+            }
+          ]
+        }
+      ],
+      "errors": []
+    },
+    {
+      "page": "perilune",
+      "profile": "mobile",
+      "ok": true,
+      "boot": true,
+      "ttfb": 151,
+      "fcp": 2104,
+      "lcp": 2120,
+      "lcpEl": "#loadtext",
+      "cls": 0.0145,
+      "tbt": 305,
+      "requests": 14,
+      "bytes": 1654540,
+      "top": [
+        {
+          "f": "phaser4.min.js",
+          "kb": 1344
+        },
+        {
+          "f": "sv-embed.js",
+          "kb": 81.3
+        },
+        {
+          "f": "perilune.js",
+          "kb": 44.7
+        },
+        {
+          "f": "enemies.js",
+          "kb": 29.7
+        },
+        {
+          "f": "lander.js",
+          "kb": 26.7
+        },
+        {
+          "f": "missiles.js",
+          "kb": 22.4
+        }
+      ],
+      "viewport": "width=device-width, initial-scale=1",
+      "main": true,
+      "h1": "PeriLune — Left Coast Games",
+      "axe": null,
+      "shifts": [
+        {
+          "v": 0.0144,
+          "t": 8814,
+          "sources": [
+            {
+              "el": "#sv-joy",
+              "from": [
+                3.890625,
+                518.9375,
+                190.109375,
+                190.109375
+              ],
+              "to": [
+                3.890625,
+                542.9375,
+                190.109375,
+                190.109375
+              ]
+            },
+            {
+              "el": "#sv-info",
+              "from": [
+                3.890625,
+                428.9375,
+                186.109375,
+                82
+              ],
+              "to": [
+                3.890625,
+                404.9375,
+                186.109375,
+                130
+              ]
+            }
+          ]
+        }
+      ],
+      "errors": []
+    },
+    {
+      "page": "list",
+      "profile": "mobile",
+      "ok": true,
+      "boot": true,
+      "ttfb": 151,
+      "fcp": 196,
+      "lcp": 196,
+      "lcpEl": "h1",
+      "cls": 0,
+      "tbt": 0,
+      "requests": 2,
+      "bytes": 28194,
+      "top": [
+        {
+          "f": "motd.txt",
+          "kb": 21.3
+        }
+      ],
+      "viewport": "width=device-width, initial-scale=1",
+      "main": false,
+      "h1": "Left Coast Games",
+      "axe": null,
+      "shifts": [],
+      "errors": []
+    }
+  ]
+}

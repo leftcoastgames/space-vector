@@ -8,6 +8,8 @@
     "typecheck": "tsc -p phix/tsconfig.json --noEmit && tsc -p pointdefense/tsconfig.json --noEmit && tsc -p platinumbelt/tsconfig.json --noEmit && tsc -p perilune/tsconfig.json --noEmit && tsc -p regolith/tsconfig.json --noEmit && tsc -p hivestrike/tsconfig.json --noEmit && tsc -p hub/tsconfig.json --noEmit && tsc -p shared/tsconfig.json --noEmit",
     "audit": "node tools/tsaudit.mjs",
     "smoke": "node tools/smoke.mjs",
+    "webcheck": "node tools/webcheck.mjs",
+    "ogshots": "node tools/ogshots.mjs",
     "pb:simtrace": "node tools/simtrace.mjs --expect tools/platinumbelt-devkit/results/simtrace-baseline.txt",
     "pb:solvertest": "node tools/solvertest.mjs",
     "pb:fragtest": "node tools/fragtest.mjs",

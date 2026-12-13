@@ -19,6 +19,7 @@
     "rego:bench": "node regolith-devkit/harness/landbench.mjs"
   },
   "devDependencies": {
+    "axe-core": "^4.14.1",
     "playwright": "^1.49.0"
   }
 }
