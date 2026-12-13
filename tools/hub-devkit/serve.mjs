@@ -42,6 +42,16 @@ const MIME = {
     '.woff': 'font/woff', '.woff2': 'font/woff2', '.map': 'application/json', '.txt': 'text/plain',
 };
 
+// the security headers production sends (hub/nginx.conf /
+// tools/nginx/game-container.conf) — mirrored here so the harnesses run
+// against the real CSP. Keep the three in sync.
+const SECURITY_HEADERS = {
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'self' https://*.dunaway.io; base-uri 'self'; form-action 'self'; object-src 'none'",
+};
+
 const server = createServer(async (req, res) => {
     try {
         const url = new URL(req.url ?? '/', `http://127.0.0.1:${PORT}`);
@@ -71,6 +81,7 @@ const server = createServer(async (req, res) => {
         res.writeHead(200, {
             'Content-Type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream',
             'Cache-Control': 'no-store',
+            ...SECURITY_HEADERS,
         });
         res.end(data);
     } catch (e) {
