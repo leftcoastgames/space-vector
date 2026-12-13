@@ -1,4 +1,4 @@
-// sv-embed.js — the Solar System game embed contract, v4.
+// sv-embed.js — the Solar System game embed contract, v7.1 (docs/solar_system.md §11.1).
 // Stamped verbatim into every game deploy AND the hub by tools/build.mjs (the
 // copies must stay byte-identical); a page includes it from <head>:
 //   <script src="sv-embed.js"></script>
@@ -924,8 +924,12 @@
         if (!first) return;
         var main = document.createElement('div');
         main.id = 'sv-main';
-        // hoist the column to body level: wrappers that used to own the layout
-        // (e.g. a height:100% page frame) collapse instead of pinning the pad
+        // hoist the column out of the page's wrappers: wrappers that used to
+        // own the layout (e.g. a height:100% page frame) collapse instead of
+        // pinning the pad. v7.1: mount into the page's <main> when it has one
+        // (the pages emit it for the landmark/axe rules) — restructure()'s
+        // display:contents pass below already collapses it, so the layout is
+        // byte-for-byte the body-level column it always was.
         var anc = [];
         var a = first.parentElement;
         while (a && a !== document.body) { anc.push(a); a = a.parentElement; }
@@ -933,7 +937,7 @@
         document.querySelectorAll('[data-sv-hud]').forEach(function (r) { main.appendChild(r); });
         var root = document.querySelector('[data-sv-root]');
         if (root) main.appendChild(root);
-        document.body.appendChild(main);
+        (document.querySelector('main') || document.body).appendChild(main);
         anc.forEach(function (el) {
             // the wrapper's layout role is gone: remove its box entirely while
             // keeping descendants (and any fixed overlays inside) rendering
@@ -1166,7 +1170,16 @@
         setTimeout(relayout, 1200);
     };
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
+        // v7.1: run at 'interactive' (the parser is done) instead of
+        // DOMContentLoaded — deferred scripts (phaser4.min.js, the module
+        // graph) execute BEFORE DOMContentLoaded, so waiting for it left the
+        // first paint unarranged and shifted everything into place when the
+        // layout finally ran (the game pages' mobile CLS). 'interactive'
+        // fires before the deferred scripts, so the pad band/letterbox is
+        // laid out before anything paints.
+        document.addEventListener('readystatechange', function () {
+            if (document.readyState === 'interactive') init();
+        });
     } else {
         init();
     }
