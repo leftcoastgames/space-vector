@@ -34,7 +34,7 @@ npm ci && npm run build # install toolchain, stage deploy/ (the build output)
 
 ## Credits
 
-- PeriLune music: ["Lunar Joyride (8-Bit), v0.8"](https://opengameart.org/content/lunar-joyride-8-bit) by FoxSynergy, licensed [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- PeriLune music: ["Lunar Joyride (8-Bit), v0.8"](https://opengameart.org/content/lunar-joyride-8-bit) by FoxSynergy, licensed [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/). (Shipped as an Opus re-encode with the original MP3 as the fallback; the track loads on the first start, not at page load.)
 
 ## Conventions
 
@@ -58,10 +58,13 @@ npm ci && npm run build # install toolchain, stage deploy/ (the build output)
   `server:~/opt/web/<dir>/` with `rsync --delete`; static updates go live
   instantly. The sources in `<game>/` are the source of truth — `deploy/` is
   derived, and nothing on the server is ever hand-edited. Stale builds are
-  impossible: every origin sends `Cache-Control: no-cache` (the shared
-  `tools/nginx/game-container.conf` on the game containers, `hub/nginx.conf`
-  on the hub) and compresses at the origin (gzip), and the build cache-busts
-  each staged `index.html`'s script srcs (`file.js?v=<content hash>`).
+  impossible: the build cache-busts every script/link URL and module import
+  with a content hash (`file.js?v=<sha256>`), versioned URLs ship
+  `Cache-Control: immutable` (the shared `tools/nginx/game-container.conf`,
+  `hub/nginx.conf` for the hub), HTML documents revalidate per-request but
+  may sit 60 s on the Cloudflare edge (`s-maxage`; `deploy.sh` purges on
+  deploy when `deploy.local.json` carries `cfApiToken`/`cfZoneId`), and the
+  build fails if any `phaser4.min.js` copy ever drifts from the others.
 - New games: add ONE row to `GAMES` in `tools/games.mjs`, author its
   `page.html`, deploy, then add the public hostname in the Cloudflare
   dashboard. Full checklist in `docs/website_setup.md`.

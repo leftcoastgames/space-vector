@@ -384,6 +384,20 @@ attributes; no bespoke caps, shims or hand constants per game (that era produced
 only-phix-loads routing, HUD rows clipped by the hub bar, an 800 px canvas in a
 1080 p frame, and a pause that could not silence Platinum Belt's private AudioContext).
 
+**v7.1 (2026-12-12, the web-audit pass)**: `restructure()` mounts `#sv-main`
+into the page's `<main>` when it has one — every page emits `<main>` now (axe's
+landmark rules); the layout stays byte-identical because the same function's
+`display: contents` pass already collapses ancestor wrappers. The contract
+initializes at `interactive` (parser done) instead of `DOMContentLoaded`:
+deferred scripts (phaser4.min.js, the module graph) execute before
+DOMContentLoaded, so waiting for it left the first paint unarranged and
+shifted the whole pad band into place after paint (game pages measured CLS
+0.12–0.26 on throttled mobile). The viewport metas no longer lock zoom —
+`touch-action: none` moved onto the game surface (`[data-sv-root]`, the hub's
+`#game-container`) instead of the whole document (WCAG 1.4.4). The station
+dialog and the ESC menu close with `visibility: hidden` so they leave the
+a11y tree and tab order.
+
 | Clause | Game declares | sv-embed.js provides |
 |---|---|---|
 | Layout | `data-sv-root data-sv-aspect="4/3"`, HUD rows `data-sv-hud` | the whole arcade is **4:3**: the root is sized to the largest 4:3 box inside the **safe area** (1% of the window per side) — converging on real overflow, re-fitting on body resize and twice after first paint (the observer watches `document.body`; `documentElement` never changes and `document.body` is null at head time — both bit us). v6 standard: TWO contract sets — the FRAME set (`#sv-title`, `#sv-status`, the page's `#sv-frame-extra` slot, `#sv-fs`, `#sv-pad-toggle`) and the GAME set (every `data-sv-hud` row) — placed **identically on every page, standalone or hosted**: pad OFF = the **letterbox** (SYSTEM top row, GAME bottom row, the game fills what is left, the widget overlaying its bottom-right corner); pad ON = SYSTEM in the **left** column/band-half above the joystick, GAME in the **right** column/band-half above the widget + tip + buttons. Phaser's refresh always follows a fresh `getParentBounds()` (plus next-frame and +120 ms re-fits) — a pad toggle can never leave a stale canvas. **Every game must expose `window.svGame`** or the re-fit silently skips it (regolith + hivestrike shipped without it — standardizetest caught them) |
@@ -714,6 +728,7 @@ go/no-go is the Cloudflare hostname flip `dunaway.io → http://hub-web:80`
 | ping shimmer | the hub ping now uses the platinum-belt vocabulary — the ring sweeps and the PASSED OBJECT'S OWN LINES light up (strokes lerp toward the accent, width +1.2, bright at the hit, decaying 1.25 s, fast flutter); highlight circles deleted (bodies + ghosts); hull lines light toward white. Fills never shimmer (lines, not a wash) (owner, 2026-12-04) |
 | hub front door + fallback | dunaway.io serves the hub; the plain CSS site moves to /list/ (SIMPLE LIST + noscript + the automatic fallback target). hub-web (nginx:alpine) mounts the hub files, its conf.d server block (hub/nginx.conf — same-origin game-route proxying for the overlay iframes), and the site at /srv/list; deploy.sh hub rsyncs both and smoke-checks /, /list/, /lunp/, /phix/. Cloudflare flip: dunaway.io -> http://hub-web:80; rollback = back to http://site (the old container stays up). Fallback structure: prefers-reduced-motion, missing WebGL, boot try/catch, the 15 s watchdog, and runtime error/unhandledrejection ALL show the reason for 2.5 s then location.replace to the list (owner, 2026-12-04) |
 | COMING SOON standardized | the four ?????? ghost planets carry soon: true — same dimmed menu row + COMING SOON toast as regolith/hivestrike (both stay unwired until finished); the dead 'game view arrives in phase 2' branch deleted. Small specs CANCELLED: sun auto-eject assist (alert only), SOI camera targeting (ship-centered follow stands), ping label glow (line shimmer stands), generator golden-digest test (deterministic by construction) (owner, 2026-12-04) |
+| web audit fixes | MOTD content unchanged (owner call); ?v= assets ship immutable + HTML edge TTL 60 s with purge-on-deploy; PeriLune music loads on the FIRST START (Opus + MP3 fallback, never fatal); every page gets <main>/<h1>/labels + unlocked zoom (contract v7.1, 'interactive' init); hub touch hints are ONE chip on touch; sitemap/robots/OG/VideoGame JSON-LD generated from the ONE table ("coming soon" titles intentionally unlisted — comment in the sitemap); CSP + security headers mirrored into the dev servers; shared asset origin REJECTED — folders stay self-contained, the hub 301s a hosted game's phaser4.min.js/sv-embed.js to the apex copy instead (build asserts one hash across all seven copies) (owner, 2026-12-12) |
 
 ## 22. Later / out of scope
 
