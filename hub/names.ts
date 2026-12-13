@@ -49,6 +49,16 @@ export const SHIP_COLORS: string[] = [
     '#ff4444', '#4fc3ff', '#ffe95a', '#e6d9ff', '#5affce', '#ff6b3d',
 ];
 
+/**
+ * Accessible names for the palette, index-matched to SHIP_COLORS (the
+ * customization swatches are buttons — without a label axe reads them as 12
+ * unnamed controls). One line each: "Ship color: cyan".
+ */
+export const SHIP_COLOR_NAMES: string[] = [
+    'cyan', 'magenta', 'green', 'amber', 'orange', 'pink',
+    'red', 'blue', 'yellow', 'lavender', 'aqua', 'coral',
+];
+
 export function randomColor(): string {
     return SHIP_COLORS[Math.floor(Math.random() * SHIP_COLORS.length)];
 }

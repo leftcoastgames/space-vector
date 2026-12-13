@@ -2,8 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>SOLAR SYSTEM</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Left Coast Games — Solar System</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Fly a ship through a living solar system of arcade cabinets. Left Coast Games: free browser arcade — PeriLune, Platinum Belt, Point Defense, Phix, Hive Strike, Regolith. No ads, no accounts.">
+<link rel="canonical" href="https://dunaway.io/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Left Coast Games">
+<meta property="og:title" content="Left Coast Games — Solar System">
+<meta property="og:description" content="Fly a ship through a living solar system of arcade cabinets. Free browser arcade games — no ads, no accounts.">
+<meta property="og:url" content="https://dunaway.io/">
+<meta property="og:image" content="https://dunaway.io/og.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
@@ -29,6 +38,23 @@
      button's twin. */
   #sv-title { display: none; }                    /* the hub IS the site */
   body.sv-playing #sv-status { display: none; }   /* the game state says it once */
+  /* a11y: the visually-hidden page heading (axe wants a real h1; the canvas
+     site's visual identity lives in the boot skeleton, not a text banner) */
+  .sv-vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+           overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  /* the boot skeleton: sub-second feedback while phaser4.min.js (347 KB gz)
+     downloads — hub.ts removes it at the first rendered frame; showFatalError
+     also removes it (the fatal panel rides above at z-index 99) */
+  #hub-boot { position: fixed; inset: 0; z-index: 80; background: #050a10;
+              display: flex; flex-direction: column; align-items: center;
+              justify-content: center; gap: 12px; }
+  #hub-boot .boot-title { color: #00ffcc; font-size: 22px; letter-spacing: 6px; }
+  #hub-boot .boot-sub { color: #7a9bbd; font-size: 12px; letter-spacing: 3px;
+                        animation: blink 1.2s infinite; }
+  /* the game surface opts out of browser gestures (pinch/double-tap would
+     fight the pad) — the PAGE itself stays zoomable: the viewport meta no
+     longer locks it (WCAG 1.4.4) */
+  #game-container, #minimap { touch-action: none; }
   #hub-soi-line, #hub-session {
     color: #7a9bbd; font-family: inherit; font-size: 11px; letter-spacing: 1px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -63,6 +89,13 @@
   #hub-controls div { color: #c9d1d9; margin: 5px 0; transition: opacity .35s; }
   #hub-controls div.gone { opacity: 0; }
   #hub-controls b { color: #00ffcc; }
+  /* chip mode (coarse pointers, hub.ts): ONE hint at a time, centered above
+     the game view — the old right-side list collided with the planet banner */
+  #hub-controls.chip { top: 36px; right: auto; left: 50%; transform: translateX(-50%); text-align: center; }
+  #hub-controls.chip div { display: none; margin: 0; background: rgba(5,10,16,.7);
+                           border: 1px solid #1c2c3c; border-radius: 6px;
+                           padding: 4px 12px; font-size: 12px; }
+  #hub-controls.chip div.on { display: inline-block; }
   #minimap { position: fixed; right: 14px; bottom: 14px; z-index: 10; cursor: pointer; }
   /* in the contract's game widget: fluid, square, shrinks with the block */
   #sv-slot #minimap { position: static; width: auto; max-width: 100%; height: auto;
@@ -86,10 +119,11 @@
   #hub-frame { width: 100%; height: 100%; border: 0; background: #050a10; }
   #hub-menu { position: fixed; top: 0; left: 0; height: 100%; width: 340px;
               background: rgba(5, 10, 16, 0.94); border-right: 1px solid #1c2c3c;
-              transform: translateX(-100%); transition: transform .2s ease-out; z-index: 30;
-              padding: 18px; box-sizing: border-box;
+              transform: translateX(-100%); transition: transform .2s ease-out, visibility 0s .2s; z-index: 30;
+              padding: 18px; box-sizing: border-box; visibility: hidden;
               display: flex; flex-direction: column; }
-  #hub-menu.open { transform: translateX(0); }
+  #hub-menu.open { transform: translateX(0); visibility: visible;
+                   transition: transform .2s ease-out; }
   #hub-menu h2 { font-size: 14px; letter-spacing: 3px; color: #00ffcc; margin: 0 0 14px; flex: 0 0 auto; }
   #menu-items { position: relative; padding-left: 30px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   #menu-items::before { content: ''; position: absolute; left: 9px; top: 10px; bottom: 10px;
@@ -124,8 +158,11 @@
   #hub-station { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.94);
                  width: 320px; background: rgba(5, 10, 16, 0.96); border: 1px solid #34d399;
                  border-radius: 10px; padding: 20px; z-index: 40; opacity: 0; pointer-events: none;
-                 transition: opacity .18s ease-out, transform .18s ease-out; }
-  #hub-station.open { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+                 visibility: hidden;   /* closed: out of the a11y tree + tab order */
+                 transition: opacity .18s ease-out, transform .18s ease-out, visibility 0s .18s; }
+  #hub-station.open { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1);
+                      visibility: visible;
+                      transition: opacity .18s ease-out, transform .18s ease-out; }
   #hub-station h2 { font-size: 14px; letter-spacing: 3px; color: #34d399; margin: 0 0 14px; }
   #hub-station label { display: block; font-size: 11px; color: #7a9bbd; margin: 12px 0 4px; letter-spacing: 1px; }
   #st-name { width: 100%; box-sizing: border-box; background: #0a141e; color: #c9d1d9;
@@ -146,10 +183,20 @@
   #fatal a { color: #00ffcc; display: block; margin: 8px 0; font-size: 14px; text-decoration: none; }
 </style>
 <script src="sv-embed.js"></script>
-<script src="phaser4.min.js"></script>
-<noscript><meta http-equiv="refresh" content="0;url=/list/"></noscript>
+<script src="phaser4.min.js" defer></script>
+<script type="application/ld+json" id="sv-games-ld">{"@context":"https://schema.org","@type":"ItemList","name":"Left Coast Games","itemListElement":[]}</script>
+<!-- the module entry lives in <head>: module scripts are deferred, so it is
+     fetched in PARALLEL with the deferred phaser4.min.js instead of after it
+     (build.mjs adds the modulepreload links for the whole graph) -->
+<script type="module" src="hub.js"></script>
 </head>
 <body data-sv-game="hub" data-sv-keys="off" data-sv-buttons="rotl:ROTL:Q,rotr:ROTR:E,eng:ENG:SHIFT,fire:FIRE:SPACE,match:SYNC:T,ping:PING:R">
+<main>
+<h1 class="sv-vh">Left Coast Games — Solar System</h1>
+<div id="hub-boot" aria-hidden="true">
+  <div class="boot-title">SOLAR SYSTEM</div>
+  <div class="boot-sub">ENTERING…</div>
+</div>
 <div id="game-container" data-sv-root data-sv-aspect="4/3">
   <!-- the game overlay IS the game area: it fills this 4:3 root exactly (no
        bar — the game gets every pixel); the info block + widget + pad around
@@ -187,26 +234,26 @@
 <div id="hub-sunalert">SOLAR PROXIMITY</div>
 <div id="hub-toast"></div>
 
-<div id="hub-menu">
+<nav id="hub-menu" aria-label="System map">
   <h2>THE SYSTEM</h2>
   <div id="menu-items"></div>
   <div id="menu-actions">
     <button id="menu-fast">FAST TRAVEL</button>
     <button id="menu-close">CLOSE</button>
   </div>
-</div>
+</nav>
 
-<div id="hub-station">
+<div id="hub-station" role="dialog" aria-modal="true" aria-labelledby="st-title">
   <h2 id="st-title">CUSTOMIZATION</h2>
-  <label>CALLSIGN</label>
+  <label for="st-name">CALLSIGN</label>
   <input id="st-name" maxlength="24" autocomplete="off">
   <label>SHIP COLOR</label>
-  <div id="st-swatches"></div>
+  <div id="st-swatches" role="group" aria-label="Ship color"></div>
   <button class="act" id="st-close">BACK TO FLIGHT</button>
 </div>
 
 <div id="fatal">
-  <h1>SOLAR SYSTEM UNAVAILABLE</h1>
+  <h2>SOLAR SYSTEM UNAVAILABLE</h2>
   <p id="fatal-why" style="color:#7a9bbd;font-size:13px"></p>
   <p style="color:#7a9bbd;font-size:13px">returning to the game list…</p>
   <p style="color:#7a9bbd;font-size:13px">The games are all still here:</p>
@@ -218,6 +265,7 @@
   <a href="https://hist.dunaway.io">HIVESTRIKE</a>
   <a href="https://rego.dunaway.io">REGOLITH</a>
 </div>
+</main>
 
 <script>
   // simple list mode: locally the landing page lives at /site/, live at /list/

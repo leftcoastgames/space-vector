@@ -20,7 +20,7 @@ import {
 } from './render.js';
 import { HubInput } from './input.js';
 import { HubSound } from './sound.js';
-import { SHIP_COLORS, nameAt, randomName } from './names.js';
+import { SHIP_COLORS, SHIP_COLOR_NAMES, nameAt, randomName } from './names.js';
 import type { DebugState, PerfSummary } from './page.js';
 
 /** One frame of forwarded pad state (hub pad → hosted game's svPad.remote). */
@@ -134,6 +134,8 @@ class HubScene extends Phaser.Scene {
     declare pred: PredPath & { replanT: number; soiNear: string[] };
     declare menuUsed: boolean;
     declare ctlLines: Array<{ id: string; el: HTMLElement; gone: boolean }>;
+    /** coarse-pointer hints: ONE line at a time, centered (the chip mode). */
+    declare ctlChip: boolean;
     declare _glyphFire: boolean;
     declare _glyphPing: boolean;
     declare _glyphTarget: boolean;
@@ -195,6 +197,7 @@ class HubScene extends Phaser.Scene {
         this.pred = { pts: [], closed: false, escape: false, replanT: 0, soiNear: [] };
         this.menuUsed = false;
         this.ctlLines = [];
+        this.ctlChip = false;
         this.ctlHintsGone = false;
         this._glyphFire = false;
         this._glyphPing = false;
@@ -455,6 +458,12 @@ class HubScene extends Phaser.Scene {
         this.buildFlare();                     // the lens-flare ghost kit (screen space)
         this.bakeCometKit();                   // the comet kit (plan item 5): gradients + motes
         window.solarBooted = true;
+        // the boot skeleton (#hub-boot) comes down at the first RENDERED frame
+        // — create() runs before the canvas has drawn anything, so removing it
+        // here would flash one blank frame. The timer is the safety net (if the
+        // render event ever fails to fire, the skeleton must still go).
+        this.events.once('render', (): void => { document.getElementById('hub-boot')?.remove(); });
+        window.setTimeout((): void => document.getElementById('hub-boot')?.remove(), 2500);
     }
 
     // ------------------------------------------------------ DOM menu ---
@@ -959,6 +968,8 @@ class HubScene extends Phaser.Scene {
         host.classList.remove('hide');
         host.innerHTML = '';
         const coarse = window.matchMedia('(pointer: coarse)').matches;
+        this.ctlChip = coarse;
+        host.classList.toggle('chip', coarse);
         const defs = coarse
             ? [['DRAG', 'MANEUVER'], ['ROT L / ROT R', 'ROTATE'], ['ENG', 'MAIN ENGINE'], ['FIRE', 'TARGET / PLAY'], ['PING', 'RADAR'], ['MATCH', 'MATCH SPEED']]
             : [['W A S D', 'MANEUVER'], ['Q E', 'ROTATE'], ['SHIFT', 'MAIN ENGINE'], ['SPACE', 'FIRE / DOCK MENU'], ['R', 'RADAR PING'], ['T', 'MATCH SPEED / DOCK'], ['ESC', 'FAST TRAVEL MENU']];
@@ -971,8 +982,22 @@ class HubScene extends Phaser.Scene {
             host.appendChild(el);
             return { id: ids[i], el, gone: false };
         });
+        if (coarse) this.refreshChip();
         this.ctlHintsGone = false;
         this._ctlT = TUNE.CTL_SEC;
+    }
+
+    // chip mode: the pad buttons already carry their own labels, so six lines
+    // stacked beside the planet banner was visual noise on a phone (and it
+    // collided with the banner). ONE hint shows at a time, centered above the
+    // game view on a dark chip; each fades to the next as it is first used.
+    private refreshChip(): void {
+        let shown = 0;
+        for (const line of this.ctlLines) {
+            const on = !line.gone && shown === 0;
+            line.el.classList.toggle('on', on);
+            if (on) shown++;
+        }
     }
 
     updateCtlHints(dt: number, used: { wasd: boolean; qe: boolean; shift: boolean; fire: boolean; ping: boolean; target: boolean; match: boolean; esc: boolean }): void {
@@ -988,6 +1013,7 @@ class HubScene extends Phaser.Scene {
             }
             left++;
         }
+        if (this.ctlChip) this.refreshChip();
         this._ctlT -= dt;
         if (!left || this._ctlT <= 0) {
             this.ctlHintsGone = true;
@@ -1006,15 +1032,24 @@ class HubScene extends Phaser.Scene {
     private buildStationPanel(): void {
         const sw = document.getElementById('st-swatches');
         if (sw) {
-            SHIP_COLORS.forEach((c) => {
+            const colors = SHIP_COLORS.map((c, i) => [c, SHIP_COLOR_NAMES[i] ?? `color ${i + 1}`] as const);
+            colors.forEach(([c, label]) => {
                 const d = document.createElement('button');
+                d.type = 'button';
                 d.className = 'swatch';
                 d.style.background = c;
+                d.title = 'Ship color: ' + label;
+                d.setAttribute('aria-label', 'Ship color: ' + label);
+                d.setAttribute('aria-pressed', String(c === this.shipColor));
                 d.addEventListener('click', (): void => {
                     this.shipColor = c;
                     localStorage.setItem('solar.color', c);
-                    sw.querySelectorAll('.swatch').forEach((x) => x.classList.remove('sel'));
+                    sw.querySelectorAll('.swatch').forEach((x) => {
+                        x.classList.remove('sel');
+                        x.setAttribute('aria-pressed', 'false');
+                    });
                     d.classList.add('sel');
+                    d.setAttribute('aria-pressed', 'true');
                     this.toast('SHIP REPAINTED');
                 });
                 if (c === this.shipColor) d.classList.add('sel');
