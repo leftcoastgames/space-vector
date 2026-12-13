@@ -179,6 +179,10 @@ export class PeriluneScene extends Phaser.Scene {
     declare musicVol: number;
     // Created by startGame() and never cleared; every reader guards with `if (this.music)`.
     declare music?: Music;
+    // The music is fetched on the FIRST START, not preloaded: the track is
+    // ~1.6-2 MB and preloading it held gameLoaded (and the loading screen)
+    // until the whole file landed — 75% of the page's bytes (the web audit).
+    declare musicRequested: boolean;
 
     constructor() {
         super('perilune');
@@ -186,9 +190,16 @@ export class PeriluneScene extends Phaser.Scene {
 
     preload(): void {
         this.load.on('loaderror', (file: Phaser.Loader.File): void => {
+            // the music is lazy (loadMusic) and OPTIONAL: a failed track must
+            // play silent, never raise the fatal overlay
+            if (file.key === 'music') {
+                console.error('PeriLune music failed to load — playing silent:', file.src);
+                return;
+            }
             assetError(file);
         });
-        this.load.audio('music', 'lunar-joyride.mp3');
+        // nothing to preload (the zero-asset discipline) — the music fetches
+        // on the first start gesture (loadMusic)
     }
 
     create(_data: object = {}): void {
@@ -197,6 +208,7 @@ export class PeriluneScene extends Phaser.Scene {
             this.H = H;
             this.t = 0;
             this.hudTimer = 0;
+            this.musicRequested = false;
 
             let g = this.add.graphics();
             g.fillStyle(0xffffff, 1);
@@ -433,14 +445,34 @@ export class PeriluneScene extends Phaser.Scene {
         this.subtitleText.setVisible(false);
         this.promptText.setVisible(false);
         this.soundManager.resume();
-        // Music: "Lunar Joyride v0.8" — FoxSynergy, CC-BY 3.0
-        // https://opengameart.org/content/lunar-joyride-8-bit
-        try {
-            if (!this.music) this.music = this.sound.add('music', { loop: true, volume: this.musicVol || 0.3 });
-            if (!this.music.isPlaying) this.music.play();
-        } catch (e) { /* audio unavailable — play silent */ }
+        this.loadMusic();
         this.soundManager.playClear();
         if (ENEMIES_ENABLED) this.startWave(1);
+    }
+
+    /**
+     * Fetches the looped music on the first start gesture (the START tap or
+     * the SPACE key). Music: "Lunar Joyride v0.8" — FoxSynergy, CC-BY 3.0
+     * (https://opengameart.org/content/lunar-joyride-8-bit). Opus first, MP3
+     * fallback — Phaser picks whichever this browser can play. A failed or
+     * late load plays silent: the game never waits on the track (the old
+     * preload held the loading screen until ~2 MB landed — the audit's
+     * biggest single win).
+     */
+    private loadMusic(): void {
+        if (this.musicRequested || this.music) return;
+        this.musicRequested = true;
+        this.load.audio('music', ['lunar-joyride.ogg', 'lunar-joyride.mp3']);
+        this.load.once(Phaser.Loader.Events.COMPLETE, (): void => {
+            // the wave may already be over (or the scene shut down) while the
+            // track fetched — only a live session gets music
+            if (this.gameState !== 'PLAYING' || this.music) return;
+            try {
+                this.music = this.sound.add('music', { loop: true, volume: this.musicVol || 0.3 });
+                if (!this.music.isPlaying) this.music.play();
+            } catch (e) { /* audio unavailable — play silent */ }
+        });
+        this.load.start();
     }
 
     startWave(n: number): void {
