@@ -183,9 +183,11 @@ deploy_game() {
     exit 1
   fi
   # header check: wget -S prints the response headers; the grep pattern uses a
-  # dot for the space after the colon so it needs no quoting inside sh -c
-  if ! ssh "$HOST" "docker exec '${container}' sh -c 'wget -S -q -O /dev/null http://127.0.0.1/ 2>&1 | grep -qi cache-control:.no-cache'"; then
-    echo "    ERROR: ${container} is not serving Cache-Control: no-cache — check game-nginx/default.conf." >&2
+  # dot for the space after the colon so it needs no quoting inside sh -c.
+  # HTML answers the HTML tier: per-request browser revalidation + a 60 s edge
+  # TTL (s-maxage) — not the old blanket no-cache (see game-container.conf).
+  if ! ssh "$HOST" "docker exec '${container}' sh -c 'wget -S -q -O /dev/null http://127.0.0.1/ 2>&1 | grep -qi cache-control:.*max-age=0'"; then
+    echo "    ERROR: ${container} is not serving the HTML cache tier (max-age=0 + s-maxage) — check game-nginx/default.conf." >&2
     exit 1
   fi
   # header check 2: a VERSIONED asset (?v=<content hash>) must answer
@@ -195,7 +197,7 @@ deploy_game() {
     echo "    ERROR: ${container} does not answer immutable for ?v= assets — check game-nginx/default.conf." >&2
     exit 1
   fi
-  echo "    live at ${url} (index.html ok, no-cache ok, immutable ok)"
+  echo "    live at ${url} (index.html ok, html cache tier ok, immutable ok)"
   # blackjacko-style verify: hit the public edge from this machine
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url" || true)"
