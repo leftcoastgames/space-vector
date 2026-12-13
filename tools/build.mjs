@@ -31,7 +31,11 @@ import { renderPage } from './page.mjs';
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..');
 const DEPLOY = join(ROOT, 'deploy');
-const EMBED_SRC = join(TOOLDIR, 'embed', 'sv-embed.js');
+const EMBED_DIR = join(TOOLDIR, 'embed');
+const EMBED_SRC = join(EMBED_DIR, 'sv-embed.js');
+// the brand icons, stamped byte-identical into every game deploy beside the
+// embed contract (the shell links them; game origins had no favicon at all)
+const ICONS = ['favicon-32.png', 'apple-touch-icon.png', 'favicon.ico'];
 const TSC = join(ROOT, 'node_modules', '.bin', 'tsc');
 
 let games = GAMES.map((g) => g.dir);
@@ -49,22 +53,39 @@ if (!existsSync(TSC)) {
     process.exit(1);
 }
 
+// the engine copies must stay byte-identical across all seven folders (the
+// README's promise). Enforced here because two things now DEPEND on it: the
+// hub's nginx 301 that lets a hosted game reuse the hub's cached
+// phaser4.min.js, and the ?v= hash being equal across origins.
+const phaserHashes = new Map();
+for (const dir of GAMES.map((g) => g.dir)) {
+    const p = join(ROOT, dir, 'phaser4.min.js');
+    if (existsSync(p)) phaserHashes.set(dir, createHash('sha256').update(readFileSync(p)).digest('hex'));
+}
+if (new Set(phaserHashes.values()).size > 1) {
+    console.error('build: phaser4.min.js copies have DRIFTED — ' +
+        [...phaserHashes].map(([d, h]) => `${d}=${h.slice(0, 8)}`).join(' ') +
+        '\n  sync the copies (one Phaser version everywhere), then rebuild.');
+    process.exit(1);
+}
+
 // build inputs never ship
 const isBuildInput = (f) => f.endsWith('.ts') || f === 'tsconfig.json' || f === 'page.html';
 
-// cache-bust the staged entry page: every local <script src="*.js"> gets
-// ?v=<first 10 hex of the file's sha256>. A rebuilt module ships under a NEW
-// URL no cache layer can serve stale; an unchanged file keeps its URL, so the
-// browser cache (and its 304s) keeps working. Pairs with the no-cache header
-// the game containers now send (tools/nginx/game-container.conf): the header
-// forces revalidation, the URL change guarantees freshness even where a cache
+// cache-bust the staged entry page: every local <script src="*.js"> AND every
+// <link rel="modulepreload" href="*.js"> / <link rel="preload" as="script">
+// gets ?v=<first 10 hex of the file's sha256>. A rebuilt module ships under a
+// NEW URL no cache layer can serve stale; an unchanged file keeps its URL, so
+// the browser cache (and its 304s) keeps working. Pairs with the versioned
+// asset header the origins now send (?v= URLs answer immutable — see the
+// nginx confs): the URL change guarantees freshness even where a cache
 // ignores the header. Idempotent — an existing ?v= is stripped before rehash.
 function bustScripts(outDir) {
     const htmlPath = join(outDir, 'index.html');
     if (!existsSync(htmlPath)) return 0;
     let n = 0;
     const html = readFileSync(htmlPath, 'utf8').replace(
-        /(<script\b[^>]*?\bsrc=")([^"?]+?\.js)(?:\?[^"]*)?(")/g,
+        /(<script\b[^>]*?\bsrc="|<link\b[^>]*?rel="modulepreload" href="|<link\b[^>]*?rel="preload" as="script" href=")([^"?]+?\.js)(?:\?[^"]*)?(")/g,
         (tag, open, src, quote) => {
             if (/^(https?:)?\/\//i.test(src) || src.startsWith('/')) return tag; // external/absolute
             const file = join(outDir, src);
@@ -76,6 +97,57 @@ function bustScripts(outDir) {
     );
     writeFileSync(htmlPath, html);
     return n;
+}
+
+// preload the MODULE GRAPH: for the staged index.html's module entry, emit a
+// <link rel="modulepreload"> for every transitive dependency. Without it the
+// browser discovers the graph only after the entry downloads and parses — a
+// serial waterfall on top of the Phaser download (the audit's 5.2 s mobile
+// home). Runs BEFORE bustImports/bustScripts so the hrefs carry the FINAL
+// hashes. Idempotent.
+function injectModulePreload(outDir) {
+    const htmlPath = join(outDir, 'index.html');
+    if (!existsSync(htmlPath)) return 0;
+    const html = readFileSync(htmlPath, 'utf8');
+    if (/<link rel="modulepreload"/.test(html)) return 0;
+    const entry = html.match(/<script type="module" src="([^"?]+?\.js)(?:\?[^"]*)?">/);
+    if (!entry) return 0;
+    const js = new Set(readdirSync(outDir).filter((f) => f.endsWith('.js')));
+    const seen = new Set([entry[1]]);
+    const order = [];
+    const stack = [entry[1]];
+    while (stack.length) {
+        const f = stack.pop();
+        if (!js.has(f)) continue;
+        const src = readFileSync(join(outDir, f), 'utf8');
+        for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*)(['"])(\.\/[^'"]+?\.js)(?:\?[^'"]*)?\1/g)) {
+            const dep = m[2].slice(2);
+            if (js.has(dep) && !seen.has(dep)) { seen.add(dep); order.push(dep); stack.push(dep); }
+        }
+    }
+    if (!order.length) return 0;
+    const links = order.map((d) => `<link rel="modulepreload" href="${d}">`).join('\n');
+    writeFileSync(htmlPath, html.replace('</head>', `${links}\n</head>`));
+    return order.length;
+}
+
+// the hub's ItemList JSON-LD (the placeholder script in hub/index.html) is
+// generated from the ONE table, so the crawlable game list can never drift
+// from the deploy table. Numero (bj21) lives only on the server, but it is a
+// live, listed game — it belongs in the list too.
+function stampGamesLD(outDir) {
+    const htmlPath = join(outDir, 'index.html');
+    if (!existsSync(htmlPath)) return;
+    const html = readFileSync(htmlPath, 'utf8');
+    if (!html.includes('id="sv-games-ld"')) return;
+    const games = GAMES.filter((g) => g.dir !== 'hub');
+    const items = games.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.name, url: `${g.url}/` }));
+    items.push({ '@type': 'ListItem', position: items.length + 1, name: 'Numero', url: 'https://bj21.dunaway.io/' });
+    const ld = JSON.stringify({ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Left Coast Games', itemListElement: items });
+    writeFileSync(htmlPath, html.replace(
+        /(<script type="application\/ld\+json" id="sv-games-ld">)[^<]*(<\/script>)/,
+        (_m, a, b) => a + ld + b,
+    ));
 }
 
 // cache-bust the MODULE GRAPH: every relative import specifier in the staged
@@ -185,6 +257,10 @@ for (const dir of games) {
     // "only phix loads" class of bug)
     copyFileSync(EMBED_SRC, join(outDir, 'sv-embed.js'));
     assets++;
+    for (const icon of ICONS) {
+        copyFileSync(join(EMBED_DIR, icon), join(outDir, icon));
+        assets++;
+    }
 
     // the entry page is RENDERED, not copied: tools/page.mjs wraps the game's
     // page.html fragment in the shared shell (loading overlay, fatal panel,
@@ -198,7 +274,11 @@ for (const dir of games) {
     // cache-bust the staged entry page LAST — every hashed file must be the
     // bytes actually shipped (sv-embed.js included). The module graph busts
     // FIRST (its specifiers change file bytes), the entry page re-hashes the
-    // final bytes after them.
+    // final bytes after them. The hub's ItemList JSON-LD is stamped from the
+    // table first (it never carries srcs), then the modulepreload links go in
+    // (they must carry the final hashes too).
+    stampGamesLD(outDir);
+    const pre = injectModulePreload(outDir);
     const imp = bustImports(outDir);
     const busted = bustScripts(outDir);
 
@@ -211,16 +291,20 @@ for (const dir of games) {
     }
 
     const mods = readdirSync(outDir).filter((f) => f.endsWith('.js') && f !== 'phaser4.min.js').length;
-    console.log(`deploy/${remote.padEnd(13)} ${String(mods).padStart(2)} modules + ${assets} assets + ${busted} busted srcs + ${imp} busted imports   (${dir}/ -> ${Date.now() - t0} ms)`);
+    console.log(`deploy/${remote.padEnd(13)} ${String(mods).padStart(2)} modules + ${assets} assets + ${busted} busted srcs + ${imp} busted imports + ${pre} preloads   (${dir}/ -> ${Date.now() - t0} ms)`);
 }
 
 // refresh the embed contract in EVERY staged deploy — even ones this run
 // didn't build (the hub included — it owns its pad via the same module) —
-// so a partial build can never leave a stale contract behind
+// so a partial build can never leave a stale contract behind. Same for the
+// stamped icons and the modulepreload links.
 for (const g of GAMES) {
     const outDir = join(DEPLOY, g.remote);
     if (existsSync(outDir)) {
         copyFileSync(EMBED_SRC, join(outDir, 'sv-embed.js'));
+        for (const icon of ICONS) copyFileSync(join(EMBED_DIR, icon), join(outDir, icon));
+        stampGamesLD(outDir);
+        injectModulePreload(outDir);
         bustImports(outDir);  // module graph first: refreshed specifiers change bytes…
         bustScripts(outDir);  // …then the entry srcs re-hash the final bytes
     }
@@ -260,6 +344,31 @@ if (failed === 0 && games.length === GAMES.length) {
     mkdirSync(nginxOut, { recursive: true });
     copyFileSync(join(TOOLDIR, 'nginx', 'game-container.conf'), join(nginxOut, 'default.conf'));
     console.log('deploy/game-nginx    1 file     (tools/nginx/game-container.conf -> default.conf)');
+}
+
+// sitemap.xml + robots.txt for the hub (dunaway.io) and every game deploy
+// (its own subdomain — crawlers treat subdomains as separate sites). Every
+// LIVE game is listed; titles that are not live yet ("coming soon") are
+// intentionally absent — the sitemap comment says so.
+if (failed === 0 && games.length === GAMES.length) {
+    const xml = (urls) => `<?xml version="1.0" encoding="UTF-8"?>\n<!-- "Coming soon" titles (not yet live) are intentionally not listed. -->\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`;
+    const robots = (sitemapUrl) => `User-agent: *\nAllow: /\n\nSitemap: ${sitemapUrl}\n`;
+    const gameUrls = GAMES.filter((g) => g.dir !== 'hub').map((g) => `${g.url}/`);
+    // Numero (bj21) is live and listed on the plain site; it ships from the
+    // server only, so its URL is pinned here beside the table.
+    const hubUrls = ['https://dunaway.io/', 'https://dunaway.io/list/', 'https://dunaway.io/list/terms.html', 'https://dunaway.io/list/privacy.html', ...gameUrls, 'https://bj21.dunaway.io/'];
+    writeFileSync(join(DEPLOY, 'hub', 'sitemap.xml'), xml(hubUrls));
+    writeFileSync(join(DEPLOY, 'hub', 'robots.txt'), robots('https://dunaway.io/sitemap.xml'));
+    let n = 0;
+    for (const g of GAMES) {
+        if (g.dir === 'hub') continue;
+        const outDir = join(DEPLOY, g.remote);
+        if (!existsSync(outDir)) continue;
+        writeFileSync(join(outDir, 'sitemap.xml'), xml([`${g.url}/`]));
+        writeFileSync(join(outDir, 'robots.txt'), robots(`${g.url}/sitemap.xml`));
+        n++;
+    }
+    console.log(`deploy/hub           sitemap.xml + robots.txt (${hubUrls.length} urls); ${n} game sitemaps`);
 }
 
 console.log(failed ? `RESULT: FAIL (${failed} target(s))` : `RESULT: PASS — deploy/ staged (${games.length} game(s)${games.length === GAMES.length ? ' + site' : ''})`);
