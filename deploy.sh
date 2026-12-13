@@ -46,12 +46,18 @@ if [ -f "$LOCAL_ROOT/deploy.local.json" ]; then
         process.exit(1);
       }
     }
-    process.stdout.write([c.host, c.remoteWeb, c.remoteWebAbs].join("\t"));
+    // optional Cloudflare purge keys appended (the edge may hold HTML for
+    // 60 s; a deploy purges it — see cf_purge). Server info stays local.
+    const parts = [c.host, c.remoteWeb, c.remoteWebAbs];
+    for (const k of ["cfApiToken", "cfZoneId"]) {
+      if (typeof c[k] === "string" && c[k]) parts.push(c[k]);
+    }
+    process.stdout.write(parts.join("\t"));
   ' "$LOCAL_ROOT/deploy.local.json")"; then
     echo "ERROR: deploy.local.json is broken — fix it or delete it (defaults apply without it)." >&2
     exit 1
   fi
-  IFS=$'\t' read -r HOST REMOTE_WEB REMOTE_WEB_ABS <<< "$cfg"
+  IFS=$'\t' read -r HOST REMOTE_WEB REMOTE_WEB_ABS CF_API_TOKEN CF_ZONE_ID <<< "$cfg"
 fi
 
 # Say what is being deployed, from git, before anything moves (the blackjacko
@@ -79,6 +85,26 @@ if [ "${#GAMES[@]}" -eq 0 ]; then
 fi
 
 DRY_RUN=""   # empty = real deploy; "1" = --dry-run (empty keeps ${DRY_RUN:+...} honest)
+
+# Cloudflare purge (optional): when deploy.local.json carries cfApiToken +
+# cfZoneId, purge the zone's cache after a deploy so the edge's short-lived
+# HTML copy (s-maxage=60, see the nginx confs) goes live instantly. Without
+# the keys this is a no-op and the edge copy simply ages out (<= 60 s).
+cf_purge() {
+    if [ -n "$DRY_RUN" ]; then return 0; fi
+    if [ -z "${CF_API_TOKEN:-}" ] || [ -z "${CF_ZONE_ID:-}" ]; then return 0; fi
+    echo "==> purging the Cloudflare edge cache (zone ${CF_ZONE_ID})"
+    local out
+    out="$(curl -s --max-time 20 -X POST \
+        "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/purge_cache" \
+        -H "Authorization: Bearer ${CF_API_TOKEN}" \
+        -H "Content-Type: application/json" \
+        --data '{"purge_everything":true}' || true)"
+    case "$out" in
+        *'"success":true'*) echo "    purged" ;;
+        *) echo "    WARN: purge did not report success: ${out:0:200}" >&2 ;;
+    esac
+}
 if [ "${1:-}" = "--dry-run" ]; then
   DRY_RUN=1
   shift
@@ -162,11 +188,19 @@ deploy_game() {
     echo "    ERROR: ${container} is not serving Cache-Control: no-cache — check game-nginx/default.conf." >&2
     exit 1
   fi
-  echo "    live at ${url} (index.html ok, no-cache ok)"
+  # header check 2: a VERSIONED asset (?v=<content hash>) must answer
+  # immutable — the one-year browser cache the build's cache-busting earns
+  # (the build fails on phaser-copy drift, so the hash is always honest)
+  if ! ssh "$HOST" "docker exec '${container}' sh -c 'wget -S -q -O /dev/null \"http://127.0.0.1/phaser4.min.js?v=check\" 2>&1 | grep -qi cache-control:.*immutable'"; then
+    echo "    ERROR: ${container} does not answer immutable for ?v= assets — check game-nginx/default.conf." >&2
+    exit 1
+  fi
+  echo "    live at ${url} (index.html ok, no-cache ok, immutable ok)"
   # blackjacko-style verify: hit the public edge from this machine
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url" || true)"
   echo "    verify: ${url} returned ${code:-?} — check the page on the device you test with."
+  cf_purge
 }
 
 deploy_site() {
@@ -188,6 +222,7 @@ deploy_site() {
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$SITE_URL" || true)"
   echo "    verify: ${SITE_URL} returned ${code:-?} — check the page on the device you test with."
+  cf_purge
 }
 
 # The SOLAR SYSTEM hub: dunaway.io/ + /list/ (the plain site — the fallback)
@@ -229,6 +264,7 @@ deploy_hub() {
   done
   echo "    Cloudflare: public hostname dunaway.io -> http://hub-web:80 (docs/website_setup.md section 4)."
   echo "    Rollback: point dunaway.io back at http://site — the old landing page container stays up."
+  cf_purge
 }
 
 print_map() {

@@ -1,5 +1,7 @@
 {
   "host": "your-ssh-alias",
   "remoteWeb": "~/opt/web",
-  "remoteWebAbs": "/home/you/opt/web"
+  "remoteWebAbs": "/home/you/opt/web",
+  "cfApiToken": "optional — a Cloudflare API token with Zone.Cache Purge permission",
+  "cfZoneId": "optional — the dunaway.io zone id; deploy.sh purges the edge after each deploy"
 }
