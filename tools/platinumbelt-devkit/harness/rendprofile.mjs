@@ -362,7 +362,7 @@ function printSummary(s, name) {
 async function freshGame() {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     await page.reload({ waitUntil: 'load', timeout: 30000 });
-    await page.waitForFunction('window.gameLoaded === true', null, { timeout: 20000 });
+    await page.waitForFunction(() => window.gameLoaded === true, null, { timeout: 20000 });
     loaded = true;
     await attachHooks();
     console.log(`hooks: ${JSON.stringify(hooks)}`);

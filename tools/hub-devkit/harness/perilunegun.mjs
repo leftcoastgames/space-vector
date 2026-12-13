@@ -27,7 +27,7 @@ const ok = (name, cond, detail = '') => {
 };
 
 await page.goto(`http://127.0.0.1:${PORT}/lunp/`, { waitUntil: 'load' });
-await page.waitForFunction('window.gameLoaded === true', null, { timeout: 15000 });
+await page.waitForFunction(() => window.gameLoaded === true, null, { timeout: 15000 });
 await page.evaluate(() => { window.lpScene.startGame(); });
 await page.waitForFunction(() => window.lpScene.gameState === 'PLAYING', null, { timeout: 6000 });
 

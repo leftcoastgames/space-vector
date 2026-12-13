@@ -191,7 +191,7 @@ const layoutStd = (page, padOn) => page.evaluate((on) => {
 
 // ---- standalone: every game × pad × viewport --------------------------------
 for (const v of VIEWPORTS) {
-    const ctx = await browser.newContext({ viewport: v.vp, hasTouch: v.touch, isMobile: v.touch });
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: v.vp, hasTouch: v.touch, isMobile: v.touch });
     for (const padOn of [true, false]) {
         for (const game of GAMES) {
             const page = await ctx.newPage();
@@ -200,7 +200,7 @@ for (const v of VIEWPORTS) {
             try {
                 await page.addInitScript((on) => { try { localStorage.setItem('sv.pad', on ? 'on' : 'off'); } catch (e) { /* private */ } }, padOn);
                 await page.goto(`http://127.0.0.1:${PORT}/${ROUTES[game]}/`, { waitUntil: 'load' });
-                await page.waitForFunction('window.gameLoaded === true', null, { timeout: 15000, polling: 200 });
+                await page.waitForFunction(() => window.gameLoaded === true, null, { timeout: 15000, polling: 200 });
                 await page.waitForTimeout(1300);
                 const g = await geometry(page, null);
                 const halves = await page.evaluate(() => {
@@ -265,13 +265,13 @@ for (const v of VIEWPORTS) {
 
 // ---- hosted: the hub mirrors every game into the SAME positions -------------
 for (const v of VIEWPORTS) {
-    const ctx = await browser.newContext({ viewport: v.vp, hasTouch: v.touch, isMobile: v.touch });
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: v.vp, hasTouch: v.touch, isMobile: v.touch });
     for (const padOn of [true, false]) {
         const page = await ctx.newPage();
         page.on('pageerror', (e) => { pass = false; console.log(`  FAIL  ${v.name} hosted pageerror — ${String(e?.message).slice(0, 120)}`); });
         await page.addInitScript((on) => { try { localStorage.setItem('sv.pad', on ? 'on' : 'off'); } catch (e) { /* private */ } }, padOn);
         await page.goto(`http://127.0.0.1:${PORT}/hub/`, { waitUntil: 'load' });
-        await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+        await page.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
         await page.waitForTimeout(800);
         for (const game of GAMES) {
             const label = `${v.name} ${padOn ? 'pad-on' : 'pad-off'} ${game} hosted`;

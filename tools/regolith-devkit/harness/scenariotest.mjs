@@ -74,7 +74,7 @@ async function openGame(errors) {
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
     await page.goto(`http://127.0.0.1:${PORT}/regolith/`, { waitUntil: 'load', timeout: 30000 });
-    await page.waitForFunction('window.gameLoaded === true', null, { timeout: 20000 });
+    await page.waitForFunction(() => window.gameLoaded === true, null, { timeout: 20000 });
     await page.mouse.click(450, 450);      // READY -> launch sortie 1
     await page.waitForTimeout(400);
     return page;
@@ -372,7 +372,7 @@ bankRun: if (want('bank')) {
     // it out before the launch click, then wait for the live probe.
     await page.waitForTimeout(800);
     await page.mouse.click(450, 450);      // READY -> launch sortie 2
-    await page.waitForFunction('window.__rg.state().gameState === "PLAYING" && window.__rg.scene.lander', null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__rg.state().gameState === "PLAYING" && window.__rg.scene.lander, null, { timeout: 5000 });
     // inject cargo AND recompute mass exactly as the lander does (the direct
     // field write alone leaves massKg stale, which would fake a "mass gain")
     await page.evaluate(() => {

@@ -77,7 +77,7 @@ for (const game of games) {
     try {
         await page.goto(`${base}/${remoteOf(game)}/`, { waitUntil: 'load', timeout: 30000 });
         try {
-            await page.waitForFunction('window.gameLoaded === true || window.solarBooted === true', null, { timeout: 20000 });
+            await page.waitForFunction(() => window.gameLoaded === true || window.solarBooted === true, null, { timeout: 20000 });
             verdict.loaded = true;
         } catch { /* loaded flag never flipped */ }
         verdict.fatal = await page.evaluate(() => {

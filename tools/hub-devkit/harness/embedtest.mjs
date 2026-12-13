@@ -61,7 +61,7 @@ page.on('pageerror', (e) => errors.push(String(e?.message || e)));
 for (const [vw, vh] of VIEWPORTS) {
     await page.setViewportSize({ width: vw, height: vh });
     await page.goto(`http://127.0.0.1:${PORT}/hub/`, { waitUntil: 'load' });
-    await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+    await page.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
     await page.evaluate(() => {
         window.__msgs = [];
         window.addEventListener('message', (e) => { if (e.data && e.data.type) window.__msgs.push(e.data); });
@@ -204,14 +204,14 @@ for (const [vw, vh] of VIEWPORTS) {
     const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
     page.on('pageerror', (e) => errors.push('v4 pageerror: ' + String(e?.message || e)));
     await page.goto(`http://127.0.0.1:${PORT}/hub/`, { waitUntil: 'load' });
-    await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+    await page.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
     await page.waitForTimeout(1200);
     await page.evaluate(() => {
         const scene = window.solarDebug.scene();
         scene.openGame({ id: 'phix', name: 'PHIX', dir: 'phix', hubPath: '/phix/', bestKey: 'phixHighScore',
                          url: null, kind: 'gas', r: 95, colors: ['#ff00ff', '#ff5500'], seed: 44 });
     });
-    await page.waitForFunction(`document.getElementById('hub-overlay-state')?.textContent === 'RUNNING'`, null, { timeout: 20000 }).then(() => true).catch(() => false);
+    await page.waitForFunction(() => document.getElementById('hub-overlay-state')?.textContent === 'RUNNING', null, { timeout: 20000 }).then(() => true).catch(() => false);
     await page.waitForTimeout(600);
     const open = await page.evaluate(() => {
         const g = (id) => document.getElementById(id);
@@ -321,7 +321,7 @@ for (const [vw, vh] of VIEWPORTS) {
         scene.openGame({ id: 'phix', name: 'PHIX', dir: 'phix', hubPath: '/phix/', bestKey: 'phixHighScore',
                          url: null, kind: 'gas', r: 95, colors: ['#ff00ff', '#ff5500'], seed: 44 });
     });
-    await page.waitForFunction(`document.getElementById('hub-overlay-state')?.textContent === 'RUNNING'`, null, { timeout: 20000 }).then(() => true).catch(() => false);
+    await page.waitForFunction(() => document.getElementById('hub-overlay-state')?.textContent === 'RUNNING', null, { timeout: 20000 }).then(() => true).catch(() => false);
     await page.waitForTimeout(600);
     const reopened = await mirrorState();
     // the exact reported vector: pause the game, flip the pad, EXIT while
@@ -361,7 +361,7 @@ for (const [vw, vh] of VIEWPORTS) {
 // ---- touch pass: every game STANDALONE (the pad works without the hub) ----
 // portrait: pad band below the game (joy left, buttons right in the band).
 // landscape: joystick zone left of the game, buttons right of it.
-const touchCtx = await browser.newContext({ hasTouch: true, isMobile: true });
+const touchCtx = await browser.newContext({ bypassCSP: true, hasTouch: true, isMobile: true });
 const tpage = await touchCtx.newPage();
 tpage.on('pageerror', (e) => errors.push('touch pageerror: ' + String(e?.message || e)));
 
@@ -477,7 +477,7 @@ errors.length = 0;
 
 // ---- contract v3 pass: GENESIS grid, synthetic keys, tooltip, show/hide ----
 const GEN = [[1, 1], [1, 2], [2, 1], [2, 2], [1, 3], [2, 3], [3, 1], [3, 2], [3, 3]];
-const v3ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+const v3ctx = await browser.newContext({ bypassCSP: true, hasTouch: true, isMobile: true });
 const vpage = await v3ctx.newPage();
 vpage.on('pageerror', (e) => errors.push('v3 pageerror: ' + String(e?.message || e)));
 
@@ -555,7 +555,7 @@ console.log(`  ${phOk ? 'PASS' : 'FAIL'}  v3 synthetic keys reach PHASER (lunp c
 // contract's scale.refresh() hook) — a canvas pinned to the window size
 // renders in the top-left corner of the safe area instead of filling it.
 await vpage.goto(`http://127.0.0.1:${PORT}/hub/`, { waitUntil: 'load' });
-await vpage.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+await vpage.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
 await vpage.waitForTimeout(1500);
 const hub = await vpage.evaluate(() => {
     const root = document.querySelector('[data-sv-root]');
@@ -614,12 +614,12 @@ await v3ctx.close();
 errors.length = 0;
 
 // ---- show/hide toggle: touch default-on + persists; desktop default-off ----
-const dctx = await browser.newContext();
+const dctx = await browser.newContext({ bypassCSP: true, bypassCSP: true });
 const dpage = await dctx.newPage();
 dpage.on('pageerror', (e) => errors.push('toggle pageerror: ' + String(e?.message || e)));
 await dpage.setViewportSize({ width: 1280, height: 800 });
 await dpage.goto(`http://127.0.0.1:${PORT}/hub/`, { waitUntil: 'load' });
-await dpage.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+await dpage.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
 const deskOffByDefault = await dpage.evaluate(() => !document.body.classList.contains('sv-pad-on'));
 await dpage.click('#sv-pad-toggle');
 await dpage.waitForTimeout(600);
@@ -641,12 +641,12 @@ if (!deskOk) pass = false;
 console.log(`  ${deskOk ? 'PASS' : 'FAIL'}  v5 desktop pad reveal (hub) + canvas tracks — off-by-default=${deskOffByDefault} revealed=${JSON.stringify(deskRevealed)} fit=${JSON.stringify(deskFit)}`);
 await dctx.close();
 
-const tctx2 = await browser.newContext({ hasTouch: true, isMobile: true });
+const tctx2 = await browser.newContext({ bypassCSP: true, hasTouch: true, isMobile: true });
 const tpage2 = await tctx2.newPage();
 tpage2.on('pageerror', (e) => errors.push('toggle-touch pageerror: ' + String(e?.message || e)));
 await tpage2.setViewportSize({ width: 430, height: 860 });
 await tpage2.goto(`http://127.0.0.1:${PORT}/hub/`, { waitUntil: 'load' });
-await tpage2.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+await tpage2.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
 const hubPadTouch = await tpage2.evaluate(() => ({
     on: document.body.classList.contains('sv-pad-on'),
     joy: !!document.getElementById('sv-joy'),
@@ -658,7 +658,7 @@ await tpage2.click('#sv-pad-toggle');
 await tpage2.waitForTimeout(300);
 const touchOffNow = await tpage2.evaluate(() => ({ off: !document.body.classList.contains('sv-pad-on'), saved: localStorage.getItem('sv.pad') }));
 await tpage2.reload({ waitUntil: 'load' });
-await tpage2.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+await tpage2.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
 const touchOffPersist = await tpage2.evaluate(() => !document.body.classList.contains('sv-pad-on'));
 await tpage2.click('#sv-pad-toggle');
 await tpage2.waitForTimeout(300);
@@ -674,7 +674,7 @@ errors.length = 0;
 // a) desktop fresh on a GAME page: every pad element hidden INCLUDING the
 //    info block — the two letterbox rows replaced it (the old bug left
 //    #sv-btns as a visible body child in the stack arrangement)
-const dctx2 = await browser.newContext();
+const dctx2 = await browser.newContext({ bypassCSP: true, bypassCSP: true });
 const dpage2 = await dctx2.newPage();
 dpage2.on('pageerror', (e) => errors.push('leak pageerror: ' + String(e?.message || e)));
 await dpage2.setViewportSize({ width: 1280, height: 800 });
@@ -719,7 +719,7 @@ await dctx2.close();
 
 // b) touch: the stick re-centers after a tap/drag (the ghost no longer
 //    parks at the touch origin)
-const sctx = await browser.newContext({ hasTouch: true, isMobile: true });
+const sctx = await browser.newContext({ bypassCSP: true, hasTouch: true, isMobile: true });
 const spage = await sctx.newPage();
 spage.on('pageerror', (e) => errors.push('recenter pageerror: ' + String(e?.message || e)));
 await spage.setViewportSize({ width: 430, height: 860 });
@@ -756,7 +756,7 @@ errors.length = 0;
 // ---- v3.2: declared button KEYS actually reach the games ----
 // (sendKey used to silently drop author-spelled names: 'Q', 'SPACE'… — every
 // key-driven button path was dead until the lookup went case-insensitive)
-const kctx = await browser.newContext({ hasTouch: true, isMobile: true });
+const kctx = await browser.newContext({ bypassCSP: true, hasTouch: true, isMobile: true });
 const kpage = await kctx.newPage();
 kpage.on('pageerror', (e) => errors.push('v3.2 pageerror: ' + String(e?.message || e)));
 await kpage.setViewportSize({ width: 430, height: 860 });
@@ -821,11 +821,11 @@ await kctx.close();
 errors.length = 0;
 
 // ---- v3.3: the fast-travel menu scrolls when it overflows ----
-const mctx3 = await browser.newContext();
+const mctx3 = await browser.newContext({ bypassCSP: true, bypassCSP: true });
 const mpage3 = await mctx3.newPage();
 await mpage3.setViewportSize({ width: 500, height: 480 });
 await mpage3.goto(`http://127.0.0.1:${PORT}/hub/`, { waitUntil: 'load' });
-await mpage3.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+await mpage3.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
 await mpage3.waitForTimeout(800);
 await mpage3.keyboard.press('Escape');
 await mpage3.waitForTimeout(500);
@@ -865,7 +865,7 @@ console.log(`  ${bustAllOk ? 'PASS' : 'FAIL'}  v3.4 staged module graph fully ha
 // must equal the root after every toggle (the contract re-measures Phaser's
 // parent before refresh, and re-fits on the next frame)
 {
-    const rctx = await browser.newContext();
+    const rctx = await browser.newContext({ bypassCSP: true, bypassCSP: true });
     const rpage = await rctx.newPage();
     rpage.on('pageerror', (e) => errors.push('refit pageerror: ' + String(e?.message || e)));
     await rpage.addInitScript(() => { try { localStorage.setItem('sv.pad', 'on'); } catch (e) { /* private */ } });
@@ -900,7 +900,7 @@ console.log('');
     const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
     page.on('pageerror', (e) => errors.push('v7 pageerror: ' + String(e?.message || e)));
     await page.goto(`http://127.0.0.1:${PORT}/hub/`, { waitUntil: 'load' });
-    await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+    await page.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
     await page.waitForTimeout(1000);
     const flightPauseHidden = await page.evaluate(() =>
         document.getElementById('sv-pause-btn') && getComputedStyle(document.getElementById('sv-pause-btn')).display === 'none');
@@ -909,14 +909,14 @@ console.log('');
         scene.openGame({ id: 'phix', name: 'PHIX', dir: 'phix', hubPath: '/phix/', bestKey: 'phixHighScore',
                          url: null, kind: 'gas', r: 95, colors: ['#ff00ff', '#ff5500'], seed: 44 });
     });
-    await page.waitForFunction(`document.getElementById('hub-overlay-state')?.textContent === 'RUNNING'`, null, { timeout: 20000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById('hub-overlay-state')?.textContent === 'RUNNING', null, { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(600);
     const frame = page.frames().find((f) => f.url().includes('svframe'));
     await frame.evaluate(() => { window.__v7marker = 1; });   // the frame must NEVER re-navigate
     let navCount = 0;
     page.on('framenavigated', (f) => { if (f.url().includes('svframe')) navCount++; });
     await page.keyboard.press('Escape');
-    await page.waitForFunction(`document.getElementById('hub-frame').contentWindow.__svPaused === true`, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById('hub-frame').contentWindow.__svPaused === true, null, { timeout: 5000 }).catch(() => {});
     const pausedState = await page.evaluate(() => ({
         menuOpen: document.getElementById('hub-frame').contentDocument.getElementById('sv-pause').classList.contains('open'),
         badge: document.getElementById('hub-overlay-state').textContent,
@@ -925,16 +925,16 @@ console.log('');
         gameName: document.getElementById('hub-frame').contentDocument.getElementById('sv-pause-name')?.textContent,
     }));
     await page.keyboard.press('Escape');
-    await page.waitForFunction(`document.getElementById('hub-overlay-state')?.textContent === 'RUNNING'`, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById('hub-overlay-state')?.textContent === 'RUNNING', null, { timeout: 5000 }).catch(() => {});
     const resumedState = await page.evaluate(() => ({
         badge: document.getElementById('hub-overlay-state').textContent,
         open: document.getElementById('hub-frame').contentDocument.getElementById('sv-pause').classList.contains('open'),
     }));
     await page.click('#sv-pause-btn');
-    await page.waitForFunction(`document.getElementById('hub-frame').contentWindow.__svPaused === true`, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById('hub-frame').contentWindow.__svPaused === true, null, { timeout: 5000 }).catch(() => {});
     const pausBtn = await page.evaluate(() => document.getElementById('hub-frame').contentDocument.getElementById('sv-pause').classList.contains('open'));
     await page.evaluate(() => document.getElementById('hub-frame').contentDocument.getElementById('sv-pause-back').click());
-    await page.waitForFunction(`document.getElementById('hub-overlay-state')?.textContent === 'RUNNING'`, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById('hub-overlay-state')?.textContent === 'RUNNING', null, { timeout: 5000 }).catch(() => {});
     await page.setViewportSize({ width: 430, height: 860 }); await page.waitForTimeout(1200);
     await page.setViewportSize({ width: 900, height: 900 }); await page.waitForTimeout(1200);
     await page.click('#sv-pad-toggle'); await page.waitForTimeout(900);
@@ -945,7 +945,7 @@ console.log('');
         return g && g.sound ? g.sound.pauseOnBlur === false : null;
     });
     await page.keyboard.press('Escape');
-    await page.waitForFunction(`document.getElementById('hub-frame').contentWindow.__svPaused === true`, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById('hub-frame').contentWindow.__svPaused === true, null, { timeout: 5000 }).catch(() => {});
     await page.evaluate(() => document.getElementById('hub-frame').contentDocument.getElementById('sv-pause-quit').click());
     await page.waitForTimeout(400);
     const quitEnd = await page.evaluate(() => ({
@@ -969,7 +969,7 @@ console.log('');
     const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
     page.on('pageerror', (e) => errors.push('v7.1 pageerror: ' + String(e?.message || e)));
     await page.goto(`http://127.0.0.1:${PORT}/lunarpatrol/`, { waitUntil: 'load' });
-    await page.waitForFunction('window.gameLoaded === true', null, { timeout: 20000 });
+    await page.waitForFunction(() => window.gameLoaded === true, null, { timeout: 20000 });
     await page.waitForTimeout(600);
     const pe = (id, type, x, y) => page.evaluate(({ id, type, x, y }) => {
         const el = document.getElementById('sv-joy');
@@ -1056,7 +1056,7 @@ console.log('');
     const sp = await browser.newPage({ viewport: { width: 900, height: 900 } });
     sp.on('pageerror', (e) => errors.push('v7b pageerror: ' + String(e?.message || e)));
     await sp.goto(`http://127.0.0.1:${PORT}/lunarpatrol/`, { waitUntil: 'load' });
-    await sp.waitForFunction('window.gameLoaded === true', null, { timeout: 20000 }).catch(() => {});
+    await sp.waitForFunction(() => window.gameLoaded === true, null, { timeout: 20000 }).catch(() => {});
     await sp.waitForTimeout(800);
     const kn = await sp.evaluate(() => {
         const labels = [...document.querySelectorAll('#sv-pause .sv-knoblabel')].map((k) => k.textContent);

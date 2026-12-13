@@ -169,7 +169,7 @@ function summarizeProfile(profile, topN) {
 // ------------------------------------------------------------ harness ---
 async function boot(page, ghosts) {
     await page.goto(`http://127.0.0.1:${port}/hub/?ghosts=${ghosts}`, { waitUntil: 'load', timeout: 30000 });
-    await page.waitForFunction('window.solarBooted === true', null, { timeout: 30000 });
+    await page.waitForFunction(() => window.solarBooted === true, null, { timeout: 30000 });
     // in-page rAF recorder — the true presentation cadence
     await page.evaluate(() => {
         window.__raf = [];
@@ -285,7 +285,7 @@ for (const pass of PASSES) {
     const bucket = { args: pass.args, throttle: pass.throttle, renderer: '', calibrationMs: 0, scenes: {} };
     results.passes[pass.name] = bucket;
     const browser = await chromium.launch({ args: [...pass.args, '--autoplay-policy=no-user-gesture-required'] });
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const context = await browser.newContext({ bypassCSP: true, viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
     if (pass.throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: pass.throttle });

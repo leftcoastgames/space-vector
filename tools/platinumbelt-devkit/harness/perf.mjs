@@ -110,7 +110,7 @@ if (impact) {
     page.on('console', m => { if (m.text().startsWith('[perf]')) perfLines.push(m.text()); });
     try {
         await page.goto(`${base}/platinumbelt/?perf=1`, { waitUntil: 'load', timeout: 30000 });
-        await page.waitForFunction('window.gameLoaded === true', null, { timeout: 20000 });
+        await page.waitForFunction(() => window.gameLoaded === true, null, { timeout: 20000 });
         loaded = true;
         const box = await page.evaluate(() => {
             const r = document.querySelector('canvas').getBoundingClientRect();
@@ -184,7 +184,7 @@ if (impact) {
 
 try {
     await page.goto(`${base}/platinumbelt/`, { waitUntil: 'load', timeout: 30000 });
-    await page.waitForFunction('window.gameLoaded === true', null, { timeout: 20000 });
+    await page.waitForFunction(() => window.gameLoaded === true, null, { timeout: 20000 });
     loaded = true;
 
     const box = await page.evaluate(() => {

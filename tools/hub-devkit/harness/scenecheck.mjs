@@ -102,7 +102,7 @@ async function holdKey(key, ms = 150) {
 
 try {
     await page.goto(`${BASE}/hub/?ghosts=3`, { waitUntil: 'load', timeout: 30000 });
-    await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+    await page.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
     ok('S1 hub boots', true);
     const boot = await page.evaluate(() => window.solarDebug.state());
     ok('S1 tutorial hint list showing', boot.glyphs >= 6, `${boot.glyphs} lines`);
@@ -618,7 +618,7 @@ try {
     // prograde stays prograde all the way around), and a rotation key
     // overrides it instantly.
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+    await page.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
     {
         const phix = BODIES.find((b) => b.id === 'phix');
         const om = Math.sqrt(phix.mu / phix.lowOrbit) / phix.lowOrbit;   // orbit omega
@@ -643,7 +643,7 @@ try {
     // the relative nose angle (against the station's tidal-lock angle) stay
     // constant, so the ship turns at the station's orbital rate.
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+    await page.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
     {
         const cus = BODIES.find((b) => b.id === 'customization');
         await placeNear(cus, cus.r + 26, 6, 0);              // inside the prompt band
@@ -678,7 +678,7 @@ try {
     // must reconcile the stale ship so it wakes STILL in its orbit, not in
     // deep space where the planet used to be.
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+    await page.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
     {
         const p3 = BODIES.find((b) => b.id === 'pointdefense');
         await placeNear(p3, p3.lowOrbit, Math.sqrt(p3.mu / p3.lowOrbit), 0);
@@ -698,7 +698,7 @@ try {
            Math.abs(rad - p3.lowOrbit) < 3,
            `orbit radius ${rad.toFixed(0)} px after a 60 s clock jump (want ${p3.lowOrbit})`);
         await page.reload({ waitUntil: 'load' });
-        await page.waitForFunction('window.solarBooted === true', null, { timeout: 20000 });
+        await page.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
     }
 
     // S16: both dev servers must alias the hub routes. serve.sh runs
