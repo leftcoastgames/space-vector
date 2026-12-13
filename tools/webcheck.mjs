@@ -14,14 +14,17 @@
 //   node tools/webcheck.mjs                  # run, write the verdict JSON
 //   node tools/webcheck.mjs --baseline       # also (re)write the tracked baseline
 //   node tools/webcheck.mjs --gate           # compare vs baseline, exit 1 on regressions
+//   node tools/webcheck.mjs --live           # production, report-only (no server, no gate)
 //   node tools/webcheck.mjs --pages hub,perilune --profiles mobile   # spot run
 //
 // Gates (absolute): CLS <= 0.1 everywhere; no zoom lock in the viewport meta;
 // zero critical/serious axe violations. Gates (vs baseline): mobile/desktop
 // LCP, FCP and transfer bytes must not regress beyond tolerance; no NEW axe
 // violations. Local numbers carry no Cloudflare/tunnel latency — they measure
-// the CODE side (bytes, waterfall, CLS, a11y); re-run the audit script live
-// for the real-world numbers.
+// the CODE side (bytes, waterfall, CLS, a11y); `--live` measures the real
+// thing through Cloudflare (report-only: no baseline compare, and a page that
+// comes back as a Cloudflare challenge page is reported, not failed — that is
+// the client IP being flagged, not a site defect).
 
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -37,53 +40,54 @@ const DEPLOY = join(ROOT, 'deploy');
 const RESULTS = join(TOOLDIR, 'results');
 const AXE = join(TOOLDIR, 'node_modules', 'axe-core', 'axe.min.js');
 const PORT = 8142;
-const BASE = `http://127.0.0.1:${PORT}`;
 
 let pages = ['hub', 'list', ...GAMES.filter(g => g.dir !== 'hub').map(g => g.dir)];
 let profiles = ['desktop', 'mobile'];
 let mode = 'run';   // run | baseline | gate
+let live = false;   // production run: no local server, real URLs, report-only
 for (let i = 2; i < process.argv.length; i++) {
     const a = process.argv[i];
     if (a === '--pages') pages = process.argv[++i].split(',');
     else if (a === '--profiles') profiles = process.argv[++i].split(',');
     else if (a === '--baseline') mode = 'baseline';
     else if (a === '--gate') mode = 'gate';
+    else if (a === '--live') live = true;
     else { console.error(`webcheck: unknown arg ${a}`); process.exit(2); }
 }
 
-if (!existsSync(DEPLOY)) { console.error('webcheck: deploy/ missing — run npm run build'); process.exit(1); }
+if (!live && !existsSync(DEPLOY)) { console.error('webcheck: deploy/ missing — run npm run build'); process.exit(1); }
 
-// the URL table (route paths mirror nginx: the hub under /hub/, each game at
-// its hubPath, the plain site at /site/ — the same files production serves at
-// /, /lunp/... and /list/)
-const routes = await loadRoutes(DEPLOY);
+// the URL table. Local: hub under /hub/, games at their hubPaths, the plain
+// site at /site/ — the same files production serves. Live: real URLs through
+// Cloudflare (hub at /, /list/, each game at its subdomain).
+const BASE = live ? 'https://dunaway.io' : `http://127.0.0.1:${PORT}`;
+const routes = live ? {} : await loadRoutes(DEPLOY);
 const HUB_PATH = '/hub/';
 const TARGETS = [];
 for (const p of pages) {
-    if (p === 'hub') TARGETS.push({ id: 'hub', url: HUB_PATH, booted: 'solarBooted' });
-    else if (p === 'list') TARGETS.push({ id: 'list', url: '/site/', booted: null });
+    if (p === 'hub') TARGETS.push({ id: 'hub', url: live ? `${BASE}/` : HUB_PATH, booted: 'solarBooted' });
+    else if (p === 'list') TARGETS.push({ id: 'list', url: live ? `${BASE}/list/` : '/site/', booted: null });
     else {
         const g = GAMES.find(x => x.dir === p);
         if (!g) { console.error(`webcheck: unknown page ${p}`); process.exit(2); }
-        const route = Object.entries(routes).find(([, dir]) => dir === g.remote);
-        TARGETS.push({ id: g.dir, url: route ? route[0] : `/${g.remote}/`, booted: 'gameLoaded' });
+        const route = live ? `${g.url}/` : (Object.entries(routes).find(([, dir]) => dir === g.remote)?.[0] ?? `/${g.remote}/`);
+        TARGETS.push({ id: g.dir, url: route, booted: 'gameLoaded' });
     }
 }
 
 mkdirSync(RESULTS, { recursive: true });
 
 // ---- serve deploy/ (the same server the hub devkit uses) -------------------
-const server = spawn(process.execPath, [join(TOOLDIR, 'hub-devkit', 'serve.mjs'), DEPLOY, String(PORT)], { stdio: 'ignore' });
-async function waitUp() {
-    for (let i = 0; i < 50; i++) {
-        try { const r = await fetch(BASE + HUB_PATH); if (r.ok) return; } catch { /* not up yet */ }
-        await new Promise(r => setTimeout(r, 100));
+let server = null;
+if (!live) {
+    server = spawn(process.execPath, [join(TOOLDIR, 'hub-devkit', 'serve.mjs'), DEPLOY, String(PORT)], { stdio: 'ignore' });
+    let up = false;
+    for (let i = 0; i < 50 && !up; i++) {
+        try { const r = await fetch(BASE + HUB_PATH); if (r.ok) up = true; } catch { /* not up yet */ }
+        if (!up) await new Promise(r => setTimeout(r, 100));
     }
-    console.error('webcheck: dev server never came up');
-    server.kill();
-    process.exit(1);
+    if (!up) { console.error('webcheck: dev server never came up'); server.kill(); process.exit(1); }
 }
-await waitUp();
 
 // ---- observers, installed before any page script runs ----------------------
 const INIT = `
@@ -126,7 +130,7 @@ for (const profile of profiles) {
         // dev servers send the production CSP precisely so this harness sees
         // violations before a deploy does
         page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 200)); });
-        const verdict = { page: t.id, profile, ok: false, boot: false, ttfb: null, fcp: null, lcp: null, lcpEl: null, cls: null, tbt: null, requests: null, bytes: null, top: [], viewport: null, main: null, h1: null, axe: null, shifts: [], errors };
+        const verdict = { page: t.id, profile, ok: false, boot: false, challenged: false, ttfb: null, fcp: null, lcp: null, lcpEl: null, cls: null, tbt: null, requests: null, bytes: null, top: [], viewport: null, main: null, h1: null, axe: null, shifts: [], errors };
         try {
             if (isMobile) {
                 const cdp = await context.newCDPSession(page);
@@ -134,23 +138,33 @@ for (const profile of profiles) {
                 await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6 * 1024 * 1024 / 8, uploadThroughput: 750 * 1024 / 8 });
                 await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
             }
-            await page.goto(BASE + t.url, { waitUntil: 'load', timeout: 45000 });
-            // CSP stays ENFORCED here (this server sends the production CSP
-            // and this harness is the one that verifies pages run clean under
-            // it) — so the boot wait polls with page.evaluate (CSP-safe)
-            // instead of waitForFunction, whose poll evals the predicate
-            // in-page and dies on 'unsafe-eval'
-            try {
-                const deadline = Date.now() + (t.booted ? 30000 : 3000);
-                let booted = false;
-                while (Date.now() < deadline && !booted) {
-                    booted = await page.evaluate((flag) => (flag
-                        ? (window.gameLoaded === true || window.solarBooted === true)
-                        : document.readyState === 'complete'), t.booted ?? '');
-                    if (!booted) await page.waitForTimeout(200);
-                }
-                verdict.boot = booted;
-            } catch { /* games that never boot show as !boot below */ }
+            await page.goto(live ? t.url : BASE + t.url, { waitUntil: 'load', timeout: live ? 60000 : 45000 });
+            // live: a Cloudflare challenge page ends the check here — it is
+            // environmental (this client's IP being flagged), not a site defect
+            if (live) {
+                verdict.challenged = await page.evaluate(() =>
+                    /just a moment|attention required|checking your browser/i.test(document.title)
+                    || !!document.querySelector('#challenge-form, .cf-turnstile, #cf-challenge-running, #challenge-running'));
+                if (verdict.challenged) errors.push('cloudflare challenge page served — checks skipped (client IP flagged)');
+            }
+            if (!verdict.challenged) {
+                // CSP stays ENFORCED here (this server sends the production CSP
+                // and this harness is the one that verifies pages run clean under
+                // it) — so the boot wait polls with page.evaluate (CSP-safe)
+                // instead of waitForFunction, whose poll evals the predicate
+                // in-page and dies on 'unsafe-eval'
+                try {
+                    const deadline = Date.now() + (t.booted ? (live ? 45000 : 30000) : 3000);
+                    let booted = false;
+                    while (Date.now() < deadline && !booted) {
+                        booted = await page.evaluate((flag) => (flag
+                            ? (window.gameLoaded === true || window.solarBooted === true)
+                            : document.readyState === 'complete'), t.booted ?? '');
+                        if (!booted) await page.waitForTimeout(200);
+                    }
+                    verdict.boot = booted;
+                } catch { /* games that never boot show as !boot below */ }
+            }
             await page.waitForTimeout(2500);   // settle: late shifts + long tasks land
 
             const m = await page.evaluate(() => {
@@ -197,7 +211,7 @@ for (const profile of profiles) {
     await context.close();
 }
 await browser.close();
-server.kill();
+server?.kill();
 
 
 // ---- report ----------------------------------------------------------------
@@ -211,7 +225,7 @@ for (const r of results) {
     for (const e of r.errors) console.log(`    error: ${e}`);
 }
 
-const outPath = join(RESULTS, `webcheck-${mode}.json`);
+const outPath = join(RESULTS, `webcheck-${live ? 'live-' : ''}${mode}.json`);
 writeFileSync(outPath, JSON.stringify({ date: new Date().toISOString(), mode, results }, null, 2));
 console.log(`verdict JSON: ${outPath}`);
 
@@ -219,6 +233,7 @@ console.log(`verdict JSON: ${outPath}`);
 const gateMsgs = [];
 let failed = false;
 for (const r of results) {
+    if (r.challenged) { gateMsgs.push(`WARN ${r.page}/${r.profile}: Cloudflare challenge page (environmental) — checks skipped`); continue; }
     if (!r.boot) gateMsgs.push(`${r.page}/${r.profile}: page never booted`);
     if ((r.cls ?? 1) > 0.1) gateMsgs.push(`${r.page}/${r.profile}: CLS ${r.cls} > 0.1`);
     if ((r.viewport || '').match(/user-scalable=no|maximum-scale=/)) gateMsgs.push(`${r.page}/${r.profile}: viewport zoom locked`);
@@ -227,7 +242,9 @@ for (const r of results) {
 }
 if (mode === 'gate') {
     const basePath = join(RESULTS, 'webcheck-baseline.json');
-    if (existsSync(basePath)) {
+    if (live) {
+        console.log('gate: live run — baseline comparison skipped');
+    } else if (existsSync(basePath)) {
         const base = JSON.parse(readFileSync(basePath, 'utf8')).results;
         const TOL = { lcp: v => Math.max(v * 1.15 + 250, 500), fcp: v => Math.max(v * 1.15 + 250, 500), bytes: v => v * 1.10 + 20480 };
         for (const r of results) {
@@ -246,8 +263,8 @@ if (mode === 'gate') {
     }
 }
 if (gateMsgs.length) { failed = true; console.log('\nGATE FINDINGS:'); for (const g of gateMsgs) console.log('  ' + g); }
-if (mode === 'gate' && failed) { console.log('RESULT: FAIL'); process.exit(1); }
-if (results.some(r => !r.boot)) { console.log('RESULT: FAIL (a page did not boot)'); process.exit(1); }
-console.log('RESULT: PASS');
+if (mode === 'gate' && failed && !live) { console.log('RESULT: FAIL'); process.exit(1); }
+if (results.some(r => !r.boot && !r.challenged)) { console.log('RESULT: FAIL (a page did not boot)'); process.exit(1); }
+console.log(live ? 'RESULT: PASS (live, report-only)' : 'RESULT: PASS');
 process.exit(0);
 

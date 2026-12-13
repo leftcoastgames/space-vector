@@ -92,7 +92,11 @@ DRY_RUN=""   # empty = real deploy; "1" = --dry-run (empty keeps ${DRY_RUN:+...}
 # the keys this is a no-op and the edge copy simply ages out (<= 60 s).
 cf_purge() {
     if [ -n "$DRY_RUN" ]; then return 0; fi
-    if [ -z "${CF_API_TOKEN:-}" ] || [ -z "${CF_ZONE_ID:-}" ]; then return 0; fi
+    if [ -z "${CF_API_TOKEN:-}" ] && [ -z "${CF_ZONE_ID:-}" ]; then return 0; fi
+    if [ -z "${CF_API_TOKEN:-}" ] || [ -z "${CF_ZONE_ID:-}" ]; then
+        echo "    note: Cloudflare purge skipped — deploy.local.json needs BOTH cfApiToken and cfZoneId" >&2
+        return 0
+    fi
     echo "==> purging the Cloudflare edge cache (zone ${CF_ZONE_ID})"
     local out
     out="$(curl -s --max-time 20 -X POST \

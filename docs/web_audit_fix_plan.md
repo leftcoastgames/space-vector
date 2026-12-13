@@ -74,10 +74,16 @@ transfer bytes, axe violations, the viewport rule. `--gate` compares against
   the one-hash assertion).
 
 ### Phase 3 — owner checklist (Cloudflare dashboard)
-www DNS + redirect rule; Browser Cache TTL → Respect Existing Headers;
-Brotli/zstd on; review challenge aggressiveness + WAF skip rule for
-link-preview bots; docs updates (`website_setup.md`, `solar_system.md`
-§11.1/§21, README).
+www DNS + redirect rule; Browser Cache TTL → Respect Existing Headers
+(done 2026-12-12); a Compression Rule for zstd on JS (done — the old Brotli
+toggle no longer exists; Rules → Compression Rules, verified
+`content-encoding: zstd`); the HTML Cache Rule (done — `cf-cache-status:
+HIT`); review challenge aggressiveness + WAF skip rule for link-preview bots
+(Bot Fight Mode still on at the time of writing — it injects the per-page
+`jsd` script); docs updates (`website_setup.md`, `solar_system.md`
+§11.1/§21, README). robots.txt needs nothing: AI Crawl Control's Bot
+Preference Sync PREPENDS its managed block to the origin file, so the
+generated Sitemap lines are served alongside Cloudflare's AI policy.
 
 ## Gates after each phase
 `npm run typecheck` → `npm run build` → `npm run smoke` → `embedtest` →
