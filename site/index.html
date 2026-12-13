@@ -4,6 +4,15 @@
   <meta charset="utf-8">
   <title>Left Coast Games</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Left Coast Games — free browser arcade games: PeriLune, Platinum Belt, Numero, Point Defense and Phix. No ads, no accounts.">
+  <link rel="canonical" href="https://dunaway.io/list/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Left Coast Games">
+  <meta property="og:title" content="Left Coast Games">
+  <meta property="og:description" content="Free browser arcade games: PeriLune, Platinum Belt, Numero, Point Defense, Phix. No ads, no accounts.">
+  <meta property="og:url" content="https://dunaway.io/list/">
+  <meta property="og:image" content="https://dunaway.io/og.png">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <style>
@@ -39,6 +48,10 @@
       font-style: italic;
       min-height: 1.6em; /* Prevents layout shift while loading */
     }
+    /* the MOTD renders a RANDOM quote — a long one wraps to two lines and
+       pushed the whole grid down on every visit (measured shift 0.0097).
+       Two lines are always reserved, so any quote fits without moving. */
+    #motd { min-height: 3.2em; }
 
     /* --- Grid Layout --- */
     .grid {
@@ -105,6 +118,7 @@
   </style>
 </head>
 <body>
+  <main>
   <header>
     <h1>Left Coast Games</h1>
     <!-- The ID is where the JS will inject the message -->
@@ -160,8 +174,10 @@
   <script>
     async function loadMOTD() {
       try {
-        // We append a timestamp so the browser never caches the text file
-        const response = await fetch('motd.txt?t=' + Date.now());
+        // plain fetch: the origin answers no-cache + ETag (304s are cheap)
+        // and the edge keeps motd.txt for an hour (hub/nginx.conf) — the old
+        // ?t=Date.now() cache-buster made the file uncacheable everywhere
+        const response = await fetch('motd.txt');
         const text = await response.text();
 
         // Split by new lines and filter out any empty lines
@@ -181,5 +197,6 @@
     // Run the function when the script loads
     loadMOTD();
   </script>
+</main>
 </body>
 </html>
