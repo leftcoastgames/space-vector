@@ -22,7 +22,14 @@
 import { HUB_URL } from './games.mjs';
 
 const SHELL_CSS = `  html, body { margin: 0; padding: 0; height: 100%; background: var(--sv-bg, #050a10);
-               overflow: hidden; font-family: 'Courier New', Courier, monospace; touch-action: none; }
+               overflow: hidden; font-family: 'Courier New', Courier, monospace; }
+  /* the game surface opts out of browser gestures (pinch/double-tap would
+     fight the controls) — the PAGE itself stays zoomable (the viewport meta
+     no longer locks it; WCAG 1.4.4). The pad sets its own touch-action. */
+  [data-sv-root], [data-sv-root] canvas { touch-action: none; }
+  /* the visually-hidden page heading (axe: every page needs a real h1) */
+  .sv-vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+           overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   #page { height: 100%; display: flex; flex-direction: column; align-items: center;
           justify-content: center; gap: 6px; }
   #loading-screen { position: fixed; inset: 0; background: var(--sv-bg, #050a10); z-index: 90;
@@ -121,6 +128,42 @@ function parseFragment(game, fragment) {
 }
 
 /**
+ * The SEO/metadata block, rendered from the ONE table (tools/games.mjs —
+ * `description` per game) plus the game's own <title>. og.png is a committed
+ * 1200x630 screenshot (tools/ogshots.mjs regenerates it).
+ */
+function headMeta(game, title) {
+    const url = `${game.url}/`;
+    const desc = game.description ?? `${title} — a free browser arcade game from Left Coast Games.`;
+    const ld = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'VideoGame',
+        name: title,
+        description: desc,
+        url,
+        image: `${url}og.png`,
+        genre: 'Arcade',
+        gamePlatform: 'Web browser',
+        applicationCategory: 'Game',
+        operatingSystem: 'Any',
+        playMode: 'SinglePlayer',
+        publisher: { '@type': 'Organization', name: 'Left Coast Games' },
+    });
+    return `<meta name="description" content="${desc}">
+<link rel="canonical" href="${url}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Left Coast Games">
+<meta property="og:title" content="${title} — Left Coast Games">
+<meta property="og:description" content="${desc}">
+<meta property="og:url" content="${url}">
+<meta property="og:image" content="${url}og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script type="application/ld+json">${ld}</script>`;
+}
+
+/**
  * Renders deploy/<remote>/index.html for one game.
  * `game` is the games.mjs entry ({ dir, entry }), `fragment` the raw text of
  * <game>/page.html.
@@ -132,24 +175,31 @@ export function renderPage(game, fragment) {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${f.title}</title>
+${headMeta(game, f.title)}
 <style>
 ${SHELL_CSS}</style>
 ${f.styles ? `<style>\n${f.styles}\n</style>\n` : ''}<script src="sv-embed.js"></script>
-<script src="phaser4.min.js"></script>
+<script src="phaser4.min.js" defer></script>
+<!-- the module entry lives in <head>: module scripts are deferred, so it is
+     fetched in PARALLEL with the deferred phaser4.min.js instead of after it
+     (build.mjs adds the modulepreload links for the whole graph) -->
+<script type="module" src="${game.entry}"></script>
 </head>
 <body ${f.attrs} data-sv-pauseable data-sv-home="${HUB_URL}">
+<main>
+<h1 class="sv-vh">${f.title} — Left Coast Games</h1>
 ${f.markup}
 <div id="loading-screen">
   <div id="loadbar-container"><div id="loadbar"></div></div>
   <div id="loadtext">${f.loadingText}</div>
 </div>
 <div id="fatal" data-sv-fatal></div>
+</main>
 <script>
 ${SHELL_JS}</script>
-${scripts ? scripts + '\n' : ''}<script type="module" src="${game.entry}"></script>
-</body>
+${scripts ? scripts + '\n' : ''}</body>
 </html>
 `;
 }

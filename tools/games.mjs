@@ -11,13 +11,34 @@
 //            (tools/page.mjs)
 
 export const GAMES = [
-    { dir: 'phix',         remote: 'phix',         container: 'phix-web',         url: 'https://phix.dunaway.io', entry: 'phix.js' },
-    { dir: 'pointdefense', remote: 'pointdefense', container: 'pointdefense-web', url: 'https://pdef.dunaway.io', entry: 'pointdefense.js' },
-    { dir: 'perilune',     remote: 'lunarpatrol',  container: 'lunp-web',         url: 'https://lunp.dunaway.io', entry: 'perilune.js' },
-    { dir: 'platinumbelt', remote: 'platinumbelt', container: 'cola-web',         url: 'https://cola.dunaway.io', entry: 'collisteroids.js' },
-    { dir: 'regolith',     remote: 'regolith',     container: 'rego-web',         url: 'https://rego.dunaway.io', entry: 'regolith.js' },
-    { dir: 'hivestrike',   remote: 'hivestrike',   container: 'hist-web',         url: 'https://hist.dunaway.io', entry: 'hivestrike.js' },
-    { dir: 'hub',          remote: 'hub',          container: 'hub-web',          url: 'https://dunaway.io', entry: 'hub.js' },
+    {
+        dir: 'phix', name: 'Phix', remote: 'phix', container: 'phix-web', url: 'https://phix.dunaway.io', entry: 'phix.js',
+        description: 'Clear stage after stage in a neon vector arcade — Phix, a free browser game. No ads, no accounts.',
+    },
+    {
+        dir: 'pointdefense', name: 'Point Defense', remote: 'pointdefense', container: 'pointdefense-web', url: 'https://pdef.dunaway.io', entry: 'pointdefense.js',
+        description: 'One turret, endless waves — hold the line in Point Defense, a free browser arcade shooter. No ads, no accounts.',
+    },
+    {
+        dir: 'perilune', name: 'PeriLune', remote: 'lunarpatrol', container: 'lunp-web', url: 'https://lunp.dunaway.io', entry: 'perilune.js',
+        description: 'Pilot a lunar lander across the ridges of PeriLune — haul pods, dodge the flock, survive the waves. A free browser arcade game.',
+    },
+    {
+        dir: 'platinumbelt', name: 'Platinum Belt', remote: 'platinumbelt', container: 'cola-web', url: 'https://cola.dunaway.io', entry: 'collisteroids.js',
+        description: 'Mine a spinning asteroid belt — rotate, thrust, grapple the platinum ore and dodge the rocks in Platinum Belt, a free browser arcade game.',
+    },
+    {
+        dir: 'regolith', name: 'Regolith', remote: 'regolith', container: 'rego-web', url: 'https://rego.dunaway.io', entry: 'regolith.js',
+        description: 'Touch down, drill the regolith and haul the ore home in Regolith, a free browser arcade lander. No ads, no accounts.',
+    },
+    {
+        dir: 'hivestrike', name: 'Hive Strike', remote: 'hivestrike', container: 'hist-web', url: 'https://hist.dunaway.io', entry: 'hivestrike.js',
+        description: 'Strike the hive and find the weak points in Hive Strike, a free browser arcade shooter. No ads, no accounts.',
+    },
+    {
+        dir: 'hub', name: 'Left Coast Games — Solar System', remote: 'hub', container: 'hub-web', url: 'https://dunaway.io', entry: 'hub.js',
+        description: 'Fly a ship through a living solar system of arcade cabinets — the Left Coast Games hub. Free browser arcade games.',
+    },
 ];
 
 /** Where a standalone game's QUIT (pause menu) returns to — the hub front door. */
