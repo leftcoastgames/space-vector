@@ -8,14 +8,14 @@ SPACE_VECTOR, a single game built from these arcade cabinets
 
 | Folder | Game | Local (after `./serve.sh`) | Public |
 |---|---|---|---|
-| `phix/` | Phix | http://localhost:8000/phix/ | https://phix.dunaway.io |
-| `pointdefense/` | Point Defense | http://localhost:8000/pointdefense/ | https://pdef.dunaway.io |
-| `perilune/` | PeriLune | http://localhost:8000/lunarpatrol/ (ships as `lunarpatrol`) | https://lunp.dunaway.io (live, unlisted) |
-| `platinumbelt/` | Platinum Belt | http://localhost:8000/platinumbelt/ | https://cola.dunaway.io (live, unlisted) |
-| `regolith/` | Regolith | http://localhost:8000/regolith/ | https://rego.dunaway.io (live, unlisted) |
-| `hivestrike/` | Hive Strike | http://localhost:8000/hivestrike/ | https://hist.dunaway.io (live, unlisted) |
+| `games/phix/` | Phix | http://localhost:8000/phix/ | https://phix.dunaway.io |
+| `games/pointdefense/` | Point Defense | http://localhost:8000/pointdefense/ | https://pdef.dunaway.io |
+| `games/perilune/` | PeriLune | http://localhost:8000/lunarpatrol/ (ships as `lunarpatrol`) | https://lunp.dunaway.io (live, unlisted) |
+| `games/platinumbelt/` | Platinum Belt | http://localhost:8000/platinumbelt/ | https://cola.dunaway.io (live, unlisted) |
+| `games/regolith/` | Regolith | http://localhost:8000/regolith/ | https://rego.dunaway.io (live, unlisted) |
+| `games/hivestrike/` | Hive Strike | http://localhost:8000/hivestrike/ | https://hist.dunaway.io (live, unlisted) |
 | `site/` | Landing page | http://localhost:8000/ | https://dunaway.io |
-| `hub/` | **SOLAR SYSTEM — the hub** | http://localhost:8000/hub/ | https://dunaway.io (deploy: `./deploy.sh hub`; the list site serves as `/list/`) |
+| `games/hub/` | **SOLAR SYSTEM — the hub** | http://localhost:8000/hub/ | https://dunaway.io (deploy: `./deploy.sh hub`; the list site serves as `/list/`) |
 
 "Live, unlisted" = deployed at its public URL but not on the landing page yet.
 Tiles are added one at a time as games get code-locked: uncomment its cell in

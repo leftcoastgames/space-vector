@@ -26,7 +26,7 @@ import { remoteOf } from './games.mjs';
 
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..');
-const GAMES = ['platinumbelt', 'perilune', 'phix', 'pointdefense', 'regolith', 'hivestrike', 'hub'];
+const GAMES = ['games/platinumbelt', 'games/perilune', 'games/phix', 'games/pointdefense', 'games/regolith', 'games/hivestrike', 'games/hub'];
 
 let games = GAMES.slice();
 let port = 8000;

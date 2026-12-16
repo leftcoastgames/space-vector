@@ -104,7 +104,8 @@ function parseFragment(game, fragment) {
     const attrs = bodyOpen[1];
     const gameAttr = attrs.match(/data-sv-game="([^"]*)"/);
     if (!gameAttr) fail(game, 'fragment <body> lacks data-sv-game');
-    if (gameAttr[1] !== game) fail(game, `fragment declares data-sv-game="${gameAttr[1]}", expected "${game}"`);
+    const gameId = game.split('/').pop();   // the game identity — dir may carry a games/ prefix
+    if (gameAttr[1] !== gameId) fail(game, `fragment declares data-sv-game="${gameAttr[1]}", expected "${gameId}"`);
     if (/\bid="fatal"\b|\bdata-sv-fatal\b|\bid="loading-screen"\b/.test(fragment)) {
         fail(game, 'fragment hand-rolls the fatal/loading overlay — the shell owns them');
     }

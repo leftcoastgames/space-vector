@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..');
-const ALL_GAMES = ['phix', 'pointdefense', 'platinumbelt', 'perilune', 'regolith', 'hivestrike'];
+const ALL_GAMES = ['games/phix', 'games/pointdefense', 'games/platinumbelt', 'games/perilune', 'games/regolith', 'games/hivestrike'];
 
 let games = ALL_GAMES;
 let verbose = false;

@@ -1,6 +1,9 @@
 # the deploy target — server info stays on this machine, never in the repo
 deploy.local.json
 
+# secrets never enter the repo (universal secret law)
+.env
+
 # verification kit dependencies (reproducible from tools/package-lock.json)
 tools/node_modules/
 # TypeScript build dependencies (root of the tree)

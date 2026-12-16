@@ -1,12 +1,12 @@
 {
-    // Compiles the .ts modules in this folder to deploy/platinumbelt/ — the staged,
-    // git-ignored mirror of server:~/opt/web/platinumbelt/ that deploy.sh rsyncs.
+    // Compiles the .ts modules in this folder to deploy/hivestrike/ — the staged,
+    // git-ignored mirror of server:~/opt/web/hivestrike/ that deploy.sh rsyncs.
     // tools/build.mjs also copies the runtime assets (index.html,
     // phaser4.min.js, *.mp3) there; shared options live in tsconfig.base.json.
-    "extends": "../tsconfig.base.json",
+    "extends": "../../tsconfig.base.json",
     "compilerOptions": {
         "rootDir": ".",
-        "outDir": "../deploy/platinumbelt"
+        "outDir": "../../deploy/hivestrike"
     },
     // outDir is outside this folder, so TypeScript's default "exclude
     // outDir" is harmless; only the include list matters here.

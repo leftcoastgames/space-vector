@@ -43,7 +43,7 @@ for (let i = 2; i < process.argv.length; i++) {
     const a = process.argv[i];
     if (a === '--games') {
         const want = process.argv[++i].split(',');
-        games = want.map((d) => { if (!GAMES.some((g) => g.dir === d)) { console.error(`build: unknown game ${d}`); process.exit(2); } return d; });
+        games = want.map((d) => { if (!GAMES.some((g) => g.dir === d || g.dir === 'games/' + d)) { console.error(`build: unknown game ${d}`); process.exit(2); } return d; });
     }
     else { console.error(`build: unknown arg ${a}`); process.exit(2); }
 }
@@ -140,7 +140,7 @@ function stampGamesLD(outDir) {
     if (!existsSync(htmlPath)) return;
     const html = readFileSync(htmlPath, 'utf8');
     if (!html.includes('id="sv-games-ld"')) return;
-    const games = GAMES.filter((g) => g.dir !== 'hub');
+    const games = GAMES.filter((g) => g.dir !== 'games/hub');
     const items = games.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.name, url: `${g.url}/` }));
     items.push({ '@type': 'ListItem', position: items.length + 1, name: 'Numero', url: 'https://bj21.dunaway.io/' });
     const ld = JSON.stringify({ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Left Coast Games', itemListElement: items });
@@ -219,12 +219,12 @@ for (const dir of games) {
     // every game but the hub renders its entry page from its fragment —
     // a hand-rolled index.html would reintroduce the drift the shell kills
     const pageFragment = join(srcDir, 'page.html');
-    if (dir !== 'hub' && !existsSync(pageFragment)) {
+    if (dir !== 'games/hub' && !existsSync(pageFragment)) {
         console.error(`build: ${dir}/page.html missing — every game renders its page from a fragment (tools/page.mjs)`);
         failed++;
         continue;
     }
-    if (dir !== 'hub' && existsSync(join(srcDir, 'index.html'))) {
+    if (dir !== 'games/hub' && existsSync(join(srcDir, 'index.html'))) {
         console.error(`build: ${dir}/index.html must not exist — move it to page.html (the fragment; tools/page.mjs owns the shell)`);
         failed++;
         continue;
@@ -245,7 +245,7 @@ for (const dir of games) {
         const p = join(srcDir, f);
         // the hub's nginx.conf ships via deploy/hub-nginx (the container's
         // conf.d mount) — never inside the publicly served html root
-        if ((dir === 'hub' && f === 'nginx.conf') || isBuildInput(f) || !statSync(p).isFile()) continue;
+        if ((dir === 'games/hub' && f === 'nginx.conf') || isBuildInput(f) || !statSync(p).isFile()) continue;
         copyFileSync(p, join(outDir, f));
         assets++;
     }
@@ -265,7 +265,7 @@ for (const dir of games) {
     // the entry page is RENDERED, not copied: tools/page.mjs wraps the game's
     // page.html fragment in the shared shell (loading overlay, fatal panel,
     // watchdog, HUD bridge). The hub keeps its own bespoke index.html.
-    if (dir !== 'hub') {
+    if (dir !== 'games/hub') {
         const g = GAMES.find((x) => x.dir === dir);
         writeFileSync(join(outDir, 'index.html'), renderPage(g, readFileSync(pageFragment, 'utf8')));
         assets++;
@@ -330,7 +330,7 @@ if (failed === 0 && games.length === GAMES.length) {
     const nginxOut = join(DEPLOY, 'hub-nginx');
     rmSync(nginxOut, { recursive: true, force: true });
     mkdirSync(nginxOut, { recursive: true });
-    copyFileSync(join(ROOT, 'hub', 'nginx.conf'), join(nginxOut, 'default.conf'));
+    copyFileSync(join(ROOT, 'games/hub', 'nginx.conf'), join(nginxOut, 'default.conf'));
     console.log('deploy/hub-nginx     1 file     (hub/nginx.conf -> default.conf)');
 }
 
@@ -353,7 +353,7 @@ if (failed === 0 && games.length === GAMES.length) {
 if (failed === 0 && games.length === GAMES.length) {
     const xml = (urls) => `<?xml version="1.0" encoding="UTF-8"?>\n<!-- "Coming soon" titles (not yet live) are intentionally not listed. -->\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`;
     const robots = (sitemapUrl) => `User-agent: *\nAllow: /\n\nSitemap: ${sitemapUrl}\n`;
-    const gameUrls = GAMES.filter((g) => g.dir !== 'hub').map((g) => `${g.url}/`);
+    const gameUrls = GAMES.filter((g) => g.dir !== 'games/hub').map((g) => `${g.url}/`);
     // Numero (bj21) is live and listed on the plain site; it ships from the
     // server only, so its URL is pinned here beside the table.
     const hubUrls = ['https://dunaway.io/', 'https://dunaway.io/list/', 'https://dunaway.io/list/terms.html', 'https://dunaway.io/list/privacy.html', ...gameUrls, 'https://bj21.dunaway.io/'];

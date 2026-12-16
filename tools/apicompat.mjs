@@ -16,7 +16,7 @@ import { remoteOf } from './games.mjs';
 const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..');
 
-const ALL_GAMES = ['platinumbelt', 'perilune', 'phix', 'pointdefense', 'regolith', 'hivestrike'];
+const ALL_GAMES = ['games/platinumbelt', 'games/perilune', 'games/phix', 'games/pointdefense', 'games/regolith', 'games/hivestrike'];
 
 let bundle = 'phaser4.min.js';
 let games = ALL_GAMES;
@@ -26,7 +26,7 @@ for (let i = 2; i < process.argv.length; i++) {
     else if (a === '--games') games = process.argv[++i].split(',');
 }
 
-const bundlePath = join(ROOT, 'phix', bundle);   // all bundles are identical copies
+const bundlePath = join(ROOT, 'games/phix', bundle);   // all bundles are identical copies
 if (!existsSync(bundlePath)) {
     console.error(`apicompat: bundle not found: ${bundlePath}`);
     process.exit(2);

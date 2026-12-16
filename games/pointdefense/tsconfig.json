@@ -3,10 +3,10 @@
     // git-ignored mirror of server:~/opt/web/pointdefense/ that deploy.sh rsyncs.
     // tools/build.mjs also copies the runtime assets (index.html,
     // phaser4.min.js, *.mp3) there; shared options live in tsconfig.base.json.
-    "extends": "../tsconfig.base.json",
+    "extends": "../../tsconfig.base.json",
     "compilerOptions": {
         "rootDir": ".",
-        "outDir": "../deploy/pointdefense"
+        "outDir": "../../deploy/pointdefense"
     },
     // outDir is outside this folder, so TypeScript's default "exclude
     // outDir" is harmless; only the include list matters here.

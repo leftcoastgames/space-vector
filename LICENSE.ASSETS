@@ -1,0 +1,20 @@
+# LICENSE.ASSETS — SPACE_VECTOR
+
+## Original assets by Corey Dunaway — CC BY-SA 4.0
+
+Game art, the site design, and the Solar System hub visuals authored for
+SPACE_VECTOR are licensed under the Creative Commons Attribution-ShareAlike
+4.0 International license.
+Full text: https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+## Third-party assets — their own licenses (NOT covered by the GPL or CC BY-SA)
+
+| Asset | Author | License | Location |
+|:---|:---|:---|:---|
+| "Lunar Joyride (8-Bit), v0.8" | FoxSynergy (opengameart.org) | CC-BY 3.0 | `games/perilune/lunar-joyride.mp3` (+ Opus re-encode) |
+
+## Engine & libraries
+
+| Dependency | License |
+|:---|:---|
+| Phaser | MIT (npm dependency; `phaser4.min.js` vendored per game) |
