@@ -4,3 +4,5 @@
 *.glb binary
 *.blend binary
 *.tar.gz binary
+
+# Normalize EOL for all files that Git considers text files.
