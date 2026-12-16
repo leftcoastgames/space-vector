@@ -68,3 +68,8 @@ npm ci && npm run build # install toolchain, stage deploy/ (the build output)
 - New games: add ONE row to `GAMES` in `tools/games.mjs`, author its
   `page.html`, deploy, then add the public hostname in the Cloudflare
   dashboard. Full checklist in `docs/website_setup.md`.
+
+## License
+
+Code: GPL-3.0-or-later (`LICENSE`). Self-made art and text:
+CC-BY-SA-4.0 (`LICENSE.ASSETS`).
