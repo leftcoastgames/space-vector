@@ -10,7 +10,7 @@ on:
 
 jobs:
   check:
-    name: check (typecheck + build)
+    name: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -19,8 +19,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
+      - run: npm run check
 
   secrets:
     uses: leftcoastgames/standards/.github/workflows/secrets-scan.yml@main

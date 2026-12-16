@@ -2,6 +2,9 @@
   "name": "space-vector",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "description": "SPACE_VECTOR arcade: TypeScript sources and build scripts for the six Phaser 4 games",
   "scripts": {
     "build": "node tools/build.mjs",
@@ -16,7 +19,8 @@
     "pb:outlinetest": "node tools/outlinetest.mjs",
     "pb:seamtest": "node tools/seamtest.mjs",
     "pb:pgmleaktest": "node tools/pgmleaktest.mjs",
-    "stdtest": "node tools/hub-devkit/harness/standardizetest.mjs"
+    "stdtest": "node tools/hub-devkit/harness/standardizetest.mjs",
+    "check": "npm run typecheck && npm run audit && npm run build"
   },
   "devDependencies": {
     "phaser": "4.2.1",

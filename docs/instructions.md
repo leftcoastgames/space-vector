@@ -1,6 +1,8 @@
-# instructions.md — Agent Rules for SPACE_VECTOR
+# instructions.md — Agent Rules for space-vector
 
 **mode: archive**
+
+class: game
 
 The universal law lives in `AGENTS.md` (the shared standards file this repo
 symlinks): boot order, comment law, the gate, the deploy ritual, secret
