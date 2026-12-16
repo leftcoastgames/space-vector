@@ -28,49 +28,41 @@ set -euo pipefail
 LOCAL_ROOT="$(cd "$(dirname "$0")" && pwd)"
 SITE_URL="https://dunaway.io"
 
-# Per-machine deploy target: defaults below, overridden by the git-ignored
-# deploy.local.json — same pattern as the blackjacko repo (server info lives
-# on this machine, never in the repo). Missing file = defaults.
+# The ritual plumbing is a library: config resolution, the announce (git rev
+# + dirty truth), the gitleaks precheck, the rsync ship, the verify, the
+# Cloudflare purge. Transport stays local below — it carries the dry-run mode.
+LIB="$(git -C "$LOCAL_ROOT" rev-parse --show-toplevel 2>/dev/null)/../../standards/deploy/deploy-lib.sh"
+if [ ! -f "$LIB" ]; then
+  echo "ERROR: the standards tree is not beside this repo." >&2
+  echo "       clone the projects tree, or vendor deploy-lib.sh here." >&2
+  exit 1
+fi
+# shellcheck source=../../standards/deploy/deploy-lib.sh
+. "$LIB"
+
+# Per-machine deploy target: resolved via standards/deploy/deploy-lib.sh —
+# repo-local deploy.local.json first, the machine-shared file second (the
+# space-vector key: host, remoteWeb, remoteWebAbs + optional cfApiToken /
+# cfZoneId). No config anywhere = the built-in defaults below.
 HOST=server                            # ssh alias, see ~/.ssh/config
 REMOTE_WEB='~/opt/web'                 # remote parent folder (rsync target)
 REMOTE_WEB_ABS='~/opt/web' # same path, absolute (docker -v can't use ~)
-if [ -f "$LOCAL_ROOT/deploy.local.json" ]; then
-  if ! cfg="$(node -e '
-    const fs = require("fs");
-    let c;
-    try { c = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); }
-    catch { console.error("deploy.local.json is not valid JSON."); process.exit(1); }
-    for (const k of ["host", "remoteWeb", "remoteWebAbs"]) {
-      if (typeof c[k] !== "string" || !c[k]) {
-        console.error("deploy.local.json has no \"" + k + "\" — see deploy.local.example.json.");
-        process.exit(1);
-      }
-    }
-    // optional Cloudflare purge keys appended (the edge may hold HTML for
-    // 60 s; a deploy purges it — see cf_purge). Server info stays local.
-    const parts = [c.host, c.remoteWeb, c.remoteWebAbs];
-    for (const k of ["cfApiToken", "cfZoneId"]) {
-      if (typeof c[k] === "string" && c[k]) parts.push(c[k]);
-    }
-    process.stdout.write(parts.join("\t"));
-  ' "$LOCAL_ROOT/deploy.local.json")"; then
-    echo "ERROR: deploy.local.json is broken — fix it or delete it (defaults apply without it)." >&2
-    exit 1
-  fi
-  IFS=$'\t' read -r HOST REMOTE_WEB REMOTE_WEB_ABS CF_API_TOKEN CF_ZONE_ID <<< "$cfg"
+if [ -f "$LOCAL_ROOT/deploy.local.json" ] || [ -f "${PROJECTS_SHARED:-$HOME/projects/shared}/deploy.local.json" ]; then
+  HOST="$(config_get space-vector host)"
+  REMOTE_WEB="$(config_get space-vector remoteWeb)"
+  REMOTE_WEB_ABS="$(config_get space-vector remoteWebAbs)"
 fi
+CF_API_TOKEN="$(config_get_opt space-vector cfApiToken)"
+CF_ZONE_ID="$(config_get_opt space-vector cfZoneId)"
 
-# Say what is being deployed, from git, before anything moves (the blackjacko
-# ritual). Tolerant of not being a repo: prints nothing there.
+# The ritual's front door — the library owns announce (git rev + dirty
+# truth) and the gitleaks precheck; this wrapper runs each once per run.
 ANNOUNCED=""
-git_announce() {
+deploy_announce() {
   if [ -n "$ANNOUNCED" ]; then return 0; fi
   ANNOUNCED=1
-  local head dirty
-  head="$(git -C "$LOCAL_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
-  if [ -z "$head" ]; then return 0; fi
-  dirty="$(git -C "$LOCAL_ROOT" status --porcelain 2>/dev/null || true)"
-  echo "==> deploying ${head}${dirty:+ (dirty tree — deploying anyway; the log deserves the truth)}"
+  announce
+  gitleaks_precheck
 }
 
 # local dir | remote dir | container name | public URL
@@ -86,28 +78,14 @@ fi
 
 DRY_RUN=""   # empty = real deploy; "1" = --dry-run (empty keeps ${DRY_RUN:+...} honest)
 
-# Cloudflare purge (optional): when deploy.local.json carries cfApiToken +
+# Cloudflare purge (optional): when the deploy config carries cfApiToken +
 # cfZoneId, purge the zone's cache after a deploy so the edge's short-lived
-# HTML copy (s-maxage=60, see the nginx confs) goes live instantly. Without
-# the keys this is a no-op and the edge copy simply ages out (<= 60 s).
-cf_purge() {
+# HTML copy (s-maxage=60, see the nginx confs) goes live instantly. The
+# library owns the purge; this wrapper keeps the dry-run guard.
+purge_edge() {
     if [ -n "$DRY_RUN" ]; then return 0; fi
-    if [ -z "${CF_API_TOKEN:-}" ] && [ -z "${CF_ZONE_ID:-}" ]; then return 0; fi
-    if [ -z "${CF_API_TOKEN:-}" ] || [ -z "${CF_ZONE_ID:-}" ]; then
-        echo "    note: Cloudflare purge skipped — deploy.local.json needs BOTH cfApiToken and cfZoneId" >&2
-        return 0
-    fi
-    echo "==> purging the Cloudflare edge cache (zone ${CF_ZONE_ID})"
-    local out
-    out="$(curl -s --max-time 20 -X POST \
-        "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/purge_cache" \
-        -H "Authorization: Bearer ${CF_API_TOKEN}" \
-        -H "Content-Type: application/json" \
-        --data '{"purge_everything":true}' || true)"
-    case "$out" in
-        *'"success":true'*) echo "    purged" ;;
-        *) echo "    WARN: purge did not report success: ${out:0:200}" >&2 ;;
-    esac
+    if [ -z "${CF_API_TOKEN:-}" ] || [ -z "${CF_ZONE_ID:-}" ]; then return 0; fi
+    cf_purge "$CF_API_TOKEN" "$CF_ZONE_ID"
 }
 if [ "${1:-}" = "--dry-run" ]; then
   DRY_RUN=1
@@ -136,7 +114,7 @@ ensure_built() {
 
 deploy_game() {
   local dir="$1" remote="$2" container="$3" url="$4"
-  git_announce
+  deploy_announce
   ensure_built
   if [ ! -d "${LOCAL_ROOT}/deploy/${remote}" ]; then
     echo "ERROR: no staged build: ${LOCAL_ROOT}/deploy/${remote} — run npm run build." >&2
@@ -206,11 +184,11 @@ deploy_game() {
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url" || true)"
   echo "    verify: ${url} returned ${code:-?} — check the page on the device you test with."
-  cf_purge
+  purge_edge
 }
 
 deploy_site() {
-  git_announce
+  deploy_announce
   ensure_built
   echo "==> deploy/site -> ${HOST}:${REMOTE_WEB}/site/"
   rsync -av --delete ${DRY_RUN:+--dry-run} --exclude '.*' \
@@ -228,7 +206,7 @@ deploy_site() {
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$SITE_URL" || true)"
   echo "    verify: ${SITE_URL} returned ${code:-?} — check the page on the device you test with."
-  cf_purge
+  purge_edge
 }
 
 # The SOLAR SYSTEM hub: dunaway.io/ + /list/ (the plain site — the fallback)
@@ -236,7 +214,7 @@ deploy_site() {
 # (hub/nginx.conf is the server block; hub-web mounts three things read-only:
 # the hub files, the conf.d dir, and the site as /srv/list).
 deploy_hub() {
-  git_announce
+  deploy_announce
   ensure_built
   echo "==> deploy/hub -> ${HOST}:${REMOTE_WEB}/hub/"
   rsync -av --delete ${DRY_RUN:+--dry-run} --exclude '.*' \
@@ -270,7 +248,7 @@ deploy_hub() {
   done
   echo "    Cloudflare: public hostname dunaway.io -> http://hub-web:80 (docs/website_setup.md section 4)."
   echo "    Rollback: point dunaway.io back at http://site — the old landing page container stays up."
-  cf_purge
+  purge_edge
 }
 
 print_map() {
