@@ -23,7 +23,7 @@
     "check": "npm run typecheck && npm run audit && npm run build"
   },
   "devDependencies": {
-    "phaser": "^4.2.1",
+    "phaser": "^4.3.0",
     "typescript": "^7.0.2"
   }
 }
