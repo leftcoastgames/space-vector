@@ -34,3 +34,15 @@ tools/**/results/*
 !tools/**/results/webcheck-baseline.json
 tools/**/snapshots/
 *.cpuprofile
+nohup.out
+*.log
+__pycache__/
+*.pyc
+.coverage
+.coverage.*
+coverage.xml
+playwright-report/
+test-results/
+axe-report/
+.vite/
+*.tsbuildinfo

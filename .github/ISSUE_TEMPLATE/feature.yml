@@ -1,0 +1,16 @@
+name: Feature request
+description: An idea or capability the fleet should have
+labels: [enhancement]
+body:
+  - type: textarea
+    id: pitch
+    attributes:
+      label: The pitch
+      description: What it does and why it matters — one paragraph.
+    validations:
+      required: true
+  - type: textarea
+    id: shape
+    attributes:
+      label: The shape
+      description: How it should work or look; acceptance criteria if you have them.

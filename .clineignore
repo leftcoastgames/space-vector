@@ -1,0 +1,16 @@
+# The universal .clineignore base — repos extend it for their stack.
+# (The agent reads this at session start; anything here is noise, not signal.)
+
+# Git internals — inspect history with git commands instead
+.git/
+
+# Installed dependencies — never useful as context
+node_modules/
+
+# Engine cache / generated artifacts
+.godot/
+__pycache__/
+
+# Build output — the sources are the context
+dist/
+target/
