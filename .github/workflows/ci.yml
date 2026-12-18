@@ -26,3 +26,6 @@ jobs:
 
   standards:
     uses: leftcoastgames/standards/.github/workflows/standards-check.yml@main
+
+  flow:
+    uses: leftcoastgames/standards/.github/workflows/flow-check.yml@main

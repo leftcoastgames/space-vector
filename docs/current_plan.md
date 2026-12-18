@@ -1,11 +1,10 @@
-# current_plan.md — SPACE_VECTOR
+# Current plan — retired
 
-No active plan — the arcade sits in the inactive lane. The roadmap lives
-in `docs/space-vector-design-doc.md` (the unified-game bible) and the
-tiles-unlock checklist in the README ("Live, unlisted" games).
+Activity lives in the issue tracker:
+https://github.com/leftcoastgames/space-vector/issues (`gh issue list` /
+`gh issue view`). The horizon lives in `docs/ROADMAP.md`.
 
-## In flight (2026-12-15)
+This file is kept as a stable pointer so old references land somewhere
+true. Never record activity here — open or update an issue instead
+(AGENTS.md §1/§6; ruled 2026-12-18).
 
-- The LCG standards adoption: the `games/<name>/` restructure (the
-  monorepo layout law), licensing, CI, the docs/ memory set, the identity
-  sweep.
