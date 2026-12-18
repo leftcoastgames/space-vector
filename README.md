@@ -16,6 +16,7 @@ SPACE_VECTOR, a single game built from these arcade cabinets
 | `games/hivestrike/` | Hive Strike | http://localhost:8000/hivestrike/ | https://hist.dunaway.io (live, unlisted) |
 | `site/` | Landing page | http://localhost:8000/ | https://dunaway.io |
 | `games/hub/` | **SOLAR SYSTEM — the hub** | http://localhost:8000/hub/ | https://dunaway.io (deploy: `./deploy.sh hub`; the list site serves as `/list/`) |
+| `games/encabulator/` | Encabulator Emulator | http://localhost:8000/encabulator/ | https://encb.dunaway.io (branch `feat/encabulator` — not merged/deployed yet) |
 
 "Live, unlisted" = deployed at its public URL but not on the landing page yet.
 Tiles are added one at a time as games get code-locked: uncomment its cell in

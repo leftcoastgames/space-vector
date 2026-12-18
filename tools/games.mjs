@@ -39,6 +39,10 @@ export const GAMES = [
         dir: 'games/hub', name: 'Left Coast Games — Solar System', remote: 'hub', container: 'hub-web', url: 'https://dunaway.io', entry: 'hub.js',
         description: 'Fly a ship through a living solar system of arcade cabinets — the Left Coast Games hub. Free browser arcade games.',
     },
+    {
+        dir: 'games/encabulator', name: 'Encabulator Emulator', remote: 'encabulator', container: 'encabulator-web', url: 'https://encb.dunaway.io', entry: 'encabulator.js',
+        description: 'Tune a living neural lattice onto the day\'s target fold at a docking-bay terminal — the Encabulator Emulator, a free browser puzzle. No ads, no accounts.',
+    },
 ];
 
 /** Where a standalone game's QUIT (pause menu) returns to — the hub front door. */

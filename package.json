@@ -8,8 +8,9 @@
   "description": "SPACE_VECTOR arcade: TypeScript sources and build scripts for the six Phaser 4 games",
   "scripts": {
     "build": "node tools/build.mjs",
-    "typecheck": "tsc -p games/phix/tsconfig.json --noEmit && tsc -p games/pointdefense/tsconfig.json --noEmit && tsc -p games/platinumbelt/tsconfig.json --noEmit && tsc -p games/perilune/tsconfig.json --noEmit && tsc -p games/regolith/tsconfig.json --noEmit && tsc -p games/hivestrike/tsconfig.json --noEmit && tsc -p games/hub/tsconfig.json --noEmit && tsc -p shared/tsconfig.json --noEmit",
+    "typecheck": "tsc -p games/phix/tsconfig.json --noEmit && tsc -p games/pointdefense/tsconfig.json --noEmit && tsc -p games/platinumbelt/tsconfig.json --noEmit && tsc -p games/perilune/tsconfig.json --noEmit && tsc -p games/regolith/tsconfig.json --noEmit && tsc -p games/hivestrike/tsconfig.json --noEmit && tsc -p games/hub/tsconfig.json --noEmit && tsc -p games/encabulator/tsconfig.json --noEmit && tsc -p shared/tsconfig.json --noEmit",
     "audit": "node tools/tsaudit.mjs",
+    "encab:test": "node tools/encabtest.mjs",
     "smoke": "node tools/smoke.mjs",
     "webcheck": "node tools/webcheck.mjs",
     "ogshots": "node tools/ogshots.mjs",
