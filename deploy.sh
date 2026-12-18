@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy macros: push games from this folder to the home lab (ssh alias: server).
 #
-# How publishing works (full picture in docs/website_setup.md):
+# How publishing works (full picture in docs/website-setup.md):
 #   0. npm run build stages deploy/ — the exact mirror of the SPACE_VECTOR
 #      part of ~/opt/web/ (deploy.sh runs it unless --no-build)
 #   1. rsync copies deploy/<remote dir>/ -> server:~/opt/web/<remote dir>/
@@ -246,7 +246,7 @@ deploy_hub() {
       exit 1
     fi
   done
-  echo "    Cloudflare: public hostname dunaway.io -> http://hub-web:80 (docs/website_setup.md section 4)."
+  echo "    Cloudflare: public hostname dunaway.io -> http://hub-web:80 (docs/website-setup.md section 4)."
   echo "    Rollback: point dunaway.io back at http://site — the old landing page container stays up."
   purge_edge
 }

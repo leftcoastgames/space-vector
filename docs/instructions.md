@@ -12,9 +12,9 @@ read-only plus housekeeping until the human revives it.
 
 ## Canon
 
-- `docs/SPACE_VECTOR_design_doc.md` — the design bible (the future unified
+- `docs/space-vector-design-doc.md` — the design bible (the future unified
   SPACE_VECTOR built from these cabinets).
-- `docs/website_setup.md` — the server/deploy contract (nginx, Cloudflare,
+- `docs/website-setup.md` — the server/deploy contract (nginx, Cloudflare,
   the home-lab topology).
 - `README.md` — the games table and the conventions (the rendered page
   shell, the `sv-core.ts` symlink law).
@@ -22,13 +22,12 @@ read-only plus housekeeping until the human revives it.
 ## The check verb
 
 ```sh
-npm ci
-npm run typecheck   # tsc across every game + shared
-npm run build       # stages deploy/ — the exact mirror of server:~/opt/web/
+npm run check       # typecheck every game + shared, then the audit + build
 ```
 
-CI runs typecheck + build; `./deploy.sh --dry-run <target>` is the deploy
-rehearsal (targets in `deploy.local.json` / `~/projects/shared/deploy.local.json`).
+CI runs the same verb; `./deploy.sh --dry-run <target>` is the deploy
+rehearsal (targets in `deploy.local.json` /
+`~/projects/shared/deploy.local.json`).
 
 ## Repo-specific laws
 

@@ -1,8 +1,8 @@
-# SPACE_VECTOR
+# space-vector
 
 Development home for the free web arcade — and the future unified
 SPACE_VECTOR, a single game built from these arcade cabinets
-(see `docs/SPACE_VECTOR_design_doc.md` for the design bible).
+(see `docs/space-vector-design-doc.md` for the design bible).
 
 ## The games
 
@@ -53,7 +53,7 @@ npm ci && npm run build # install toolchain, stage deploy/ (the build output)
   `tools/games.mjs`, the ONE table — `deploy.sh` and `serve.sh` read it too).
   `npm run typecheck` and `npm run audit` check without writing. Conventions
   and the list of differences from the JavaScript version:
-  `docs/typescript_port.md`.
+  `docs/typescript-port.md`.
 - `./deploy.sh <game>` builds, then rsyncs `deploy/<dir>/` to
   `server:~/opt/web/<dir>/` with `rsync --delete`; static updates go live
   instantly. The sources in `<game>/` are the source of truth — `deploy/` is
@@ -67,7 +67,7 @@ npm ci && npm run build # install toolchain, stage deploy/ (the build output)
   build fails if any `phaser4.min.js` copy ever drifts from the others.
 - New games: add ONE row to `GAMES` in `tools/games.mjs`, author its
   `page.html`, deploy, then add the public hostname in the Cloudflare
-  dashboard. Full checklist in `docs/website_setup.md`.
+  dashboard. Full checklist in `docs/website-setup.md`.
 
 ## License
 

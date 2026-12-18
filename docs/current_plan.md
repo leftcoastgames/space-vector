@@ -1,7 +1,7 @@
 # current_plan.md — SPACE_VECTOR
 
 No active plan — the arcade sits in the inactive lane. The roadmap lives
-in `docs/SPACE_VECTOR_design_doc.md` (the unified-game bible) and the
+in `docs/space-vector-design-doc.md` (the unified-game bible) and the
 tiles-unlock checklist in the README ("Live, unlisted" games).
 
 ## In flight (2026-12-15)

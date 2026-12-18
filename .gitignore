@@ -1,6 +1,15 @@
 # the deploy target — server info stays on this machine, never in the repo
 deploy.local.json
 
+# OS cruft
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# machine settings — never committed
+.vscode/settings.json
+
 # secrets never enter the repo (universal secret law)
 .env
 
