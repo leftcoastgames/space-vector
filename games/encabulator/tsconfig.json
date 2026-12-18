@@ -1,0 +1,14 @@
+{
+    // Compiles the .ts modules in this folder to deploy/encabulator/ — the staged,
+    // git-ignored mirror of server:~/opt/web/encabulator/ that deploy.sh rsyncs.
+    // tools/build.mjs also copies the runtime assets (page.html rendered into
+    // index.html, phaser4.min.js, og.png) there; shared options live in
+    // tsconfig.base.json.
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "rootDir": ".",
+        "outDir": "../../deploy/encabulator"
+    },
+    "include": ["*.ts"],
+    "exclude": []
+}
