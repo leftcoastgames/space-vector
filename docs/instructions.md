@@ -4,7 +4,7 @@
 
 class: game
 
-gates: tests on, map stub(#12), comments on, a11y stub(#11), credits stub(#13)
+gates: tests stub(#15), map stub(#12), comments on, a11y stub(#11), credits stub(#13)
 
 The universal law lives in `AGENTS.md` (the shared standards file this repo
 symlinks): boot order, comment law, the gate, the deploy ritual, secret
