@@ -4,6 +4,8 @@
 
 class: game
 
+gates: tests on, map stub(#12), comments on, a11y stub(#11), credits stub(#13)
+
 The universal law lives in `AGENTS.md` (the shared standards file this repo
 symlinks): boot order, comment law, the gate, the deploy ritual, secret
 law, memory duty, working agreements. This file adds the arcade's
@@ -22,7 +24,9 @@ read-only plus housekeeping until the human revives it.
 ## The check verb
 
 ```sh
-npm run check       # typecheck every game + shared, then the audit + build
+npm run check       # typecheck every game + shared, the audit, the
+                    # hub standardization harness, the platinumbelt
+                    # simtrace baseline, then the build
 ```
 
 CI runs the same verb; `./deploy.sh --dry-run <target>` is the deploy
