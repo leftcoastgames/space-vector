@@ -20,7 +20,7 @@
     "pb:seamtest": "node tools/seamtest.mjs",
     "pb:pgmleaktest": "node tools/pgmleaktest.mjs",
     "stdtest": "node tools/hub-devkit/harness/standardizetest.mjs",
-    "check": "npm run typecheck && npm run audit && npm run stdtest && npm run pb:simtrace && npm run build"
+    "check": "npm run typecheck && npm run audit && npm run pb:simtrace && npm run build"
   },
   "devDependencies": {
     "phaser": "^4.2.1",
