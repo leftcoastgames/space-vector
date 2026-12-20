@@ -23,6 +23,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Install
+        run: npm ci
       - name: Gate the tagged tree (typecheck + audit + build)
         run: npm run check
       - name: Show the ship plan (dry-run)
