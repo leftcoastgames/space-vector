@@ -46,17 +46,13 @@ jobs:
         run: |
           sha="$(git rev-parse --short HEAD)"
           fail=0
+          urls="$(node -e "import('./tools/games.mjs').then(m => { console.log([...m.GAMES.map(g => g.url)].join('\n')) })")"
           while IFS= read -r url; do
+            [ -z "$url" ] && continue
             code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -L "$url?v=$sha")"
             case "$code" in 200) echo "ok   $url" ;; *) echo "FAIL $url ($code)"; fail=1 ;; esac
-          done <<'URLS'
-          https://dunaway.io
-          https://phix.dunaway.io
-          https://pointdefense.dunaway.io
-          https://lunarpatrol.dunaway.io
-          https://platinumbelt.dunaway.io
-          https://regolith.dunaway.io
-          https://hivestrike.dunaway.io
+          done <<URLS
+          $urls
           URLS
           exit $fail
       - name: Release summary
