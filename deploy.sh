@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Deploy macros: push games from this folder to the home lab (ssh alias: server).
 #
+# RELEASE PATH (ruled 2026-12-19): tagged releases ship themselves —
+# release.yml runs on `git push <tag>` and mirrors deploy/ into the live
+# web root from the repo's own runner. This script is the MANUAL OVERRIDE:
+# rollbacks (`git checkout <older-tag> && npm run build && ./deploy.sh all`),
+# new-game container creation, and any out-of-band ship.
+#
 # How publishing works (full picture in docs/website-setup.md):
 #   0. npm run build stages deploy/ — the exact mirror of the SPACE_VECTOR
 #      part of ~/opt/web/ (deploy.sh runs it unless --no-build)
