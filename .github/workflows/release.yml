@@ -1,0 +1,68 @@
+# release.yml — the tagged release: check, build, ship to the live web root.
+#
+# The runner for this repo carries /srv/web (the compose bind mount of
+# ~/opt/web on the server — nginx serves it), so the copy IS the deploy.
+# Ruled 2026-12-19 (issue #23): releases are CI-driven, tag-triggered.
+# deploy.sh remains the manual override / rollback path.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: [self-hosted, linux, x64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Gate the tagged tree (typecheck + audit + build)
+        run: npm run check
+      - name: Show the ship plan (dry-run)
+        run: node tools/release_ship.mjs --dry-run
+      - name: Ship deploy/ into the live web root
+        run: node tools/release_ship.mjs
+      - name: Purge the Cloudflare edge (no-op when secrets are absent)
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+        run: |
+          if [ -n "$CF_API_TOKEN" ] && [ -n "$CF_ZONE_ID" ]; then
+            out="$(curl -s --max-time 20 -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/purge_cache" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"purge_everything":true}' || true)"
+            case "$out" in *'"success":true'*) echo "purged" ;; *) echo "WARN: purge did not report success" ;; esac
+          else
+            echo "no Cloudflare secrets — skipping the purge"
+          fi
+      - name: Verify every public URL serves
+        run: |
+          sha="$(git rev-parse --short HEAD)"
+          fail=0
+          while IFS= read -r url; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -L "$url?v=$sha")"
+            case "$code" in 200) echo "ok   $url" ;; *) echo "FAIL $url ($code)"; fail=1 ;; esac
+          done <<'URLS'
+          https://dunaway.io
+          https://phix.dunaway.io
+          https://pointdefense.dunaway.io
+          https://lunarpatrol.dunaway.io
+          https://platinumbelt.dunaway.io
+          https://regolith.dunaway.io
+          https://hivestrike.dunaway.io
+          URLS
+          exit $fail
+      - name: Release summary
+        run: |
+          {
+            echo "## Release ${{ github.ref_name }}"
+            echo ""
+            echo "- commit: \`${{ github.sha }}\`"
+            echo "- shipped: deploy/ → the live web root (8 remotes: 7 games + site)"
+            echo "- rollback: \`git checkout ${{ github.ref_name }}~1 && npm run build && ./deploy.sh all\`"
+          } >> "$GITHUB_STEP_SUMMARY"

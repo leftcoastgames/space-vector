@@ -33,6 +33,17 @@ CI runs the same verb; `./deploy.sh --dry-run <target>` is the deploy
 rehearsal (targets in `deploy.local.json` /
 `~/projects/shared/deploy.local.json`).
 
+## The release path
+
+**Tagged releases ship themselves** (ruled 2026-12-19): pushing an
+annotated `vX.Y.Z` tag runs `.github/workflows/release.yml` — the gate
+re-runs on the tagged tree, `tools/release_ship.mjs` mirrors `deploy/`
+into the live web root (`/srv/web` on the repo's own runner; the compose
+bind mount of `~/opt/web` — nginx serves it, so the copy IS the deploy),
+the Cloudflare edge purges, and every public URL is verified. The tag is
+the release atom; a plain main merge never deploys. `deploy.sh` remains
+the manual override (rollbacks, new-game container creation).
+
 ## Repo-specific laws
 
 - `games/<name>/` is the ONE table's source of truth
