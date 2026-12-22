@@ -50,9 +50,9 @@ unreachable from outside.
 
 ## 2. The server
 
-`ssh server` → `corey@lab-host` (Debian 13, kernel 6.12). The ssh
-config also has `unlock-server` (pre-boot Dropbear) and `gitea`
-(`lab-host:2222`). Docker works without sudo (user is in the docker group).
+`ssh server` — the operator's ssh alias for the lab host (per-machine
+config; the fleet's SSH law lives in the standards repo). The deploy user
+runs docker directly (no sudo in the deploy scripts).
 
 `~/opt/web/` layout:
 
@@ -131,7 +131,7 @@ lives on Cloudflare's side, not on the server). Snapshot:
 | # | Hostname | Destination | Notes |
 |---|---|---|---|
 | 1 | `dunaway.io` | `http://hub-web` | **the SOLAR SYSTEM hub** (was `http://site` — the plain site moved to `/list/`, served by hub-web from `~/opt/web/site`; rollback = point this rule back at `http://site`, the old container stays up) |
-| 2 | `git.dunaway.io` | `http://gitea:3000` | Gitea (git hosting) |
+| 2 | the gitea host (address in `shared/gitea.env`) | `http://gitea:3000` | Gitea (git hosting) |
 | 3 | `admin.dunaway.io` | `https://portainer:9443` | Portainer — speaks its own TLS |
 | 4 | `box.dunaway.io` | `http://box:8000` | box project |
 | 5 | `mail.dunaway.io` | `http://roundcube` | webmail |
