@@ -1,6 +1,8 @@
-// Window bridge for index.html (gameLoaded / showFatalError / updateStats),
-// the ?perf=1 hitch log, and the title-screen debug handle.
-
+/**
+ * page — the Platinum Belt page's window-bridge declarations.
+ * Produces: the Window additions (the HUD callback, the ?perf=1 hitch log) and the title-screen debug handle types.
+ * Consumes: the shared bridge declared once in ../shared/sv-core.ts, the running scene.
+ */
 import type { CollisteroidsScene } from './collisteroids.js';
 
 /**

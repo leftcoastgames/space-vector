@@ -1,4 +1,8 @@
-// Collisteroids - Rigid Bodies Module
+/**
+ * bodies — the rigid bodies: body-local occupancy grids (0 empty, 1-4 rock density, 8 platinum).
+ * Produces: RigidBody (cells, faults, platinum pieces, contours, torus wrap), the split/fragment builders and the asteroid/mote/ship factories.
+ * Consumes: the perf instruments, the scene's body list, the WORLD/WORLD_Y torus periods.
+ */
 // Every physical object is a body-local occupancy grid: each cell holds a
 // density value. 0 empty, 1..4 rock (brightness = density), 8 = platinum.
 // Bodies move/rotate as rigid aggregates about their center of mass;
@@ -105,6 +109,7 @@ export const WORLD_Y = 600;      // torus y-period (600 tall)
 
 // Douglas-Peucker for an open polyline (endpoints always kept).
 // eps is in grid units; comparisons use squared distances.
+/** Douglas-Peucker for an open polyline (endpoints always kept); eps in grid units. */
 function dpChain(pts: Vec[], eps: number): Vec[] {
     const n = pts.length;
     if (n <= 2) return pts;
@@ -140,6 +145,7 @@ function dpChain(pts: Vec[], eps: number): Vec[] {
 // closed-loop variant: anchor at vertex 0 and its farthest vertex, simplify
 // both halves. Collapses 1px damage staircases into clean diagonals —
 // a 1.5px stroke on a 1px staircase painted solid white bands otherwise.
+/** The closed-loop variant: anchors at vertex 0 + its farthest vertex and simplifies both halves (damage staircases become diagonals). */
 function dpLoop(pts: Vec[], eps: number): Vec[] {
     const n = pts.length;
     if (n <= 4) return pts;
@@ -157,6 +163,7 @@ function dpLoop(pts: Vec[], eps: number): Vec[] {
     return out.length > 2 ? out : pts;
 }
 
+/** Distance from a point to a segment. */
 function distToSeg(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
     let dx = bx - ax, dy = by - ay;
     let len2 = dx * dx + dy * dy;
@@ -166,6 +173,7 @@ function distToSeg(px: number, py: number, ax: number, ay: number, bx: number, b
     return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
+/** One physical object: a density grid moving rigidly about its center of mass on the field torus. */
 export class RigidBody {
     declare scene: CollisteroidsScene;
     declare id: number;
@@ -253,10 +261,12 @@ export class RigidBody {
     }
 
     idx(gx: number, gy: number): number { return gy * this.gw + gx; }
+    /** The density at (gx, gy); 0 outside the grid. */
     cell(gx: number, gy: number): number {
         if (gx < 0 || gy < 0 || gx >= this.gw || gy >= this.gh) return 0;
         return this.cells[gy * this.gw + gx];
     }
+    /** Writes a cell, maintaining rockCount and bumping the shape version. */
     setCell(gx: number, gy: number, v: number): void {
         if (gx < 0 || gy < 0 || gx >= this.gw || gy >= this.gh) return;
         let old = this.cells[gy * this.gw + gx];
@@ -278,13 +288,7 @@ export class RigidBody {
         }
     }
 
-    /**
-     * Ghost positions for drawing a body that straddles the torus seam: the
-     * body's own spot ([0, 0]) plus one entry per seam its bounding circle
-     * reaches, so a hull at an edge shows on both sides and the wrap stays
-     * unobservable. Every seam-ghost renderer reads this — one table, not five
-     * hand-rolled copies of the same ternary pair.
-     */
+    /** Ghost offsets for a body straddling the torus seam ([0,0] first) — one table for every seam-ghost renderer. */
     seamGhosts(): [number, number][] {
         const ox = this.x < this.wrapMin + this.boundR ? this.period : (this.x > this.wrapMax - this.boundR ? -this.period : 0);
         const oy = this.y < this.wrapMinY + this.boundR ? this.periodY : (this.y > this.wrapMaxY - this.boundR ? -this.periodY : 0);
@@ -296,12 +300,14 @@ export class RigidBody {
     }
 
 
+    /** Recomputes mass/COM/inertia/bounds (perf-instrumented). */
     recompute(): void {
         if (!PERF_ON) return this._recompute();
         const t0 = performance.now();
         this._recompute();
         perfAdd('recompute', performance.now() - t0);
     }
+    /** The recompute body: mass, rockCount, center of mass, inertia, bbox and bound radius. */
     _recompute(): void {
         this.massDirty = false;
         let m = 0, sx = 0, sy = 0;
@@ -346,16 +352,19 @@ export class RigidBody {
     }
 
     // world<->local transforms (local coords are cell centers at integer positions)
+    /** Local (cell centers) -> world, about the COM. */
     l2w(lx: number, ly: number): Vec {
         const c = Math.cos(this.angle), s = Math.sin(this.angle);
         const dx = lx - this.comLocal.x, dy = ly - this.comLocal.y;
         return { x: this.x + dx * c - dy * s, y: this.y + dx * s + dy * c };
     }
+    /** World -> local. */
     w2l(wx: number, wy: number): Vec {
         const c = Math.cos(this.angle), s = Math.sin(this.angle);
         const dx = wx - this.x, dy = wy - this.y;
         return { x: this.comLocal.x + dx * c + dy * s, y: this.comLocal.y - dx * s + dy * c };
     }
+    /** The density under a world point, testing ghost offsets near the seams. */
     cellAtWorld(wx: number, wy: number): number {
         let v = this._cat(wx, wy);
         if (v) return v;
@@ -369,15 +378,18 @@ export class RigidBody {
         }
         return v;
     }
+    /** The cell lookup at one offset (no ghosts). */
     _cat(wx: number, wy: number): number {
         let l = this.w2l(wx, wy);
         return this.cell(Math.round(l.x), Math.round(l.y));
     }
 
+    /** The velocity of the body material at a world point (linear + rotational). */
     velAt(wx: number, wy: number): Vec {
         let rx = wx - this.x, ry = wy - this.y;
         return { x: this.vx - this.av * ry, y: this.vy + this.av * rx };
     }
+    /** Applies a linear + angular impulse at a world point. */
     applyImpulse(ix: number, iy: number, atX: number, atY: number): void {
         this.vx += ix / this.mass; this.vy += iy / this.mass;
         let rx = atX - this.x, ry = atY - this.y;
@@ -385,9 +397,11 @@ export class RigidBody {
     }
 
     // ---- faults ----
+    /** The cross-product side of a local point against a fault line. */
     faultSide(f: Fault, lx: number, ly: number): number {
         return (f.bx - f.ax) * (ly - f.ay) - (f.by - f.ay) * (lx - f.ax);
     }
+    /** A fault's unit normal, rotated to world. */
     faultNormalWorld(f: Fault): Vec {
         let dx = f.bx - f.ax, dy = f.by - f.ay;
         let len = Math.hypot(dx, dy) || 1;
@@ -396,11 +410,7 @@ export class RigidBody {
         return { x: nx * c - ny * s, y: nx * s + ny * c };     // world normal
     }
 
-    // Extend a fault in both directions until it leaves the rock: returns
-    // [{x,y},{x,y}] world endpoints for edge-to-edge rendering.
-    // Memoized per fault until shapeVersion changes — drawReveals re-draws
-    // every revealed fault every frame for FAULT_REVEAL seconds, and the
-    // march is pure geometry that only changes when cells change.
+    /** A fault extended edge-to-edge (world endpoints), memoized per shapeVersion. */
     faultEdgePoints(f: Fault): FaultEdgePair {
         if (f._epVer !== this.shapeVersion) {
             let dx = f.bx - f.ax, dy = f.by - f.ay;
@@ -426,12 +436,14 @@ export class RigidBody {
         return [this.l2w(a.x, a.y), this.l2w(b.x, b.y)];
     }
 
+    /** Re-tags which platinum pieces are exposed (perf-instrumented). */
     computeExposure(): void {
         if (!PERF_ON) return this._computeExposure();
         const t0 = performance.now();
         this._computeExposure();
         perfAdd('exposure', performance.now() - t0);
     }
+    /** The exposure body: a piece is exposed when any neighbor cell is empty. */
     _computeExposure(): void {
         this.exposureDirty = false;
         for (let p of this.pgms) {
@@ -444,6 +456,7 @@ export class RigidBody {
         }
     }
 
+    /** Clears a piece's cells and removes it from the list. */
     removePgm(piece: PgmPiece): void {
         for (let c of piece.cells) this.setCell(c.x, c.y, 0);
         let i = this.pgms.indexOf(piece);
@@ -452,9 +465,7 @@ export class RigidBody {
 
     rockCellCount(): number { return this.rockCount; }
     hasPgm(): boolean { return this.pgms.length > 0; }
-    // count only pieces with at least one live grid cell: an entry whose cells
-    // were all destroyed (a husk) must never count toward the ore total, or
-    // availablePgm() sticks above zero and the wave can never clear
+    /** The grams of platinum with at least one live cell (husks never count). */
     pgmGrams(): number {
         let grams = 0;
         for (let p of this.pgms) {
@@ -465,13 +476,7 @@ export class RigidBody {
         return grams;
     }
 
-    // ---- vector outline (the scene's asteroid rendering) ----
-    // Boundary cell-edges chained into closed loops in body-local coordinates
-    // (cell centers are integers, so lattice corners sit at half-integers).
-    // Collinear runs merge to corner-only vertices. Loops classify by winding:
-    // outer boundaries come out clockwise-on-screen (positive signed area),
-    // hole boundaries (tunnels/craters) counterclockwise (negative). Cached
-    // per shapeVersion — rebuilt only when cells actually change.
+    /** The cached boundary loops (outers + holes), rebuilt only when shapeVersion changes. */
     computeContours(): Contours {
         if (this._contours && this._contourVersion === this.shapeVersion) return this._contours;
         if (!PERF_ON) return this._buildContours();
@@ -480,6 +485,7 @@ export class RigidBody {
         perfAdd('contours', performance.now() - t0);
         return c;
     }
+    /** The contour builder: directed boundary edges chained into winding-classified loops, staircase-simplified. */
     _buildContours(): Contours {
         // Straightforward per-rebuild trace: collect directed boundary edges
         // into a Map keyed by packed start corner (two edges CAN share a
@@ -582,6 +588,7 @@ export class RigidBody {
         return this._contours;
     }
 
+    /** Marks the body destroyed (outline.js's sweep reclaims its Graphics). */
     destroy(): void {
         if (this.destroyed) return;
         this.destroyed = true;
@@ -589,7 +596,7 @@ export class RigidBody {
         // per-frame sweep reclaims the Graphics once the body leaves the list
     }
 }
-// Split a body along a failed fault. Returns { children:[a,b], freedData:[mote spawn] } or null.
+/** Splits a body along a failed fault into two children; seam/hug platinum pops free as motes. */
 export function splitBody(scene: CollisteroidsScene, body: RigidBody, fault: Fault): SplitResult | null {
     if (body.rockCellCount() < 40) return null;
     fault.failed = true;
@@ -711,9 +718,7 @@ export function splitBody(scene: CollisteroidsScene, body: RigidBody, fault: Fau
     return { children: [a, b], freedData };
 }
 
-// Build a real body from an explicit cell list ({gx,gy,v} grid coords) at the
-// parent's transform. Shared by fault splits and explosion fragmentation so
-// both paths get identical positioning/fault inheritance.
+/** Builds a real body from an explicit cell list at the parent's transform, inheriting faults (splits + explosions share it). */
 export function buildComponentBody(scene: CollisteroidsScene, parent: RigidBody, cells: CellRec[], vx: number, vy: number, av: number): RigidBody {
     let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
     for (let c of cells) {
@@ -746,6 +751,7 @@ export function buildComponentBody(scene: CollisteroidsScene, parent: RigidBody,
 
 // ---- factories ----
 
+/** An asteroid: a jagged faceted polygon filled at density 1, with fault lines kept inside the blob. */
 export function makeAsteroid(scene: CollisteroidsScene, x: number, y: number, R: number, vx: number, vy: number, av: number): RigidBody {
     let gw = Math.ceil(R * 2 + 4), gh = gw;
     let body = new RigidBody(scene, gw, gh, x, y);
@@ -811,6 +817,7 @@ export function makeAsteroid(scene: CollisteroidsScene, x: number, y: number, R:
 }
 
 // Seed platinum tetrominoes adjacent to faults, with standoff from every fault.
+/** Seeds platinum tetrominoes adjacent to faults, with standoff from every fault. */
 export function seedPgm(body: RigidBody, count: number): number {
     let placed = 0;
     for (let n = 0; n < count; n++) {
@@ -874,8 +881,7 @@ export function seedPgm(body: RigidBody, count: number): number {
     return placed;
 }
 
-// Freed platinum piece becomes its own tiny body (seam splits, obliteration).
-// `pieceCells` keeps the original tetromino shape; omit it for a random one.
+/** A freed platinum piece as its own tiny body; `pieceCells` keeps the original shape, omitted = random. */
 export function makePgmMote(scene: CollisteroidsScene, worldX: number, worldY: number, vx: number, vy: number, pieceCells?: Vec[]): RigidBody {
     let cells: Vec[];
     if (pieceCells) {
@@ -896,9 +902,7 @@ export function makePgmMote(scene: CollisteroidsScene, worldX: number, worldY: n
     return body;
 }
 
-// Chunky platinum overlay: every exposed piece (rock faces and free motes)
-// renders its real tetromino shape at 4px per cell with a slow shimmer,
-// regardless of the 1px sim grid. Wrap-ghost aware like body sprites.
+/** The chunky platinum overlay: exposed pieces render their tetromino shape at 4px per cell with a slow shimmer (seam-ghost aware). */
 export function drawPgms(scene: CollisteroidsScene, gfx: Phaser.GameObjects.Graphics, t: number): void {
     gfx.clear();
     for (let body of scene.bodies) {
@@ -934,6 +938,7 @@ export const RCS_PORTS: number[][] = [
     [7, 2.25, 0.707, 0.707]       // nose-port, exhaust down-right
 ];
 
+/** The ship: the classic chevron rastered from SHIP_PTS, mass-compensated to ~350. */
 export function makeShip(scene: CollisteroidsScene, x: number, y: number): RigidBody {
     const PTS = SHIP_PTS;   // raster and wireframe share one table
     const inside = (pts: number[][], x: number, y: number): boolean => {

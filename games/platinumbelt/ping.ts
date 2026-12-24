@@ -1,4 +1,8 @@
-// Collisteroids - Geologist Ping
+/**
+ * ping — the geologist ping.
+ * Produces: PingSystem (the sweeping reveal ring) and drawReveals (the fault/platinum overlays with wrap-seam copies).
+ * Consumes: the bodies' reveal state (revealed/revealT/flash), the ship's position, PING/FAULT_REVEAL constants.
+ */
 // Faults and buried platinum are invisible until pinged. The ring sweeps
 // outward from the ship, flaring cyan faults and orange platinum; faults
 // stay bright at the ping then fade out over FAULT_REVEAL seconds, while
@@ -16,6 +20,7 @@ export const PING = {
 
 export const FAULT_REVEAL = 30;   // seconds a fault stays visible after a ping
 
+/** The reveal ring: cooldown-gated sweep from the ship that flashes every body it crosses. */
 export class PingSystem {
     declare scene: CollisteroidsScene;
     declare r: number;
@@ -35,6 +40,7 @@ export class PingSystem {
         this.gfx = scene.add.graphics().setDepth(9);
     }
 
+    /** Starts a sweep if cooled down; resets every body's pingPassed flag. */
     tryPing(): boolean {
         let scene = this.scene;
         if (this.cooldown > 0 || this.active) return false;
@@ -50,6 +56,7 @@ export class PingSystem {
         return true;
     }
 
+    /** Ages the cooldown/reveal timers, advances the ring and reveals the bodies it passes. */
     update(dt: number): void {
         if (this.cooldown > 0) this.cooldown -= dt;
         for (let b of this.scene.bodies) {
@@ -72,6 +79,7 @@ export class PingSystem {
         this.draw();
     }
 
+    /** Draws the double cyan ring, fading with radius. */
     draw(): void {
         let g = this.gfx;
         g.clear();
@@ -86,11 +94,7 @@ export class PingSystem {
 // Per-frame reveal drawing: bright flash right after a ping, faint ghost after.
 // Lines paint ON TOP of the rock sprites (revealGfx depth > body depth); bodies
 // straddling a wrap seam also draw translated copies so reveals never clip.
-// Per-frame reveal drawing: bright flash right after a ping; faults stay
-// bright, then fade out over FAULT_REVEAL seconds; platinum keeps a faint
-// ghost memory (inherited by fragments). Lines paint ON TOP of the rock
-// sprites; bodies straddling a wrap seam also draw translated copies.
-
+/** Per-frame reveal overlays: cyan faults and orange platinum, bright at the ping then fading; seam-safe. */
 export function drawReveals(scene: CollisteroidsScene, gfx: Phaser.GameObjects.Graphics): void {
     gfx.clear();
     for (let b of scene.bodies) {

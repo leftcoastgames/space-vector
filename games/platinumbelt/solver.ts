@@ -1,4 +1,8 @@
-// Collisteroids - Shot Solver
+/**
+ * solver — the shot solver: the Point Defense-style forward simulation.
+ * Produces: computePrediction (the marched candidate round over the stepped-forward field, tunneling simulated faithfully) and ShotSolver/drawPrediction (the cached aim preview).
+ * Consumes: BULLET/TUNE constants, selectRupture (the live sim's own rupture test), the body cells/poses, PERF_ON.
+ */
 // Point Defense-style forward simulation: the candidate round is marched
 // through TIME against the whole field stepped forward, and — critically —
 // the tunnel is simulated faithfully: each crossed cell is destroyed and its
@@ -90,6 +94,7 @@ interface Prediction {
     burstPt: Vec | null;
 }
 
+/** A body's pose t seconds ahead, wrapped onto the torus. */
 function futurePose(b: RigidBody, t: number): Pose {
     let px = b.x + b.vx * t, py = b.y + b.vy * t;
     px -= Math.floor(px / WORLD) * WORLD;
@@ -101,6 +106,7 @@ function futurePose(b: RigidBody, t: number): Pose {
 // every body every march step, so it writes into a shared object instead of
 // allocating. Single-step lifetime; never stored.
 const _pose: Pose = { px: 0, py: 0, pang: 0 };
+/** futurePose into a shared scratch object (allocation-free hot loop). */
 function futurePoseInto(b: RigidBody, t: number, out: Pose): Pose {
     let px = b.x + b.vx * t, py = b.y + b.vy * t;
     px -= Math.floor(px / WORLD) * WORLD;
@@ -109,6 +115,7 @@ function futurePoseInto(b: RigidBody, t: number, out: Pose): Pose {
     return out;
 }
 
+/** Per-axis minimum image of a delta on the torus. */
 function minImage(dx: number, dy: number): [number, number] {
     dx -= Math.round(dx / WORLD) * WORLD;
     dy -= Math.round(dy / WORLD_Y) * WORLD_Y;
@@ -116,6 +123,7 @@ function minImage(dx: number, dy: number): [number, number] {
 }
 
 // cell content at a world point when the body sits at pose p
+/** Cell content at a world point when the body sits at pose p. */
 function cellAtPose(b: RigidBody, wx: number, wy: number, p: Pose): number {
     const [dx, dy] = minImage(wx - p.px, wy - p.py);
     const c = Math.cos(p.pang), s = Math.sin(p.pang);
@@ -126,6 +134,7 @@ function cellAtPose(b: RigidBody, wx: number, wy: number, p: Pose): number {
 
 // ---- virtual target: a clone the tunnel mutates, mirroring updateBullets ----
 
+/** A virtual clone of a body the tunnel mutates (mirroring updateBullets). */
 function makeVBody(b: RigidBody): VBody {
     return {
         cells: b.cells.slice(),          // destroyed/crushed here, not for real
@@ -139,6 +148,7 @@ function makeVBody(b: RigidBody): VBody {
 }
 
 // cell content on the virtual grid when the body sits at pose p
+/** Cell content on the virtual grid at pose p. */
 function vCellAt(vb: VBody, wx: number, wy: number, p: Pose): number {
     const [dx, dy] = minImage(wx - p.px, wy - p.py);
     const c = Math.cos(p.pang), s = Math.sin(p.pang);
@@ -148,12 +158,14 @@ function vCellAt(vb: VBody, wx: number, wy: number, p: Pose): number {
 }
 
 // host velocity at a world point (virtual dynamics, pose p) — matches RigidBody.velAt
+/** Host velocity at a world point (virtual dynamics, pose p) — matches RigidBody.velAt. */
 function vVelAt(vb: VBody, wx: number, wy: number, p: Pose): Vec {
     const [dx, dy] = minImage(wx - p.px, wy - p.py);
     return { x: vb.vx - vb.av * dy, y: vb.vy + vb.av * dx };
 }
 
 // RigidBody.applyImpulse on the virtual body (same math, pose-armed)
+/** RigidBody.applyImpulse on the virtual body (same math, pose-armed). */
 function vImpulse(vb: VBody, ix: number, iy: number, wx: number, wy: number, p: Pose): void {
     vb.vx += ix / vb.mass;
     vb.vy += iy / vb.mass;
@@ -162,6 +174,7 @@ function vImpulse(vb: VBody, ix: number, iy: number, wx: number, wy: number, p: 
 }
 
 // pose advanced by the virtual body's own post-embed motion over t seconds
+/** Pose advanced by the virtual body's own post-embed motion over t seconds. */
 function advancePose(p: Pose, vb: VBody, t: number): Pose {
     let px = p.px + vb.vx * t, py = p.py + vb.vy * t, pang = p.pang + vb.av * t;
     px -= Math.floor(px / WORLD) * WORLD;
@@ -170,6 +183,7 @@ function advancePose(p: Pose, vb: VBody, t: number): Pose {
 }
 
 // body-local point → world at pose p
+/** Body-local point -> world at pose p. */
 function l2wPose(vb: VBody, lx: number, ly: number, p: Pose): Vec {
     const c = Math.cos(p.pang), s = Math.sin(p.pang);
     const dx = lx - vb.comLocal.x, dy = ly - vb.comLocal.y;
@@ -177,12 +191,14 @@ function l2wPose(vb: VBody, lx: number, ly: number, p: Pose): Vec {
 }
 
 // seam-ghost helpers: draw points/segments on both sides of the torus seam
+/** Seam-ghost offsets for drawing near the torus seam. */
 function wrapOff(x: number, y: number): [number, number][] {
     const o: [number, number][] = [[0, 0]];
     if (x < 24) o.push([WORLD, 0]); else if (x > WORLD - 24) o.push([-WORLD, 0]);
     if (y < 24) o.push([0, WORLD_Y]); else if (y > WORLD_Y - 24) o.push([0, -WORLD_Y]);
     return o;
 }
+/** Draws a segment on both sides of the seam. */
 function segWrapped(gfx: Phaser.GameObjects.Graphics, x1: number, y1: number, x2: number, y2: number): void {
     const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
     for (const [ox, oy] of wrapOff(mx, my)) gfx.lineBetween(x1 + ox, y1 + oy, x2 + ox, y2 + oy);
@@ -202,6 +218,7 @@ function segWrapped(gfx: Phaser.GameObjects.Graphics, x1: number, y1: number, x2
 //    the blast impulse exactly as applyExplosion applies it.
 // Selection runs at the future poses (proximity geometry exact); the returned
 // fault is drawn at the body's CURRENT pose, on the rock as the player sees it.
+/** Which fault this shot would tear (embed impulse, else the fuse blast), judged at the future poses and drawn at the current one. */
 function predictSplits(body: RigidBody, vb: VBody, dirx: number, diry: number, speed: number, ex: number, ey: number, poseNow: Pose): SplitSeg[] {
     const ox = body.x, oy = body.y, oa = body.angle, om = body.mass;
     let best: Fault | null = null;
@@ -237,10 +254,12 @@ function predictSplits(body: RigidBody, vb: VBody, dirx: number, diry: number, s
 
 // march the candidate round through time against the stepped-forward field.
 // Returns null when the ray never touches a rock (solver stays hidden).
+/** Marches the candidate round through time against the stepped-forward field (perf-instrumented). */
 export function computePrediction(scene: CollisteroidsScene, fx: number, fy: number): Prediction | null {
     if (!PERF_ON) return _computePrediction(scene, fx, fy);
     return perfTime('solver', () => _computePrediction(scene, fx, fy));
 }
+/** The march body: entry scan, faithful tunneling on virtual copies, embed/overpen events, or null when the ray hits nothing. */
 function _computePrediction(scene: CollisteroidsScene, fx: number, fy: number): Prediction | null {
     // the scene only runs the solver with a ship in play (see updateSolver)
     const ship = scene.ship!;
@@ -357,6 +376,7 @@ function _computePrediction(scene: CollisteroidsScene, fx: number, fy: number): 
 
 // PD-style prediction cache: rebuild at most every CACHE_SEC or when the aim
 // or ship velocity materially changes; twinkles redraw from cached geometry.
+/** PD-style prediction cache: rebuilt at most every CACHE_SEC or when the aim materially changes. */
 export class ShotSolver {
     declare scene: CollisteroidsScene;
     declare cache: Prediction | null;
@@ -370,6 +390,7 @@ export class ShotSolver {
         this.cacheAt = -1;
     }
 
+    /** Refreshes (or reuses) the cached prediction and redraws it. */
     update(fx: number, fy: number, timeSec: number, gfx: Phaser.GameObjects.Graphics, label: Phaser.GameObjects.Text): void {
         const s = this.scene;
         // the solver only updates with a ship in play (see updateSolver)
@@ -385,6 +406,7 @@ export class ShotSolver {
     }
 }
 
+/** Draws the prediction: twinkling path dots, embed blast rings, predicted fault tears with separation arrows, airburst ring and the readout. */
 function drawPrediction(scene: CollisteroidsScene, gfx: Phaser.GameObjects.Graphics, label: Phaser.GameObjects.Text, pred: Prediction, t: number): void {
     // orange twinkling dots along the predicted path (PD visual language)
     for (let i = 0; i < pred.dots.length; i++) {

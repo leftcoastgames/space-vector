@@ -1,4 +1,8 @@
-// Collisteroids - Procedural Audio
+/**
+ * sound — the procedural audio for Platinum Belt.
+ * Produces: SoundManager — the entropy heartbeat, one-shot verbs scaled by gameplay, the ping's sonar echo and the continuous engine/RCS beds.
+ * Consumes: the sv-core audio graph (create/resume), the pause-menu volume knob, the field's kinetic-energy telemetry.
+ */
 // Two-note entropy heartbeat (the field's kinetic energy sets the tempo) plus
 // engines, thrusters, shots, impacts scaled by impulse, splits, chimes, pings.
 
@@ -16,12 +20,14 @@ interface LiveSoundManager extends SoundManager {
     master: GainNode;
 }
 
+/** The event audio: verbs fire when something happens, plus the continuous engine and RCS beds. */
 export class SoundManager {
     declare scene: CollisteroidsScene;
     declare ctx: AudioContext | null;
     declare master: GainNode | null;
     /** The pause-menu VOLUME knob (sv-embed v7): scales the master gain. */
     private userVol = 1;
+    /** Scales the master gain from the pause-menu knob (0..1). */
     setVolume(v: number): void {
         this.userVol = Math.min(1, Math.max(0, v));
         if (this.master) this.master.gain.value = 0.8 * this.userVol;
@@ -48,13 +54,12 @@ export class SoundManager {
         this._dead = false;
     }
 
-    // The `this is` predicate lets the guards below narrow ctx/master; a
-    // predicate must return a boolean, so the null it used to return for a
-    // missing context is now false (every caller only negates the result)
+    /** The `this is` narrowing predicate: true while a usable context exists. */
     _ok(): this is LiveSoundManager {
         return !!this.ctx && !this._dead && this.ctx.state !== 'closed';
     }
 
+    /** Builds or reuses the graph, registering it for the hub's pause contract, and resumes the context. */
     resume(): void {
         if (this._dead) return;
         if (this.ctx && this.ctx.state === 'closed') { this.ctx = null; this.engineSrc = null; }
@@ -70,6 +75,7 @@ export class SoundManager {
         resumeContext(this.ctx);
     }
 
+    /** Marks the manager dead, stops the continuous voices and closes the context. */
     destroy(): void {
         this._dead = true;
         try { if (this.engineSrc) { this.engineSrc.stop(); this.engineSrc = null; } } catch (e) {}
@@ -78,6 +84,7 @@ export class SoundManager {
         this.ctx = null;
     }
 
+    /** A white-noise AudioBuffer of len seconds (callers have passed the _ok() guard). */
     _noiseBuf(len = 0.5): AudioBuffer {
         // every caller has already passed the _ok() guard, so the context is live
         let ctx = this.ctx!;
@@ -87,6 +94,7 @@ export class SoundManager {
         return buf;
     }
 
+    /** The shared ADSR-ish envelope: attack to peak, exponential decay. */
     _env(node: GainNode, t0: number, a: number, peak: number, decay: number): void {
         let g = node.gain;
         g.setValueAtTime(0.0001, t0);
@@ -94,6 +102,7 @@ export class SoundManager {
         g.exponentialRampToValueAtTime(0.0001, t0 + a + decay);
     }
 
+    /** One-shot oscillator sweep freq0 -> freq1 with the envelope. */
     _blip(freq0: number, freq1: number, dur: number, peak: number, type: OscillatorType = 'sine'): void {
         if (!this._ok()) return;
         let t = this.ctx.currentTime;
@@ -107,6 +116,7 @@ export class SoundManager {
         o.start(t); o.stop(t + dur + 0.05);
     }
 
+    /** One-shot filtered noise: a lowpass sweep lp0 -> lp1, optional highpass. */
     _noise(dur: number, peak: number, lp0: number, lp1: number, hp = 0): void {
         if (!this._ok()) return;
         let t = this.ctx.currentTime;
@@ -130,7 +140,7 @@ export class SoundManager {
         src.start(t); src.stop(t + dur + 0.1);
     }
 
-    // heartbeat: tempo follows field entropy (0..1)
+    /** The heartbeat: tempo follows field entropy (1.0s calm -> 0.1s frantic), alternating E3/F3. */
     updateHeartbeat(entropy01: number, dt: number): void {
         if (!this._ok()) return;
         this.heartTimer -= dt;
@@ -143,6 +153,7 @@ export class SoundManager {
         }
     }
 
+    /** The cannon shot: noise snap + falling square. */
     shot(): void {
         this._noise(0.09, 0.22, 5000, 800, 700);
         this._blip(240, 90, 0.10, 0.14, 'square');
@@ -151,24 +162,27 @@ export class SoundManager {
     embed(): void { this._blip(1400, 900, 0.05, 0.10, 'square'); }
     fuseBeep(): void { this._blip(1300, 1300, 0.06, 0.12, 'square'); }
 
-    // (power was never read; noUnusedParameters forces the underscore)
+    /** The blast boom (power reserved for tuning). */
     boom(_power: number): void {
         this._noise(0.55, 0.5, 900, 60);
         this._blip(110, 34, 0.5, 0.42, 'sine');
         this._noise(0.2, 0.25, 6000, 1000, 1500);
     }
 
+    /** A rock impact, scaled by the impulse (quiet below the floor). */
     impact(J: number): void {
         let v = Math.min(1, J / 16000);
         if (v < 0.06) return;
         this._noise(0.08 + v * 0.15, 0.08 + v * 0.3, 500 + v * 900, 100);
     }
 
+    /** The crush crunch, scaled by impact speed. */
     crunch(speed: number): void {
         let v = Math.min(1, speed / 300);
         this._noise(0.12 + v * 0.1, 0.12 + v * 0.2, 700 + v * 800, 150);
     }
 
+    /** The hull scrape: high square squeal + bright noise. */
     scrape(): void {
         this._blip(1900, 700, 0.09, 0.10, 'square');
         this._noise(0.1, 0.10, 4000, 900, 1200);
@@ -176,23 +190,27 @@ export class SoundManager {
 
     tick(): void { this._blip(900, 700, 0.025, 0.05, 'square'); }
 
+    /** The fault split: snap + knock + low knock. */
     split(): void {
         this._noise(0.08, 0.30, 6000, 2000, 900);       // snap
         this._blip(170, 110, 0.18, 0.22, 'triangle');   // knock
         this._blip(110, 75, 0.24, 0.16, 'sine');
     }
 
+    /** The split chime (major triad spark). */
     chime(): void {
         this._blip(659, 659, 0.25, 0.16, 'sine');
         this._blip(988, 988, 0.30, 0.10, 'sine');
         this._blip(1319, 1319, 0.35, 0.05, 'sine');
     }
 
+    /** A tiny body vaporized. */
     vaporize(): void {
         this._blip(320, 70, 0.45, 0.18, 'sawtooth');
         this._noise(0.3, 0.12, 1200, 200);
     }
 
+    /** The geologist ping: sweep + delayed sonar echo. */
     ping(): void {
         if (!this._ok()) return;
         this._blip(880, 880, 0.25, 0.14, 'sine');
@@ -208,7 +226,7 @@ export class SoundManager {
         o.start(t + 0.28); o.stop(t + 0.8);
     }
 
-    // steady static bed while any maneuvering thruster is firing
+    /** The steady static bed while any maneuvering thruster fires. */
     setRcs(active: boolean): void {
         if (!this._ok()) return;
         if (!this.rcsSrc) {
@@ -229,7 +247,7 @@ export class SoundManager {
         this.rcsGain!.gain.setTargetAtTime(active ? 0.045 : 0, this.ctx.currentTime, active ? 0.03 : 0.1);
     }
 
-    // (dt was never used here; noUnusedParameters forces the underscore)
+    /** The main engine bed: lowpassed noise whose gain and cutoff track the spool. */
     engine(spool: number, _dt: number): void {
         if (!this._ok()) return;
         if (!Number.isFinite(spool)) return;   // a NaN dt upstream can poison spool — never feed WebAudio a non-finite target
@@ -251,17 +269,20 @@ export class SoundManager {
         this.engineLp.frequency.setTargetAtTime(120 + spool * 950, this.ctx.currentTime, 0.08);
     }
 
+    /** The ship's death: boom + long crunch + falling saw. */
     death(): void {
         this.boom(1.5);
         this._noise(0.9, 0.3, 1400, 60);
         this._blip(220, 30, 0.9, 0.3, 'sawtooth');
     }
 
+    /** Wave clear: rising three-note line. */
     waveClear(): void {
         let notes = [523, 659, 784];
         notes.forEach((f, i) => setTimeout(() => this._blip(f, f, 0.3, 0.14, 'sine'), i * 130));
     }
 
+    /** Bonus ship: rising three-note figure. */
     bonusShip(): void {
         let notes = [523, 784, 1047];
         notes.forEach((f, i) => setTimeout(() => this._blip(f, f, 0.22, 0.12, 'triangle'), i * 90));

@@ -1,4 +1,8 @@
-// Collisteroids - Bullets Module
+/**
+ * bullets — the mining rounds (dense fast particles in the same sim).
+ * Produces: init/fire/update/draw for the bullets — they obliterate tiny bodies, tunnel through rock, embed, then detonate on a fuse.
+ * Consumes: physics (explosions, gravel, fault stress), the body cells (PGM_VAL/WORLD constants), the ship's aim.
+ */
 // Rounds are dense fast particles in the same sim: they obliterate tiny
 // bodies, tunnel through rock (crushing as they go), embed when they run
 // out of momentum, then detonate after a short fuse.
@@ -43,12 +47,14 @@ interface Bullet {
 
 export type { Embed, Bullet };
 
+/** Resets the bullet state: the live list, the barrel alternator and the cooldown. */
 export function initBullets(scene: CollisteroidsScene): void {
     scene.bullets = [];
     scene.barrelSide = 0;
     scene.bulletCooldown = 0;
 }
 
+/** Fires one round from the alternating barrel; honors the cooldown and the live cap. */
 export function fireBullet(scene: CollisteroidsScene): boolean {
     if (scene.bulletCooldown > 0) return false;
     if (scene.bullets.length >= BULLET.maxLive) return false;
@@ -75,6 +81,7 @@ export function fireBullet(scene: CollisteroidsScene): boolean {
     return true;
 }
 
+/** Advances every round: embedded fuses, airbursts, substepped tunneling flight with drag/embed/obliterate rules. */
 export function updateBullets(scene: CollisteroidsScene, dt: number): void {
     if (scene.bulletCooldown > 0) scene.bulletCooldown -= dt;
     let keep: Bullet[] = [];
@@ -213,6 +220,7 @@ export function updateBullets(scene: CollisteroidsScene, dt: number): void {
     scene.bullets = keep;
 }
 
+/** Draws the rounds: blinking embedded fuses, or trail + bright head in flight. */
 export function drawBullets(scene: CollisteroidsScene, gfx: Phaser.GameObjects.Graphics): void {
     gfx.clear();
     for (let b of scene.bullets) {
@@ -230,7 +238,7 @@ export function drawBullets(scene: CollisteroidsScene, gfx: Phaser.GameObjects.G
     }
 }
 
-// short heading indicator from the nose; brighter while slewing to a tap target
+/** Short heading indicator from the nose; brighter while slewing to a tap target. */
 export function drawWhisker(scene: CollisteroidsScene, gfx: Phaser.GameObjects.Graphics): void {
     gfx.clear();
     let ship = scene.ship;
