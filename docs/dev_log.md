@@ -2,6 +2,26 @@
 
 Append-only. Dated entries: what changed and why — evidence, not law.
 
+## 2026-12-24 — v1.0.0, the arcade's contract release (#38)
+
+- **The declaration:** the arcade is this repo's product — `class:
+  shipped game` now says so (#23, the mode line dropped). SemVer's own
+  1.0.0 test is met: the game is live in production and the hub–game
+  contract (`sv-embed.js` v7.1 + `svAnnounce`) is defined and
+  CI-enforced (the build stamps it byte-identical into every deploy;
+  a11ygate asserts its invariants). Feature completeness is not a
+  semver input — cabinets keep landing in minors.
+- **The ruling:** the future unified SPACE_VECTOR is a separate
+  product with its own version line (own repo when it needs its own
+  release cadence; a subfolder here would make it a cabinet sharing
+  this tag). Breaking the hub–game contract or player saves
+  (localStorage high scores) now costs a major bump.
+- **What ships in v1.0.0** (everything since v0.9.0 — 26 commits): the
+  map gate (#12), the axe-core a11y gate (#11), the screen-reader
+  tiers (#27/#28), and the CI/release provisioning fixes. The tag is
+  the version of record (no manifest version field); `release.yml`
+  owns the release: tag → gate → build → ship → purge → verify.
+
 ## 2026-12-24 — the screen-reader tiers (#27 + #28)
 
 - **Tier 1, the silence fixes:** `#fatal` is `role="alert"` (the shell
