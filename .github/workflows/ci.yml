@@ -22,7 +22,10 @@ jobs:
       # the a11y gate (tools/a11ygate.mjs) needs its own deps (axe-core +
       # playwright) and a chromium build for the self-hosted runner
       - run: npm ci --prefix tools
+      # the browser download alone does not provision the headless shell's
+      # OS libraries (libnspr4 et al) — install-deps apt-installs them
       - run: npx --prefix tools playwright install chromium
+      - run: npx --prefix tools playwright install-deps chromium
       - run: npm run check
 
   secrets:
