@@ -1,4 +1,8 @@
-// HIVE STRIKE - models: { verts, edges } edge lists authored by hand.
+/**
+ * models — the wireframe cast: { verts, edges } lists authored by hand.
+ * Produces: Model/RockModel types, the transform helpers, makeRock/Hive/Drone/Tower/Baffle/Turret/Core/Gunship, the COCKPIT frame and the COLORS palette.
+ * Consumes: math3d's vec3 and the seeded RNG (deterministic per seed).
+ */
 // Asteroids and the Hive are seeded faceted rocks (icosahedron-ish vertex
 // clouds, convex-hull facets), so the belt is procedural and deterministic
 // per wave. The cockpit is 2D screen-space geometry (canopy bows, HUD box,
@@ -56,10 +60,12 @@ interface Cockpit {
 }
 
 // ---- generic model helpers ----
+/** Bundles verts + edges into a Model. */
 export function model(verts: Vec3[], edges: Edge[]): Model {
     return { verts, edges };
 }
 
+/** Transforms + scales a model's verts (edge indices stay valid). */
 export function transformModel(m: Model, x: number, y: number, z: number, scale = 1): Vec3[] {
     const out: Vec3[] = [];
     for (const v of m.verts) out.push(vec3(v.x * scale + x, v.y * scale + y, v.z * scale + z));
@@ -72,6 +78,7 @@ export function transformModel(m: Model, x: number, y: number, z: number, scale 
 // asteroid) and is its own projected silhouette, so it always reads as one
 // clean asteroid outline. Playtest fix: the old 30-edge jittered
 // icosahedron scribble read as a graphics error, not a rock.
+/** A seeded lumpy ring rock (9 verts + 3 facet chords) — its own silhouette. */
 export function makeRock(seed: number): RockModel {
     const rng = mulberry32(seed);
     const N = 9;
@@ -91,6 +98,7 @@ export function makeRock(seed: number): RockModel {
 // the Hive: bigger rock with a "maw" — three long spikes around a dark
 // recess — the docking mouth the player will thread in later milestones.
 // Built on the lumpy ring: scale up, add 3 maw spikes toward the player.
+/** The Hive: a deepened rock with three maw spikes — the docking mouth. */
 export function makeHive(seed: number): Model {
     const rock = makeRock(seed);
     const n = rock.verts.length;
@@ -116,6 +124,7 @@ export function makeHive(seed: number): Model {
 
 // ---- the drone (placeholder silhouette until M1's hand-authored cast) ----
 // delta wing + pusher prop disc: reads as "modern combat drone" in ~16 edges
+/** The drone: delta wing + pusher prop disc in ~16 edges. */
 export function makeDrone(seed: number): Model {
     const rng = mulberry32(seed);
     const w = 1 + rng() * 0.2;
@@ -144,6 +153,7 @@ export function makeDrone(seed: number): Model {
 // 'laser': tall + slim + a barrel stub poking toward the player — fires
 // aimed plasma. 'cat': squat + wide + a launch fork — spits drones that
 // scale up as they close. ~20 edges each, distinct silhouettes at distance.
+/** A hull-yard tower: 'laser' (tall, barrel stub) or 'cat' (squat, launch fork). */
 export function makeTower(kind: string, seed: number): Model {
     const rng = mulberry32(seed);
     const cat = kind === 'cat';
@@ -186,6 +196,7 @@ export function makeTower(kind: string, seed: number): Model {
 // full width at its z, so the only dodge is vertical — the canyon's whole
 // gameplay verb. Its gap position (which vertical band is open) is set by
 // the scene, not the model.
+/** A canyon vent gate: full-width T-frame + slats. */
 export function makeBaffle(seed: number): Model {
     const rng = mulberry32(seed);
     const w = 2.6 + rng() * 0.8;      // half-width across the trench
@@ -209,6 +220,7 @@ export function makeBaffle(seed: number): Model {
 
 // wall turret: a crab on the canyon wall. A half-ring rail with a barrel
 // pointing at the player — reads "gun" even in peripheral vision.
+/** A wall turret: half-ring rail + a barrel pointing at the player. */
 export function makeTurret(seed: number): Model {
     const rng = mulberry32(seed);
     const r = 0.5 + rng() * 0.1;
@@ -234,6 +246,7 @@ export function makeTurret(seed: number): Model {
 // Nested spinning rings + a spiked heart: reads "reactor" at any distance
 // and spins on two axes in the render (the scene drives two rotation
 // angles). ~40 edges, still wireframe-cheap.
+/** The reactor core: a two-ring gyroscope around a spiked heart. */
 export function makeCore(seed: number): Model {
     const rng = mulberry32(seed);
     const verts: Vec3[] = [];
@@ -270,6 +283,7 @@ export function makeCore(seed: number): Model {
 // Wide, slow, takes hits: two tail booms outboard of a blunt nose, a spine
 // ridge and a belly gun. Reads "heavy" against the slim drone silhouette
 // at engagement range.
+/** The gunship: a twin-boom heavy with a belly gun. */
 export function makeGunship(seed: number): Model {
     const rng = mulberry32(seed);
     const verts = [

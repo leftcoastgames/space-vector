@@ -1,11 +1,8 @@
-// HIVE STRIKE - vector "beam" renderer (the "vector generator")
-// One Graphics layer per depth-brightness bucket, lineBetween only (the one
-// stroke API confirmed rendering in this Phaser build — see Platinum Belt's
-// outline.js), alpha quantized into buckets so each layer records ONE
-// lineStyle per frame. Silhouettes occlude the starfield by filling their
-// projected loops with the page ink #050a10 before stroking (the outline.js
-// phosphor-occlusion trick, lifted whole).
-
+/**
+ * vector — the vector "beam" renderer (the "vector generator").
+ * Produces: VectorRenderer — depth-bucketed Graphics layers, near-plane-clipped world edges, silhouette loops and the line counter.
+ * Consumes: math3d's clipProjectEdge/NEAR/Camera3, the page ink color, Phaser Graphics.
+ */
 import { clipProjectEdge, NEAR } from './math3d.js';
 import type { Camera3, Vec2, Vec3 } from './math3d.js';
 
@@ -21,6 +18,7 @@ const BUCKETS = [
     [Infinity, 1.0, 0.30]
 ];
 
+/** The phosphor renderer: four depth buckets + the silhouette + dynamic layers. */
 export class VectorRenderer {
     declare scene: Phaser.Scene;
     declare layers: Phaser.GameObjects.Graphics[];
@@ -53,6 +51,7 @@ export class VectorRenderer {
         this._pb = { x: 0, y: 0 };
     }
 
+    /** Clears every layer and resets the line counter. */
     beginFrame(): void {
         for (const g of this.layers) g.clear();
         this.sil.clear();
@@ -60,6 +59,7 @@ export class VectorRenderer {
         this.lineCount = 0;
     }
 
+    /** The Graphics layer for a depth (the bucket lookup). */
     pickLayer(avgZ: number): Phaser.GameObjects.Graphics {
         for (let i = 0; i < BUCKETS.length; i++) {
             if (avgZ < BUCKETS[i][0]) return this.layers[i];
@@ -67,7 +67,7 @@ export class VectorRenderer {
         return this.layers[BUCKETS.length - 1];
     }
 
-    // ---- raw 2D segment (screen space; used by HUD + dynamic bolts) ----
+    /** Raw 2D screen-space segment on the dynamic layer. */
     line(x1: number, y1: number, x2: number, y2: number, color = 0xffffff, alpha = 1, width = 2): void {
         const g = this.dyn;
         g.lineStyle(width, color, alpha);
@@ -75,9 +75,7 @@ export class VectorRenderer {
         this.lineCount++;
     }
 
-    // ---- world-space edge: project + clip + depth cue ----
-    // The scene also passes a fifth argument (its own per-entity alpha), which
-    // this method has always ignored: the depth bucket alone sets the alpha.
+    /** World-space edge: project, near-plane clip, depth-bucketed draw. */
     worldEdge(cam: Camera3, a: Vec3, b: Vec3, color = 0xffffff, _alpha?: number): boolean {
         const f = clipProjectEdge(cam, a, b, this._va, this._vb, this._pa, this._pb);
         if (f < 0) return false;
@@ -94,8 +92,7 @@ export class VectorRenderer {
         return true;
     }
 
-    // ---- silhouette: dark fill + stroke of a closed projected loop ----
-    // occludes stars behind the rock. Points are WORLD space.
+    /** Silhouette: dark fill + stroke of a closed world loop, near-plane patched. */
     worldLoop(cam: Camera3, pts: Vec3[], strokeColor = 0xffffff, strokeFade = 1): boolean {
         const n = pts.length;
         if (n < 3) return false;
@@ -151,8 +148,7 @@ export class VectorRenderer {
         return true;
     }
 
-    // dotted line on the dynamic layer (reticle, HUD hints) with the house
-    // twinkle vocabulary handled by the caller per-dot alpha
+    /** A filled square dot on the dynamic layer. */
     dot(x: number, y: number, size = 2, color = 0x00ffcc, alpha = 1): void {
         const g = this.dyn;
         g.fillStyle(color, alpha);

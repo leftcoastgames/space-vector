@@ -1,4 +1,8 @@
-// HIVE STRIKE - 3D vector core (the "math box")
+/**
+ * math3d — the 3D vector core (the "math box").
+ * Produces: Vec3/Vec2 types, vec3(), Camera3 (the rail camera with steer offsets), clipProjectEdge and the model-authoring ring helper.
+ * Consumes: the sv-core seeded RNG (re-exported for the models and the scene).
+ */
 // Camera flies a fixed rail down +Z (into the screen); the player's steer
 // offsets a camera yaw/pitch and banks the view, exactly like the 1983
 // rail shooters. Right-handed, camera looks down +Z, world in game metres.
@@ -29,6 +33,7 @@ export const NEAR = 0.25;     // metres in front of the lens
 export const FOG = 2400;      // depth where the phosphor fades to floor
 
 // ---- tiny Vec3 (plain math on numbers, no class ceremony) ----
+/** A plain { x, y, z } point/direction (no class ceremony). */
 export function vec3(x = 0, y = 0, z = 0): Vec3 {
     return { x, y, z };
 }
@@ -36,6 +41,7 @@ export function vec3(x = 0, y = 0, z = 0): Vec3 {
 // ---- the virtual camera ----
 // yaw/pitch are small steering angles (radians); bank is cosmetic roll.
 // focal is the projection distance in pixels (FOV ≈ 2*atan(H/2 / focal)).
+/** The rail camera: fixed +Z flight, yaw/pitch steer, cosmetic bank, focal projection. */
 export class Camera3 {
     declare w: number;
     declare h: number;
@@ -62,8 +68,7 @@ export class Camera3 {
         this._cb = 1; this._sb = 0;
     }
 
-    // camera orientation as a basis (right, up, forward) — used by models
-    // that want to bank with the view (canopy frame) or face the camera.
+    /** Camera orientation as a basis (right, up, fwd) for models that bank with the view. */
     basis(right: Vec3, up: Vec3, fwd: Vec3): void {
         const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
         const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
@@ -72,9 +77,7 @@ export class Camera3 {
         fwd.x = sy * cp; fwd.y = sp; fwd.z = cy * cp;
     }
 
-    // world -> view (view = camera-relative). Small-angle rotation is
-    // applied in the exact order yaw-then-pitch around the camera axes,
-    // matching basis() so geometry and basis stay in the same convention.
+    /** World -> view: the yaw-then-pitch rotation about the camera axes. */
     toView(p: Vec3, out: Vec3): Vec3 {
         let dx = p.x - this.x, dy = p.y - this.y, dz = p.z - this.z;
         // yaw (rotation about Y): x' = cy*x + sy*z ; z' = -sy*x + cy*z
@@ -89,9 +92,7 @@ export class Camera3 {
         return out;
     }
 
-    // view -> screen for a point already in front of the near plane.
-    // Saturating guard: extremely close points can blow past the canvas;
-    // clamp to the 4x canvas box so lines stay on the phosphor.
+    /** View -> screen for a point in front of the near plane, clamped to the 4x canvas box. */
     project(v: Vec3, out: Vec2): Vec2 {
         const iz = this.focal / v.z;
         let sx = this.cx + v.x * iz;
@@ -103,7 +104,7 @@ export class Camera3 {
         return out;
     }
 
-    // depth fade: 1 at the lens, FOG_METRES and beyond is the floor.
+    /** Depth cue: 1 at the lens, floored at 0.12 from FOG outward. */
     fade(z: number): number {
         let f = 1 - z / FOG;
         return f < 0.12 ? 0.12 : f;
@@ -113,6 +114,7 @@ export class Camera3 {
 // ---- the one function that will betray you: near-plane edge clip ----
 // va/vb are scratch view-space vectors owned by the caller.
 // Returns fade (depth cue) or -1 if the whole edge is behind the camera.
+/** Near-plane edge clip + projection; returns the depth fade or -1 when the edge is fully behind the camera. */
 export function clipProjectEdge(cam: Camera3, a: Vec3, b: Vec3, va: Vec3, vb: Vec3, pa: Vec2, pb: Vec2): number {
     cam.toView(a, va);
     cam.toView(b, vb);
@@ -132,6 +134,7 @@ export function clipProjectEdge(cam: Camera3, a: Vec3, b: Vec3, va: Vec3, vb: Ve
 }
 
 // ---- axis helpers for authoring models by hand ----
+/** Pushes a ring of verts around an axis; returns the first new vert's index. */
 export function ringY(verts: Vec3[], cx: number, cy: number, cz: number, r: number, seg = 8, axis = 'z'): number {
     // a ring of verts around an axis; returns index of first new vert
     const start = verts.length;

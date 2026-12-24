@@ -1,9 +1,8 @@
-// HIVE STRIKE - starfield with the house twinkle vocabulary
-// 2D points in a tall virtual sky, parallax by depth bucket, twinkling with
-// sv-core's twinkle envelope (speed 1.5..5). Stars streak into short lines
-// near the camera rail (warp cue during the dive, calm drift in space). Own
-// Graphics layer, below the world.
-
+/**
+ * starfield — the parallax sky with the house twinkle vocabulary.
+ * Produces: Starfield — seeded stars with depth parallax and the dive's warp streaks.
+ * Consumes: the sv-core seeded RNG and twinkle envelope, one Graphics layer below the world.
+ */
 import { mulberry32, twinkle } from './sv-core.js';
 import type { Rng } from './sv-core.js';
 
@@ -25,6 +24,7 @@ interface Star {
     tp: Twinkle;
 }
 
+/** The 2D star sky: parallax by depth bucket, warp streaks on the dive. */
 export class Starfield {
     declare scene: Phaser.Scene;
     declare g: Phaser.GameObjects.Graphics;
@@ -41,6 +41,7 @@ export class Starfield {
         this.build(160);
     }
 
+    /** Seeds count stars from the fixed run-to-run RNG. */
     build(count: number): void {
         // the fixed seed keeps the sky identical run to run (same layout the
         // private mulberry() variant used to produce)
@@ -64,9 +65,7 @@ export class Starfield {
         }
     }
 
-    // dx/dy: camera steer shift in world metres; near stars move more.
-    // warp 0..1: dive streak factor — near stars stretch into radial lines
-    // from screen center (the "throat" transition cue); 0 = calm space.
+    /** Redraws the sky: twinkle, steer parallax, and warp streaks from screen center. */
     update(t: number, dx: number, dy: number, warp = 0): void {
         const g = this.g;
         g.clear();
@@ -97,6 +96,7 @@ export class Starfield {
     }
 }
 
+/** The star palette roll (white-heavy with cyan and gold accents). */
 function pickStarColor(rng: Rng): number {
     const roll = rng();
     if (roll < 0.6) return 0xffffff;

@@ -1,17 +1,8 @@
-// HIVE STRIKE - HUD layer, M7: the Su-27 Flanker interior.
-// The interface pass: cockpit framing copied from the researched Su-27
-// view — bubble-canopy side rails that BANK with steer, the broad
-// glareshield, the filled blue-grey instrument panel carrying the ADI
-// attitude ball (two-tone, bank-following), flanking round gauges, the
-// SPO-15 "Beryoza" RWR scope (armed enemies ring it with threat lamps),
-// EKRAN warning-lamp clusters, and the stick boot. The ILS-31 combiner
-// glass sits on the windshield centerline with phosphor-green symbology:
-// aircraft datum + horizon line, right pitch ladder, left/right data
-// columns (speed / distance / altitude), top heading tape, the gun cross
-// (the reticle now LIVES here), and the gun-funnel brackets. The master
-// caution lamp sits on the glareshield's right end.
-// All screen-space (800x600), drawn onto the renderer's dynamic layer.
-
+/**
+ * hud — the Su-27 Flanker interior (M7).
+ * Produces: Hud — the banking cockpit frame, its instruments, the ILS-31 combiner symbology, the reticle and the shield ring.
+ * Consumes: the COCKPIT frame and COLORS palette, the VectorRenderer's dynamic layer, the scene's live state.
+ */
 import { COCKPIT, COLORS } from './models.js';
 import type { CockpitPt } from './models.js';
 import type { HiveStrikeScene, Shooter } from './hivestrike.js';
@@ -23,6 +14,7 @@ const CX = 400, CY = 300;
 /** Draws one cockpit instrument centered at (cx, cy) with radius r. */
 type InstrumentFn = (cx: number, cy: number, r: number) => void;
 
+/** The cockpit HUD layer: frame, instruments, combiner glass, reticle. */
 export class Hud {
     declare scene: HiveStrikeScene;
     declare vr: VectorRenderer;
@@ -41,10 +33,10 @@ export class Hud {
         this.barrelA = 1; this.barrelB = 1;
     }
 
+    /** Fires the master caution lamp for 0.9s. */
     warn(): void { this.lampOn = true; this.lampTimer = 0.9; }
 
-    // bank: -1..1 steer x; cockpit frame tilts with it
-    // invuln: >0 while respawn-blinking — draws the shield ring + blink
+    /** Draws the whole cockpit: panel silhouette, instruments, combiner symbology, barrels, shield ring and the gun cross. */
     draw(t: number, dt: number, steerX: number, steerY: number, reticle: Vec2, invuln = 0): void {
         const vr = this.vr;
         const scene = this.scene;
