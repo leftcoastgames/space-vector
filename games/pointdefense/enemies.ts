@@ -1,4 +1,8 @@
-// Point Defense - Enemy Module
+/**
+ * enemies — the three enemy kinds of the wave assault.
+ * Produces: EnemyMissile, MIRV and LoiteringMunition bodies plus the weighted spawnRandomEnemy picker.
+ * Consumes: the scene's structures (buildings/batteries), sand collision, the enemy list.
+ */
 import type { Battery, Building, PointDefenseScene } from './pointdefense.js';
 const W = 800;
 const GROUND_Y = 560;
@@ -20,6 +24,7 @@ interface EnemyType {
     create(scene: PointDefenseScene, wave: number): Enemy;
 }
 
+/** Picks a living structure to attack, or null 20% of the time (blind fire). */
 function pickStructure(scene: PointDefenseScene): Structure | null {
     let structs: Structure[] = [];
     for (let b of scene.buildings) if (b.alive) structs.push(b);
@@ -30,12 +35,14 @@ function pickStructure(scene: PointDefenseScene): Structure | null {
     return null;
 }
 
+/** A random enemy speed in the wave's band (both ends climb per wave). */
 function speedForWave(wave: number): number {
     let maxSpeed = Math.min(140, 60 + (wave - 1) * 12);
     let minSpeed = Math.min(maxSpeed - 20, 40 + (wave - 1) * 8);
     return minSpeed + Math.random() * (maxSpeed - minSpeed);
 }
 
+/** A straight-flying warhead aimed at a structure or a blind ground point. */
 export class EnemyMissile {
     declare scene: PointDefenseScene;
     declare ox: number;
@@ -78,6 +85,7 @@ export class EnemyMissile {
         this.noPredict = false;
     }
 
+    /** Flies one frame; detonates on arrival or on hitting solid sand. */
     update(dt: number): void {
         if (this.dead) return;
         this.traveled += this.speed * dt;
@@ -140,6 +148,7 @@ class MIRV {
         this.splitDone = false;
     }
 
+    /** Descends until the split altitude, then scatters; sand impact detonates it. */
     update(dt: number): void {
         if (this.dead) return;
         this.y += this.vy * dt;
@@ -156,6 +165,7 @@ class MIRV {
         }
     }
 
+    /** Splits into 2-4 diverging child warheads. */
     split(): void {
         this.splitDone = true;
         this.dead = true;
@@ -240,6 +250,7 @@ class LoiteringMunition {
         this.traveled = 0;
     }
 
+    /** Flies the loiter leg horizontally, then homes on the target in the pitbull phase. */
     update(dt: number): void {
         if (this.dead) return;
 
@@ -292,6 +303,7 @@ class LoiteringMunition {
         }
     }
 
+    /** Switches from the loiter leg to homing: freezes the dotted trail and retargets. */
     goPitbull(): void {
         this.scene.sand.spawnDottedSand(this.ox, this.oy, this.x, this.y, 8);
         this.phase = 'pitbull';
@@ -312,6 +324,7 @@ const ENEMY_TYPES: EnemyType[] = [
         name: 'missile',
         minWave: 1,
         weight: 1.0,
+        /** Builds one aimed EnemyMissile. */
         create(scene: PointDefenseScene, wave: number): Enemy {
             let speed = speedForWave(wave);
             let target = pickStructure(scene);
@@ -338,6 +351,7 @@ const ENEMY_TYPES: EnemyType[] = [
         name: 'mirv',
         minWave: 5,
         weight: 0.3,
+        /** Builds one MIRV at a random x. */
         create(scene: PointDefenseScene, wave: number): Enemy {
             let speed = speedForWave(wave);
             let sx = 30 + Math.random() * (W - 60);
@@ -348,6 +362,7 @@ const ENEMY_TYPES: EnemyType[] = [
         name: 'loiter',
         minWave: 1,
         weight: 0.25,
+        /** Builds one LoiteringMunition. */
         create(scene: PointDefenseScene, wave: number): Enemy {
             let speed = speedForWave(wave);
             return new LoiteringMunition(scene, wave, speed);
@@ -355,6 +370,7 @@ const ENEMY_TYPES: EnemyType[] = [
     }
 ];
 
+/** Weighted pick among the enemy types unlocked at this wave. */
 export function spawnRandomEnemy(scene: PointDefenseScene, wave: number): Enemy | null {
     let valid = ENEMY_TYPES.filter(t => wave >= t.minWave);
     if (valid.length === 0) return null;

@@ -1,4 +1,8 @@
-// Point Defense - Target Prediction Module
+/**
+ * targetprediction — the shot-safety simulation behind the aiming cursor.
+ * Produces: TargetPrediction — impact-event simulation, path-safety checks, battery selection and the dotted aim line.
+ * Consumes: the scene's explosions/sand/enemies state, the BLAST configs, the sv-core twinkle.
+ */
 import { twinkle } from './sv-core.js';
 import type { Battery, PointDefenseScene } from './pointdefense.js';
 const W = 800;
@@ -88,14 +92,17 @@ const DOT_SPACING = 14;
 const PREVIEW_COLOR = 0xff8800;
 const CACHE_MS = 100;
 
+/** The blast's radius at age t (sine envelope over its life). */
 function blastRadiusAt(obj: BlastConfig, t: number): number {
     return Math.sin(Math.PI * Math.min(1, Math.max(0, t / obj.life))) * obj.maxR;
 }
 
+/** The shockwave's radius at age t (linear over SW_TIME). */
 function swRadiusAt(obj: BlastConfig, t: number): number {
     return Math.min(1, Math.max(0, t / SW_TIME)) * obj.maxR * SW_MULT;
 }
 
+/** The radius that kills flight paths: blast (plus shockwave when present) + margin. */
 function lethalRadiusAt(obj: BlastConfig, t: number): number {
     let r = blastRadiusAt(obj, t) + BLAST_MARGIN;
     if (obj.hasShockwave && t < obj.life / SW_LIFE_DIV) {
@@ -104,10 +111,12 @@ function lethalRadiusAt(obj: BlastConfig, t: number): number {
     return r;
 }
 
+/** Random twinkle params for one preview dot. */
 function mkTwinkle(): Twinkle {
     return { phase: Math.random() * Math.PI * 2, speed: 1.5 + Math.random() * 3.5, min: 0.3, max: 1.0 };
 }
 
+/** Simulates detonations in flight and draws the safe-path preview for the crosshair. */
 export class TargetPrediction {
     declare scene: PointDefenseScene;
     declare g: Phaser.GameObjects.Graphics;
@@ -125,12 +134,14 @@ export class TargetPrediction {
         this.lastTime = 0;
     }
 
+    /** Where a flight body is at tSim seconds along its straight path. */
     futurePos(m: FlightBody, tSim: number): Vec {
         let d = Math.min(m.total, m.traveled + m.speed * tSim);
         let f = d / m.total;
         return { x: m.ox + (m.tx - m.ox) * f, y: m.oy + (m.ty - m.oy) * f };
     }
 
+    /** Simulates every live missile/enemy to its detonation (or mid-flight kill) and returns the predicted events. */
     buildEvents(): PredictEvent[] {
         let events: PredictEvent[] = [];
         let live = this.scene.explosions;
@@ -169,6 +180,7 @@ export class TargetPrediction {
         return events;
     }
 
+    /** The cached predicted events, rebuilt at most every CACHE_MS. */
     getEvents(timeMs: number): PredictEvent[] {
         if (timeMs - this.eventsAt > CACHE_MS) {
             this.events = this.buildEvents();
@@ -177,6 +189,7 @@ export class TargetPrediction {
         return this.events;
     }
 
+    /** Simulates one missile path; returns where it would die, or safe. */
     pathSafe(mx: number, my: number, tx: number, ty: number, events: PredictEvent[]): PathResult {
         let dx = tx - mx, dy = ty - my;
         let dist = Math.hypot(dx, dy) || 1;
@@ -213,6 +226,7 @@ export class TargetPrediction {
         return { safe: true, x: 0, y: 0, t: -1 };
     }
 
+    /** Nearest-first battery choice whose intercept path stays safe; falls back to the best unsafe path. */
     selectBattery(tx: number, ty: number, force: boolean): BatteryChoice | null {
         let ranked: Battery[] = [];
         for (let b of this.scene.batteries) {
@@ -232,6 +246,7 @@ export class TargetPrediction {
         return fallback;
     }
 
+    /** Draws the twinkling dotted aim line from the chosen battery to the crosshair. */
     update(time: number, _dt: number): void {
         this.lastTime = time;
         this.g.clear();
