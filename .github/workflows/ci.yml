@@ -19,6 +19,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # the a11y gate (tools/a11ygate.mjs) needs its own deps (axe-core +
+      # playwright) and a chromium build for the self-hosted runner
+      - run: npm ci --prefix tools
+      - run: npx --prefix tools playwright install chromium
       - run: npm run check
 
   secrets:
