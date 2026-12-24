@@ -37,7 +37,7 @@ SITE_URL="https://dunaway.io"
 # The ritual plumbing is a library: config resolution, the announce (git rev
 # + dirty truth), the gitleaks precheck, the rsync ship, the verify, the
 # Cloudflare purge. Transport stays local below — it carries the dry-run mode.
-LIB="$(git -C "$LOCAL_ROOT" rev-parse --show-toplevel 2>/dev/null)/../../standards/deploy/deploy-lib.sh"
+LIB="$(git -C "$LOCAL_ROOT" rev-parse --show-toplevel 2>/dev/null)/../standards/deploy/deploy-lib.sh"
 if [ ! -f "$LIB" ]; then
   echo "ERROR: the standards tree is not beside this repo." >&2
   echo "       clone the projects tree, or vendor deploy-lib.sh here." >&2
