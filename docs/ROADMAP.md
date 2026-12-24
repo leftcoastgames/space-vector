@@ -16,12 +16,20 @@ standardized map) → feature issues (the atoms) → a feature branch
 - [x] hand-roll the a11y gate (#11): `tools/a11ygate.mjs` (axe-core over
       every deployed page, zero serious/critical + zoom-lock), wired
       into `check` after `build`
+- [x] the screen-reader tiers (#27/#28): the shell announces fatal and
+      loading, every canvas is named, the hub menu/dialog are AT-real,
+      the `svAnnounce` live-region contract is wired through all seven
+      scenes, and the a11y gate asserts the invariants
 
 ## Next
 
 - [ ] the tests gate (#15): hand-roll or re-scope the stub
 
 ## Later
+
+- the per-game blind-playability design (#29–#35, the Tier 3 issues):
+  open, sequenced after the open wave — the announcer contract is the
+  substrate they build on
 
 - the arcade sits in the inactive lane; the design bible is
   `docs/space-vector-design-doc.md`, the tiles-unlock checklist lives

@@ -2,6 +2,29 @@
 
 Append-only. Dated entries: what changed and why — evidence, not law.
 
+## 2026-12-24 — the screen-reader tiers (#27 + #28)
+
+- **Tier 1, the silence fixes:** `#fatal` is `role="alert"` (the shell
+  and the hub), the load flip announces "<title> loaded", and every
+  `[data-sv-root]` canvas is named (`role="img"` + a label from
+  `data-sv-canvas-label` or the title). The hub's fast-travel rows are
+  real `<button>`s now (`aria-current` on the selection), and the
+  station dialog takes focus on open and returns it on close.
+- **Tier 2, the announcer contract:** `window.svAnnounce(msg,
+  assertive?)` in `sv-embed.js` — polite + assertive live regions,
+  lazily created, clear-then-set retrigger. All seven scenes announce
+  state transitions only (starts, clears, deaths, game overs, the
+  regolith landing/drill verbs, the hub's menu/autopilot/dock/toasts).
+  Never per-frame or per-score chatter — the HUD stays readable on
+  demand.
+- **The gate grew teeth:** a11ygate asserts per playable page —
+  `svAnnounce` is a function, the canvas is named, an `[aria-live]`
+  region exists, `#fatal[role="alert"]` is present, and the hub's menu
+  rows are buttons. Regressions are gate failures, no baseline.
+- Issues: #28 (Tier 1) + #27 (Tier 2) closed by this branch; #29–#35
+  opened as the per-game Tier 3 blind-playability design issues
+  (`accessibility` + `future`).
+
 ## 2026-12-24 — the gates hand-roll (#11 + #12)
 
 - **The map gate (#12) is on.** `tools/projectmap.mjs` — the TS-aware
