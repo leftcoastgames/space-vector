@@ -203,6 +203,7 @@ class PhixScene extends Phaser.Scene {
             this.startButton.on('pointerdown', (): void => {
                 this.gameState = 'PLAYING';
                 this.startButton.setVisible(false);
+                window.svAnnounce?.('Phix started.');   // a11y #27
                 // resume() (not this.ctx.resume()): a manager whose init
                 // failed has no ctx at all — the old unguarded call threw a
                 // TypeError out of START, outside create()'s try/catch
@@ -319,6 +320,7 @@ class PhixScene extends Phaser.Scene {
 
             this.soundManager.stopAll();
             this.soundManager.playDeathSound();
+            window.svAnnounce?.(`Life lost — ${this.lives} remaining.`);   // a11y #27
             this.playDeathAnimation();
 
             this.time.delayedCall(1500, (): void => {
@@ -343,6 +345,7 @@ class PhixScene extends Phaser.Scene {
             this.soundManager.stopAll();
             this.soundManager.playDeathSound();
             this.playDeathAnimation();
+            window.svAnnounce?.(`Game over — final score ${this.score}.`);   // a11y #27
         }
     }
 
@@ -387,6 +390,7 @@ class PhixScene extends Phaser.Scene {
         this.stageClearText.setVisible(true);
         this.nextLevelButton.setVisible(true);
         this.soundManager.playStageClear();
+        window.svAnnounce?.('Stage clear.');   // a11y #27
     }
 
     /** Desired direction from the arrow keys or the on-screen D-pad (-1, 0 or 1 per axis). */
