@@ -1,4 +1,8 @@
-// HIVE STRIKE - procedural audio (Platinum Belt's live-graph architecture)
+/**
+ * sound — the procedural audio (Platinum Belt's live-graph architecture).
+ * Produces: SoundManager — one-shot noise/blip verbs with tanh crunch, the RWR arm/interrupt cues and the managed engine-howl pool.
+ * Consumes: the sv-core audio graph (create/resume), the pause-menu volume knob, gameplay parameterization from the scene.
+ */
 // Event-only sound: nothing plays until something happens. The engine bed
 // that M0 shipped (detuned saw drone + airflow hiss + 45Hz sub) was pulled
 // after playtest feedback — it droned on with nothing to say. Lasers and
@@ -36,12 +40,14 @@ export interface EngineCue {
     closure: number;
 }
 
+/** The event-only audio: verbs fire when something happens, engines are a three-voice managed pool. */
 export class SoundManager {
     declare scene: Phaser.Scene;
     declare ctx: AudioContext | null;
     declare master: GainNode | null;
     /** The pause-menu VOLUME knob (sv-embed v7): scales the master gain. */
     private userVol = 1;
+    /** Scales the master gain from the pause-menu knob (0..1). */
     setVolume(v: number): void {
         this.userVol = Math.min(1, Math.max(0, v));
         if (this.master) this.master.gain.value = 0.8 * this.userVol;
@@ -60,20 +66,13 @@ export class SoundManager {
         this.resume();
     }
 
-    /**
-     * Truthy while a usable context exists (null when there is none). The
-     * overload only states what the body implies, so callers can drop the
-     * null half of ctx / master after their guard: resume() is the only place
-     * that stores a context and it stores the master gain on the very next
-     * line — any failure in that block resets ctx to null — so a truthy
-     * result always means this carries both. Overloads emit nothing; the
-     * guards in this file are the original ones.
-     */
     _ok(): this is LiveGraph;
+    /** Truthy while a usable context exists; the overload lets callers drop the null half after the guard. */
     _ok(): boolean | null {
         return this.ctx && !this._dead && this.ctx.state !== 'closed';
     }
 
+    /** Builds or reuses the graph, registers it for the hub's pause contract and resumes the context. */
     resume(): void {
         if (this._dead) return;
         if (this.ctx && this.ctx.state === 'closed') this.ctx = null;
@@ -90,12 +89,14 @@ export class SoundManager {
         resumeContext(this.ctx);
     }
 
+    /** Marks the manager dead and closes the context. */
     destroy(): void {
         this._dead = true;
         try { if (this.ctx) this.ctx.close(); } catch (e) {}
         this.ctx = null;
     }
 
+    /** A white-noise AudioBuffer of len seconds. */
     _noiseBuf(len = 0.5): AudioBuffer {
         // only called from _noise()/_blip(), after their _ok() guard: the context exists
         const ctx = this.ctx!;
@@ -105,8 +106,7 @@ export class SoundManager {
         return buf;
     }
 
-    // one-shot filtered noise (PB's _noise whole): the texture half of every
-    // layered verb — sweeps a lowpass from lp0 down to lp1, optional highpass
+    /** One-shot filtered noise: a lowpass sweep lp0 -> lp1, optional highpass. */
     _noise(dur: number, peak: number, lp0: number, lp1: number, hp = 0): void {
         if (!this._ok()) return;
         const t = this.ctx.currentTime;
@@ -134,7 +134,7 @@ export class SoundManager {
 
     // silence by design: no engine bed, no ambient layer
 
-    // ---- one-shot verbs (all parameterized by gameplay, PB impact(J) style) ----
+    /** One-shot oscillator sweep freq0 -> freq1 with a gain envelope through the tanh saturator. */
     _blip(freq0: number, freq1: number, dur: number, peak: number, type: OscillatorType = 'square'): void {
         if (!this._ok()) return;
         const t = this.ctx.currentTime;
@@ -153,6 +153,7 @@ export class SoundManager {
         o.start(t); o.stop(t + dur + 0.05);
     }
 
+    /** The shared tanh saturation curve (built once). */
     _satCurve(): Float32Array<ArrayBuffer> {
         if (!this._curve) {
             const n = 1024, curve = new Float32Array(n);
@@ -165,23 +166,19 @@ export class SoundManager {
         return this._curve;
     }
 
-    // player shot (M7): the cannon THUMP — a low body-felt punch (the
-    // gun firing under your seat) + a short crack. The old zap sweep is
-    // gone; the verb is weight, not laser.
+    /** The player shot: alias of the cannon thump (weight, not zap). */
     laser(): void {
         this.thump();
     }
 
-    // the thump itself: 30Hz-class sine drop + band-limited crack
+    /** The thump itself: a 30Hz-class sine drop + band-limited crack. */
     thump(): void {
         this._blip(150, 36, 0.22, 0.34, 'sine');
         this._blip(96, 40, 0.16, 0.20, 'triangle');
         this._noise(0.12, 0.16, 2600, 220, 300);
     }
 
-    // the PLAYER-HIT thump (M8): the biggest verb in the game — a shield
-    // slam under your seat. Long, deep, with a metal-crack top: you must
-    // FEEL the hit, not just see it. Pairs with shake 1.0 in _playerHit.
+    /** The player-hit shield slam: the biggest verb in the game (pairs with shake 1.0). */
     playerThump(): void {
         this._blip(95, 24, 0.55, 0.55, 'sine');       // the body slam
         this._blip(70, 30, 0.40, 0.32, 'triangle');
@@ -189,46 +186,45 @@ export class SoundManager {
         this._noise(0.10, 0.30, 7000, 1500, 2500);    // the initial crack
     }
 
-    // proximity charge detonation: a mid-air blast — sharper and brighter
-    // than the thump (it happens AWAY from you), still punchy
+    /** The proximity charge detonation: sharper and brighter than the thump (it happens away from you). */
     chargeBoom(): void {
         this._noise(0.30, 0.30, 3200, 90, 250);
         this._blip(220, 55, 0.30, 0.30, 'sawtooth');
     }
 
-    // rock split: snap + knock + low knock (PB split)
+    /** The rock split: snap + knock + low knock. */
     split(): void {
         this._noise(0.08, 0.30, 6000, 2000, 900);
         this._blip(170, 110, 0.18, 0.22, 'triangle');
         this._blip(110, 75, 0.24, 0.16, 'sine');
     }
 
-    // final vaporization of a small rock
+    /** The final vaporization of a small rock. */
     vaporize(): void {
         this._blip(320, 70, 0.45, 0.18, 'sawtooth');
         this._noise(0.3, 0.12, 1200, 200);
     }
 
-    // drone destroyed: bigger boom, sized by the drone mass
+    /** A drone destroyed: bigger boom, sized by the drone mass. */
     boom(power = 1): void {
         this._noise(0.55 * Math.max(0.6, power), 0.5, 900, 60);
         this._blip(110, 34, 0.5, 0.42 * Math.max(0.6, power), 'sine');
         this._noise(0.2, 0.25, 6000, 1000, 1500);
     }
 
-    // player takes a hit: dull thud + harsh scrape (sized by damage)
+    /** The player takes a hit: dull thud + harsh scrape (sized by damage). */
     hit(v = 1): void {
         this._noise(0.12 + v * 0.1, 0.12 + v * 0.25, 700 + v * 800, 150);
         this._blip(200, 60, 0.16, 0.20, 'triangle');
     }
 
-    // enemy plasma bolt (distinct timbre so the player can hear it coming)
+    /** An enemy plasma bolt (distinct timbre so the player hears it coming). */
     droneShot(): void {
         this._blip(600, 180, 0.18, 0.10, 'sawtooth');
         this._noise(0.08, 0.08, 3000, 500, 1200);
     }
 
-    // ping: sweep + delayed sonar echo (PB ping, shorter)
+    /** The radar sweep + delayed sonar echo. */
     ping(): void {
         this._blip(300, 1200, 0.4, 0.12, 'sine');
         if (!this._ok()) return;
@@ -243,22 +239,21 @@ export class SoundManager {
         o.start(t + 0.22); o.stop(t + 0.7);
     }
 
-    // wave start chime (PB chime, minor triad in house style)
+    /** The wave-start chime (minor triad, house style). */
     waveChime(): void {
         this._blip(659, 659, 0.22, 0.14, 'sine');
         this._blip(988, 988, 0.28, 0.10, 'sine');
         this._blip(1319, 1319, 0.32, 0.05, 'sine');
     }
 
-    // dive ("the throat"): descending whistle + rising wind — the warp
-    // transition. One-shot event, never a loop (post-engine-bed rule).
+    /** The dive: descending whistle + rising wind (one-shot, never a loop). */
     dive(): void {
         this._blip(900, 180, 1.4, 0.16, 'sine');
         this._noise(1.3, 0.22, 400, 2600, 300);   // wind: LP opens as you fall
         this._blip(70, 55, 1.2, 0.14, 'sine');
     }
 
-    // extra ship earned: rising major figure, brighter than the chime
+    /** Extra ship earned: rising major figure, brighter than the chime. */
     extraShip(): void {
         this._blip(523, 523, 0.12, 0.12, 'sine');
         this._blip(659, 659, 0.12, 0.12, 'sine');
@@ -266,21 +261,20 @@ export class SoundManager {
         this._blip(1047, 1047, 0.4, 0.08, 'sine');
     }
 
-    // hull-yard tower destroyed: metallic shriek + heavy collapse knock
+    /** A hull-yard tower destroyed: metallic shriek + heavy collapse knock. */
     towerBoom(): void {
         this._noise(0.7, 0.5, 5000, 120);
         this._blip(1800, 90, 0.5, 0.30, 'sawtooth');
         this._blip(120, 38, 0.8, 0.40, 'sine');
     }
 
-    // tower gun firing from the surface: flat hard crack, no pitch
-    // animation — a threat marker you learn to hear
+    /** A tower gun firing: flat hard crack, a threat marker you learn to hear. */
     towerGun(): void {
         this._noise(0.06, 0.30, 7000, 1500, 2000);
         this._blip(220, 150, 0.08, 0.22, 'square');
     }
 
-    // game over: descending minor figure + sub thud
+    /** Game over: descending minor figure + sub thud. */
     gameOver(): void {
         this._blip(440, 392, 0.35, 0.18, 'sine');
         this._blip(392, 311, 0.55, 0.16, 'sine');
@@ -289,64 +283,57 @@ export class SoundManager {
     }
 
     // ---- cooling canyon (M4) ----
-    // baffle scrape: metal-on-metal grind + a hard thump when you clip one
+    /** Baffle scrape: metal-on-metal grind + a hard thump when you clip one. */
     baffleScrape(): void {
         this._noise(0.3, 0.35, 3000, 300, 900);
         this._blip(95, 60, 0.25, 0.30, 'sawtooth');
     }
 
-    // baffle destroyed: lighter cousin of the tower boom — sheet metal
-    // tearing, no heavy collapse (it is a gate, not a building)
+    /** A baffle destroyed: sheet metal tearing, lighter than the tower boom. */
     baffleBoom(): void {
         this._noise(0.35, 0.32, 6000, 400, 500);
         this._blip(2400, 200, 0.25, 0.22, 'square');
     }
 
-    // wall turret destroyed: sharp snap + short metallic ring-off
+    /** A wall turret destroyed: sharp snap + short metallic ring-off. */
     turretBoom(): void {
         this._noise(0.25, 0.35, 4500, 250, 400);
         this._blip(1600, 700, 0.18, 0.25, 'square');
     }
 
-    // discrete proximity beeper for canyon walls/baffles: the scene calls
-    // this per-beep as closing speed rises. Pitch climbs with urgency (the
-    // radar-altimeter lineage); volume modest — it warns, never masks combat
-    // audio. Discrete events, never a loop (post-engine-bed rule).
+    /** The discrete proximity beeper: pitch climbs with urgency, one beep per call. */
     proxBeep(urgency: number): void {
         const f = 700 + urgency * 1600;       // 0..1 -> 700-2300 Hz
         this._blip(f, f, 0.045, 0.10 + urgency * 0.10, 'square');
     }
 
     // ---- RWR (M5 rework): "mark the shooter, not the shot" ----
-    // arm warning: soft double-beep the moment an enemy locks on — the
-    // radar-warning-receiver verb. Quiet enough to layer, urgent enough
-    // to pull the eye to the diamond marker.
+    /** The arm warning: a soft double-beep the moment an enemy locks on. */
     rwrArm(): void {
         this._blip(1150, 1150, 0.05, 0.09, 'square');
         this._blip(1550, 1550, 0.05, 0.07, 'square');
     }
 
-    // interrupt: you killed an armed enemy before it fired — a bright
-    // affirmative snap (the "save" — the RWR's whole reward verb)
+    /** The interrupt: a bright affirmative snap for a shooter killed mid-window. */
     interruptKill(): void {
         this._blip(1800, 2600, 0.09, 0.16, 'square');
         this._noise(0.12, 0.18, 4000, 600, 800);
     }
 
     // ---- M5 chamber ----
-    // shield down: the ring collapses — a descending grind
+    /** The shield ring collapses: a descending grind. */
     shieldDown(): void {
         this._noise(0.7, 0.30, 2500, 120, 200);
         this._blip(700, 120, 0.7, 0.18, 'sawtooth');
     }
 
-    // core hit: deep metallic knock — the chamber answers
+    /** A core hit: deep metallic knock. */
     coreHit(): void {
         this._blip(180, 90, 0.22, 0.28, 'sawtooth');
         this._noise(0.18, 0.25, 900, 120);
     }
 
-    // the run's WIN: rising major figure + long release
+    /** The run's WIN: rising major figure + long release. */
     win(): void {
         this._blip(392, 392, 0.16, 0.16, 'sine');
         this._blip(523, 523, 0.16, 0.16, 'sine');
@@ -356,11 +343,7 @@ export class SoundManager {
     }
 
     // ---- M6: enemy engine voices — the howl (M8 rework) ----
-    // Each nearby hostile fighter carries a detuned TRIANGLE pair (M8: the
-    // saws read as "buzzy" — triangles through a lowpass are a horn howl,
-    // round instead of rasping) whose pitch bends with closure. A managed
-    // voice pool (max 3): the scene calls engineSync() every frame with the
-    // nearest threats; voices are created/retuned/killed on the fly.
+    /** Starts one engine-howl voice (a detuned triangle pair + vibrato through a lowpass). */
     engineVoiceStart(i: number): EngineVoice | null {
         if (!this._ok() || !this.master) return null;
         try {
@@ -395,11 +378,7 @@ export class SoundManager {
         } catch (e) { return null; }
     }
 
-    // retune one voice: x = screen pan -1..1, dist m, closure m/s
-    // M8 loudness law: STEEPER than M7 — quiet when distant, loud when
-    // close, with a power curve so the howl effectively switches on inside
-    // ~350m: 0.17*(1-d/600)^2.1 near (0.115 at 100m, 0.040 at 300m,
-    // ~0.004 at 500m), a whisper floor beyond 600m, gone by 1600m.
+    /** Retunes one voice to this frame's threat: pan, the steep distance loudness law and the closure pitch bend. */
     engineVoiceSet(v: EngineVoice | null, x: number, dist: number, closure: number): void {
         if (!v || !v.live || !this._ok()) return;
         try {
@@ -422,6 +401,7 @@ export class SoundManager {
         } catch (e) { /* voice died mid-set: kill it */ v.live = false; }
     }
 
+    /** Fades one voice out and stops its oscillators. */
     engineVoiceKill(v: EngineVoice | null): void {
         if (!v || !v.live) return;
         v.live = false;
@@ -433,8 +413,7 @@ export class SoundManager {
         } catch (e) { /* already gone */ }
     }
 
-    // scene-facing sync: takes [{x, dist, closure}] (already sorted near-first),
-    // keeps at most 3 voices alive, retunes them to this frame's threats
+    /** Keeps at most three voices alive and retuned to the nearest threats. */
     engineSync(list: EngineCue[]): void {
         if (!this._ok()) return;
         if (!this._engines) this._engines = [];
@@ -451,6 +430,7 @@ export class SoundManager {
         this._engines = this._engines.filter(v => v.live);
     }
 
+    /** Kills every engine voice. */
     engineStop(): void {
         if (!this._engines) return;
         for (const v of this._engines) this.engineVoiceKill(v);

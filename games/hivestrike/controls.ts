@@ -1,4 +1,8 @@
-// HIVE STRIKE - controls: rail+steer on desktop and touch, day one
+/**
+ * controls — rail steer + fire + ping on desktop, touch and the shared pad.
+ * Produces: Controls — the per-frame steer/fire/ping/restart intent (sx, sy, the edge queues) and the DOM touch widgets.
+ * Consumes: pointer/keyboard input, the DOM pad buttons and joystick, the svPad bridge, the STEER constants.
+ */
 // Desktop: pointer steers (reticle follows cursor), LMB fires; WASD/arrows
 // steer with spring-return to center; SPACE fires.
 // Touch: left virtual stick steers, FIRE button right (DOM, house style);
@@ -17,10 +21,7 @@ interface Joy {
     oy: number;
 }
 
-/**
- * addKeys() builds exactly one Key per name in the string; the declaration
- * only says `object`.
- */
+/** Wraps addKeys(): exactly one Key per name in the string (the declaration only says `object`). */
 function addKeys(keyboard: Phaser.Input.Keyboard.KeyboardPlugin, keys: string): KeyMap {
     // the declaration returns `object`; one Key exists per name in the string
     return keyboard.addKeys(keys) as KeyMap;
@@ -33,6 +34,7 @@ export const STEER = {
     damp: 6.0            // steer velocity damping (feel: slightly heavy)
 };
 
+/** The input aggregator: pointer/touch/keyboard/pad steer, fire and ping edges. */
 export class Controls {
     declare scene: Phaser.Scene;
     declare sx: number;
@@ -93,6 +95,7 @@ export class Controls {
         this._wireDom();
     }
 
+    /** Wires the DOM fire/ping buttons and the virtual stick to the input state. */
     _wireDom(): void {
         const fireBtn = document.getElementById('btn-fire');
         if (fireBtn) {
@@ -154,6 +157,7 @@ export class Controls {
         scene.input.on('pointercancel', joyEnd);
     }
 
+    /** Maps the pointer to steer -1..1 with a small deadzone. */
     _updatePointer(p: Phaser.Input.Pointer): void {
         // map canvas 0..800 x 0..600 to steer -1..1 with a small deadzone
         const dz = 0.06;
@@ -165,8 +169,7 @@ export class Controls {
         this.sy = -ny;
     }
 
-    // returns {sx, sy} steer for this frame (pointer/touch write directly;
-    // keyboard integrates + springs back to center when nothing is held)
+    /** The frame's input: steer (pad/pointer/keyboard) and the fire/ping/restart edges. Returns this. */
     update(dt: number): Controls {
         // shared pad (docs/solar_system.md 11.1): joystick steers, buttons fire/ping
         const padW = window as unknown as { svPad?: { state(): { x: number; y: number; held(id: string): boolean } } };

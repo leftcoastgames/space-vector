@@ -1,6 +1,8 @@
-// Globals unique to the Hive Strike page (the shared bridge — gameLoaded,
-// showFatalError, webkitAudioContext, svPad — is declared once in
-// ../shared/sv-core.ts).
+/**
+ * page — the Hive Strike page's window-bridge declarations.
+ * Produces: the Window additions unique to the Hive Strike page (the HUD callback, the debug handle, the hitch log).
+ * Consumes: the shared bridge declared once in ../shared/sv-core.ts.
+ */
 interface Window {
     /** HUD above the canvas: score, high score, shields, wave, distance (hm), fps, vector lines. */
     updateStats(score: number, high: number, ships: number, wave: number, dist: number, fps: number, lines: number): void;
