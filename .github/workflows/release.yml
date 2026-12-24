@@ -25,7 +25,13 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci
-      - name: Gate the tagged tree (typecheck + audit + build)
+      # the a11y leg of check needs its own deps and a chromium build with
+      # its OS libraries (the same provisioning as ci.yml's check job —
+      # checkout wipes the workspace, so nothing persists between runs)
+      - run: npm ci --prefix tools
+      - run: npx --prefix tools playwright install chromium
+      - run: npx --prefix tools playwright install-deps chromium
+      - name: Gate the tagged tree (typecheck + audit + map + build + a11y)
         run: npm run check
       - name: Show the ship plan (dry-run)
         run: node tools/release_ship.mjs --dry-run
