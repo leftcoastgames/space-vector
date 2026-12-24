@@ -1,4 +1,8 @@
-// Collisteroids - Physics Module
+/**
+ * physics — the collision and destruction engine.
+ * Produces: stepping/wrapping, broad-phase + cell-level contacts with plastic crushing, obliteration, fault stress/rupture, radial explosions, thin erosion, fragmentation and the cosmetic gravel.
+ * Consumes: RigidBody cells/faults/pgms (splitBody/makePgmMote/buildComponentBody), the perf instruments, the scene's audio/fx hooks and TUNE.
+ */
 // Broad-phase circles, cell-level contact zones, impulse resolution with
 // local plastic crushing (density goes up, brightness goes up), obliteration
 // of tiny bodies, radial explosions, fault-line stress and gravel.
@@ -115,6 +119,7 @@ interface FragResult {
 
 // gentle ship magnetism: free-floating platinum motes within range drift
 // toward the ship (fading with distance) — embedded pieces are unaffected
+/** Gentle ship magnetism: free-floating motes in range drift toward the ship, relative-damped so they converge instead of slingshotting. */
 export function applyMagnetism(scene: CollisteroidsScene, dt: number): void {
     const ship = scene.ship;
     if (!ship || ship.destroyed) return;
@@ -140,6 +145,7 @@ export function applyMagnetism(scene: CollisteroidsScene, dt: number): void {
     }
 }
 
+/** Spawns one gravel grain (capped; per-grain flicker phase + speed). */
 export function spawnGravel(scene: CollisteroidsScene, x: number, y: number, vx: number, vy: number, val: number): void {
     if (scene.gravel.length >= TUNE.GRAVEL_CAP) scene.gravel.shift();
     // ph/fs: per-grain phosphor flicker phase + speed (vector-monitor shimmer)
@@ -147,10 +153,12 @@ export function spawnGravel(scene: CollisteroidsScene, x: number, y: number, vx:
         ph: Math.random() * Math.PI * 2, fs: 2.2 + Math.random() * 2.6 });
 }
 
+/** Advances and wraps every body, aging the flash/reveal timers (perf-instrumented). */
 export function stepBodies(scene: CollisteroidsScene, dt: number): void {
     if (!PERF_ON) return _stepBodies(scene, dt);
     return perfTime('stepBodies', () => _stepBodies(scene, dt));
 }
+/** The step body: integrate, wrap on each body's own torus, compact the list in place. */
 function _stepBodies(scene: CollisteroidsScene, dt: number): void {
     let w = 0;
     for (let i = 0; i < scene.bodies.length; i++) {
@@ -179,6 +187,7 @@ function _stepBodies(scene: CollisteroidsScene, dt: number): void {
 // Place the smaller-grid body near the other one using per-axis minimum-image
 // on its own torus, returning the seam-translation offset. Contacts are then
 // resolved in the other body's true frame — wrap seams stop mattering.
+/** Per-axis minimum-image seam translation placing the smaller-grid body next to the other one. */
 function frameOffset(S: RigidBody, L: RigidBody): FrameOff {
     let ox = 0, oy = 0;
     const dx = L.x - S.x, dy = L.y - S.y;
@@ -191,15 +200,18 @@ function frameOffset(S: RigidBody, L: RigidBody): FrameOff {
 
 // velocity of a body at a world point, evaluated against an effective
 // (possibly seam-translated) center position
+/** Velocity of a body at a world point, against an effective (seam-translated) center. */
 function velAtPos(body: RigidBody, ex: number, ey: number, wx: number, wy: number): Vec {
     const rx = wx - ex, ry = wy - ey;
     return { x: body.vx - body.av * ry, y: body.vy + body.av * rx };
 }
 
+/** The contact pass over every body pair (perf-instrumented). */
 export function collideBodies(scene: CollisteroidsScene, dt: number): void {
     if (!PERF_ON) return _collideBodies(scene, dt);
     return perfTime('collideBodies', () => _collideBodies(scene, dt));
 }
+/** The collision body: broad-phase pairs in the seam-corrected frame, then the deferred fault splits. */
 function _collideBodies(scene: CollisteroidsScene, dt: number): void {
     const bodies = scene.bodies;
     const splitQueue: SplitReq[] = [];
@@ -238,10 +250,12 @@ function _collideBodies(scene: CollisteroidsScene, dt: number): void {
     if (splitQueue.length) scene.bodies = scene.bodies.filter(b => !b.destroyed);
 }
 
+/** Runs a fault split and handles its children (erosion, dusting, freed motes). */
 function doSplit(scene: CollisteroidsScene, body: RigidBody, fault: Fault, shot = false): void {
     if (PERF_ON) return perfTime('doSplit', () => _doSplit(scene, body, fault, shot));
     return _doSplit(scene, body, fault, shot);
 }
+/** The un-instrumented split body. */
 function _doSplit(scene: CollisteroidsScene, body: RigidBody, fault: Fault, shot = false): void {
     let res = splitBody(scene, body, fault);
     if (!res) return;
@@ -265,6 +279,7 @@ function _doSplit(scene: CollisteroidsScene, body: RigidBody, fault: Fault, shot
 }
 
 // (sx, sy, lx, ly were never read inside resolvePair; noUnusedParameters forces the underscores)
+/** One contact pair: cell-level contact zones, resting-contact impulse with Baumgarte bias, crushing, fault stress, ship dent/scrape judgment and de-penetration. */
 function resolvePair(scene: CollisteroidsScene, A: RigidBody, B: RigidBody, nx: number, ny: number, d: number, R: number, splitQueue: SplitReq[], dt: number, ghost: Ghost, _sx: number, _sy: number, _lx: number, _ly: number): void {
     // contact cells: sample cells of the smaller body that overlap the other
     // body's cells (no lens box — a tight box around the center-line midpoint
@@ -388,6 +403,7 @@ function resolvePair(scene: CollisteroidsScene, A: RigidBody, B: RigidBody, nx: 
 // crush never chips it (only dent-class impacts kill). Contacts are in the
 // true frame of the larger-grid body; `ghost` carries the smaller body's seam
 // translation so its grid lookups use its real frame.
+/** Crushes n cells at the contact zone, alternating sides (the armored ship never chips). */
 function crushContacts(scene: CollisteroidsScene, A: RigidBody, B: RigidBody, contacts: Vec[], n: number, ghost: Ghost): void {
     let done = 0;
     for (let i = 0; i < contacts.length && done < n; i++) {
@@ -415,6 +431,7 @@ function crushContacts(scene: CollisteroidsScene, A: RigidBody, B: RigidBody, co
     }
 }
 
+/** Obliteration: a tiny body under a big impactor becomes gravel; its platinum pops free as motes. */
 function obliterate(scene: CollisteroidsScene, small: RigidBody, big: RigidBody, nx: number, ny: number, speed: number, splitQueue: SplitReq[]): void {
     // rock becomes gravel spray, PGM pieces pop out as free motes
     let emitted = 0;
@@ -453,6 +470,7 @@ function obliterate(scene: CollisteroidsScene, small: RigidBody, big: RigidBody,
 // Wedge model: only the impulse component perpendicular to the fault opens
 // it, scaled by how close the impact lands to the fault line. Parallel
 // shots shear along the fault and never split it.
+/** Distance from a point to a fault segment. */
 function distPointToFault(px: number, py: number, f: FaultLine): number {
     let dx = f.bx - f.ax, dy = f.by - f.ay;
     let len2 = dx * dx + dy * dy;
@@ -464,6 +482,7 @@ function distPointToFault(px: number, py: number, f: FaultLine): number {
 
 // How far an impulse at a world point exceeds a fault's failure threshold.
 // Positive = the fault tears. Pure function so the shot solver can reuse it.
+/** How far an impulse at a world point exceeds a fault's failure threshold (positive = it tears); pure, for the shot solver. */
 export function faultExcess(body: RigidBody, fault: Fault, jx: number, jy: number, atX: number, atY: number): number {
     if (fault.failed) return -1;
     const c = Math.cos(-body.angle), s = Math.sin(-body.angle);
@@ -484,6 +503,7 @@ export function faultExcess(body: RigidBody, fault: Fault, jx: number, jy: numbe
 // Best-fault selection shared by the live sim and the shot solver: the fault
 // with the highest positive excess, or null. Gameplay ruptures exactly this
 // fault; the solver predicts exactly this fault.
+/** Best-fault selection shared by the sim and the solver: the fault with the highest positive excess, or null. */
 export function selectRupture(body: RigidBody, jx: number, jy: number, atX: number, atY: number): Fault | null {
     let best: Fault | null = null, bestExcess = 0;
     for (let f of body.faults) {
@@ -494,6 +514,7 @@ export function selectRupture(body: RigidBody, jx: number, jy: number, atX: numb
     return best;
 }
 
+/** Queues the strongest failing fault of an impulse, when it exceeds the minimum magnitude. */
 function queueFaultStress(queue: SplitReq[], body: RigidBody, jx: number, jy: number, atX: number, atY: number, shot = false): void {
     if (!body.faults.length || body.isShip) return;
     let Jmag = Math.hypot(jx, jy);
@@ -503,6 +524,7 @@ function queueFaultStress(queue: SplitReq[], body: RigidBody, jx: number, jy: nu
 }
 
 // Immediate fault-stress test for an external impulse (bullet embed = shot).
+/** Immediate fault-stress test for an external impulse (a bullet embed = a shot). */
 export function impactFaultStress(scene: CollisteroidsScene, body: RigidBody, jx: number, jy: number, atX: number, atY: number): void {
     let q: SplitReq[] = [];
     queueFaultStress(q, body, jx, jy, atX, atY, true);
@@ -515,6 +537,7 @@ export function impactFaultStress(scene: CollisteroidsScene, body: RigidBody, jx
 // pop PGM pieces that no longer touch any rock: an explosion can vaporize
 // every rock cell around an embedded piece while the body stays intact, and
 // the piece must go free rather than ride a body it isn't attached to
+/** Pops platinum pieces that no longer touch any rock (a blast can strand them mid-body). */
 export function freeStrandedPgms(scene: CollisteroidsScene, body: RigidBody): void {
     if (body.rockCount === 0 || !body.pgms.length) return;   // motes are already free
     for (let i = body.pgms.length - 1; i >= 0; i--) {
@@ -540,10 +563,12 @@ export function freeStrandedPgms(scene: CollisteroidsScene, body: RigidBody): vo
 }
 
 // Radial explosion: vaporize -> crush -> shove rings, plus fault stress.
+/** The radial explosion: vaporize -> crush -> shove rings, fault stress, then the fragmentation follow-ups (perf-instrumented). */
 export function applyExplosion(scene: CollisteroidsScene, wx: number, wy: number, power: number): void {
     if (!PERF_ON) return _applyExplosion(scene, wx, wy, power);
     return perfTime('applyExplosion', () => _applyExplosion(scene, wx, wy, power));
 }
+/** The explosion body: per-body cell rings, shoves, splits, erosion/fragmentation, tiny-leftover cleanup and the ship/flash/audio verdicts. */
 function _applyExplosion(scene: CollisteroidsScene, wx: number, wy: number, power: number): void {
     const E = TUNE.EXPLOSION;
     const Rv = E.rv * power, Rc = E.rc * power, Rs = E.rs * power;
@@ -680,6 +705,7 @@ function _applyExplosion(scene: CollisteroidsScene, wx: number, wy: number, powe
 /** What isRock() yields: a boolean, or the `0` of an empty cell (only tested for truthiness). */
 type RockFlag = boolean | number;
 
+/** The 4-connected rock components of a body (platinum is an inclusion, not structure). */
 function components(body: RigidBody): Components {
     // rock-only connectivity: platinum is an inclusion, not structure —
     // chunks joined only by platinum are separate objects
@@ -715,6 +741,7 @@ function components(body: RigidBody): Components {
 
 // player-death-style scatter: the whole body becomes flying white-hot dust.
 // Embedded PGM pieces pop free as motes (platinum is never destroyed).
+/** Player-death-style scatter: the whole body becomes flying white-hot dust; embedded platinum pops free as motes. */
 function dustBody(scene: CollisteroidsScene, body: RigidBody): void {
     let emitted = 0;
     body.forEachCell((gx: number, gy: number, _v: number): void => {
@@ -744,10 +771,12 @@ function dustBody(scene: CollisteroidsScene, body: RigidBody): void {
 // slivers that axis-aligned runs miss. Severs thin necks, eats spikes and
 // wafers. Platinum cells are immune. Returns removal count.
 // (RAY_AXES was declared here but never used; noUnusedLocals forces its removal)
+/** Erodes cells thinner than THIN_RUN along any of the four axis-pairs (perf-instrumented). */
 export function erodeThin(scene: CollisteroidsScene, body: RigidBody): number {
     if (!PERF_ON) return _erodeThin(scene, body);
     return perfTime('erodeThin', () => _erodeThin(scene, body));
 }
+/** The erosion body: linear-sweep thickness per cell along four axis-pairs, then the removal pass. */
 function _erodeThin(scene: CollisteroidsScene, body: RigidBody): number {
     const TH = TUNE.THIN_RUN;
     const gw = body.gw, gh = body.gh, N = gw * gh;
@@ -813,10 +842,12 @@ function _erodeThin(scene: CollisteroidsScene, body: RigidBody): number {
 // cuts: each 4-connected component >= MIN_BODY_CELLS becomes a real body
 // (separated away from the blast), smaller ones are dusted, and embedded PGM
 // pieces in dusted/cut regions pop free as motes.
+/** After cell destruction, splits the body along the cuts into real children, dust and freed motes. */
 function checkFragmentation(scene: CollisteroidsScene, body: RigidBody, wx: number, wy: number): FragResult {
     if (PERF_ON) return perfTime('fragmentation', () => _checkFragmentation(scene, body, wx, wy));
     return _checkFragmentation(scene, body, wx, wy);
 }
+/** The fragmentation body: components to children/dust, platinum homed by adjacency (one home embeds, else it pops free). */
 function _checkFragmentation(scene: CollisteroidsScene, body: RigidBody, wx: number, wy: number): FragResult {
     const out: FragResult = { fragmented: false, children: [], motes: [], dust: [] };
     const { comps, comp } = components(body);
@@ -888,10 +919,12 @@ function _checkFragmentation(scene: CollisteroidsScene, body: RigidBody, wx: num
     return out;
 }
 
+/** Advances the gravel: flight, edge death, cosmetic bounces off bodies. */
 export function updateGravel(scene: CollisteroidsScene, dt: number): void {
     if (!PERF_ON) return _updateGravel(scene, dt);
     return perfTime('updateGravel', () => _updateGravel(scene, dt));
 }
+/** The gravel body: integrate, cull at the field edge, bounce off bodies, compact in place. */
 function _updateGravel(scene: CollisteroidsScene, dt: number): void {
     const W = scene.W;
     let w = 0;
@@ -932,6 +965,7 @@ function _updateGravel(scene: CollisteroidsScene, dt: number): void {
 const GRAVEL_GREY: Record<number, number> = { 1: 0x59636e, 2: 0x8a949e, 3: 0xbcc4cc, 4: 0xeef1f4 };
 const GRAVEL_ALPHAS = [1, 0.62, 0.3];
 const GRAVEL_BUCKETS: Gravel[][] = Array.from({ length: 12 }, () => []);
+/** Draws the dust: grey shades bucketed by (shade, shimmer level) with quantized phosphor steps, ADD-blended. */
 export function drawGravel(scene: CollisteroidsScene, gfx: Phaser.GameObjects.Graphics, t: number): void {
     gfx.clear();
     for (let i = 0; i < GRAVEL_BUCKETS.length; i++) GRAVEL_BUCKETS[i].length = 0;

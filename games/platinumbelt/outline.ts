@@ -1,5 +1,8 @@
-// outline.js — cached per-body vector outlines for Platinum Belt.
-//
+/**
+ * outline — the cached per-body vector outlines.
+ * Produces: syncOutlines — shape-versioned, record-once boundary loops (dark fill + white stroke) with wrap-seam ghosts and a staggered rebuild budget.
+ * Consumes: each body's computeContours/l2w frame and shapeVersion, the ping flash, the perf instruments.
+ */
 // A body's silhouette only changes when its cells change (shapeVersion), so
 // each rock's boundary loops are RECORDED ONCE into a dedicated Graphics and
 // afterwards only moved: per-frame cost is a position/rotation write, never
@@ -45,11 +48,13 @@ interface OutlineRec {
 const registry = new Map<number, OutlineRec>();
 let sweepStamp = 0;
 
+/** The per-frame sweep: ensure/place/rebuild (budgeted) every live body, then sweep the vanished. */
 export function syncOutlines(scene: CollisteroidsScene, rebuildBudget: number = 2): void {
     if (!PERF_ON) return _syncOutlines(scene, rebuildBudget);
     return perfTime('outlines', () => _syncOutlines(scene, rebuildBudget));
 }
 
+/** The un-instrumented sweep body. */
 function _syncOutlines(scene: CollisteroidsScene, rebuildBudget: number): void {
     const stamp = ++sweepStamp;
     for (const b of scene.bodies) {
@@ -80,6 +85,7 @@ function _syncOutlines(scene: CollisteroidsScene, rebuildBudget: number): void {
     }
 }
 
+/** The registry entry for a body, created on first sight. */
 function ensure(scene: CollisteroidsScene, b: RigidBody): OutlineRec {
     let rec: OutlineRec | undefined = registry.get(b.id);
     if (!rec) {
@@ -90,6 +96,7 @@ function ensure(scene: CollisteroidsScene, b: RigidBody): OutlineRec {
     return rec;
 }
 
+/** Destroys a body's outline Graphics and ghosts, and forgets it. */
 function drop(id: number): void {
     const rec = registry.get(id);
     if (!rec) return;
@@ -98,9 +105,7 @@ function drop(id: number): void {
     registry.delete(id);
 }
 
-// transform-only sync: main outline plus any seam ghosts the bounding
-// circle reaches (up to three copies at a corner, exactly like the old
-// sprite ghosts made the wrap unobservable)
+/** Transform-only sync: the main outline plus any seam ghosts the bounding circle reaches. */
 function place(rec: OutlineRec, b: RigidBody): void {
     const g = rec.g;
     g.x = b.x; g.y = b.y; g.rotation = b.angle;
@@ -118,7 +123,7 @@ function place(rec: OutlineRec, b: RigidBody): void {
     }
 }
 
-// re-record the body-local geometry: dark fill per loop, then stroke rims
+/** Re-records the body-local geometry: dark fill per loop, then the stroke rims (cyan while flashing). */
 function record(rec: OutlineRec, b: RigidBody, flash: number): void {
     const cont = b.computeContours();
     if (!cont) return;
@@ -136,6 +141,7 @@ function record(rec: OutlineRec, b: RigidBody, flash: number): void {
     }
 }
 
+/** Fills each contour loop, translated to body-local center. */
 function fillLoops(gfx: Phaser.GameObjects.Graphics, loops: Vec[][], cx: number, cy: number): void {
     for (const loop of loops) {
         // fillPoints() is typed for Vector2 instances but only reads x/y off each point
@@ -143,6 +149,7 @@ function fillLoops(gfx: Phaser.GameObjects.Graphics, loops: Vec[][], cx: number,
     }
 }
 
+/** Strokes each contour loop as explicit segments. */
 function strokeLoops(gfx: Phaser.GameObjects.Graphics, loops: Vec[][], cx: number, cy: number): void {
     for (const loop of loops) {
         for (let i = 0; i < loop.length; i++) {

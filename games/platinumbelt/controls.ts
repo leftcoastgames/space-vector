@@ -1,4 +1,8 @@
-// Collisteroids - Controls Module
+/**
+ * controls — desktop + touch + shared-pad input for the ship.
+ * Produces: Controls — the crosshair/slew aim, RCS and main-engine intent, the fire/ping/friction edges and the DOM widgets.
+ * Consumes: pointer/keyboard input, the DOM buttons and joystick, the svPad bridge, localStorage's friction preference, TUNE_CTRL.
+ */
 // Desktop: mouse = crosshair (ship nose tracks it, click fires), WASD
 // screen-relative RCS, Q/E rotate, SHIFT main engine (with spool jerk), SPACE
 // fire, P ping, T friction toggle.
@@ -39,6 +43,7 @@ interface AimPoint {
     y: number;
 }
 
+/** The input aggregator: aim slewing, RCS, the main engine spool and the fire/ping/friction edges. */
 export class Controls {
     declare scene: CollisteroidsScene;
     declare keys: KeyRecord | null;
@@ -89,6 +94,7 @@ export class Controls {
         this.syncFrictionButton();
     }
 
+    /** Wires the DOM engine/ping/friction buttons. */
     wireDom(): void {
         let engBtn = document.getElementById('btn-engine');
         let pingBtn = document.getElementById('btn-ping');
@@ -112,18 +118,21 @@ export class Controls {
         });
     }
 
+    /** Flips simulated friction, persists the choice and syncs the button. */
     toggleFriction(): void {
         this.friction = !this.friction;
         try { localStorage.setItem('collisteroidsFriction', this.friction ? 'on' : 'off'); } catch (e) {}
         this.syncFrictionButton();
     }
 
+    /** Pushes the real friction state to the GRIP toggle (sv-embed v7). */
     syncFrictionButton(): void {
         // GRIP is a contract TOGGLE (sv-embed v7): push the real state so the
         // lit flag survives physical-keyboard T flips and the saved preference
         window.svPad?.setToggle?.('friction', this.friction);
     }
 
+    /** A touch down claims the virtual joystick. */
     onDown(p: Phaser.Input.Pointer): void {
         let scene = this.scene;
         if (scene.gameState !== 'PLAYING') return;
@@ -136,6 +145,7 @@ export class Controls {
         }
     }
 
+    /** The mouse is the crosshair; the joystick pointer tracks its drag. */
     onMove(p: Phaser.Input.Pointer): void {
         if (!p.wasTouch) {
             // the mouse IS the crosshair
@@ -150,6 +160,7 @@ export class Controls {
         if (Math.hypot(dx, dy) > TUNE_CTRL.deadzone) this.joy.moved = true;
     }
 
+    /** Start/restart on release; a joystick tap becomes an aim request. */
     onUp(p: Phaser.Input.Pointer): void {
         let scene = this.scene;
         // start / restart happen on pointer-up, and consume the event, so the
@@ -167,6 +178,7 @@ export class Controls {
         this.maybeTapFire(p);
     }
 
+    /** A mouse click queues fire; a touch tap slews to the target and auto-fires on alignment. */
     maybeTapFire(p: Phaser.Input.Pointer): void {
         let scene = this.scene;
         if (scene.gameState !== 'PLAYING') return;
@@ -179,6 +191,7 @@ export class Controls {
         }
     }
 
+    /** Positions the on-screen joystick base and knob. */
     showJoystick(): void {
         if (!this.joy || !this.joy.moved) { this.hideJoystick(); return; }
         let base = document.getElementById('joy-base');
@@ -197,6 +210,7 @@ export class Controls {
         knob.style.top = (this.joy.baseY * scale + dy * scale - 21) + 'px';
     }
 
+    /** Hides the on-screen joystick. */
     hideJoystick(): void {
         let base = document.getElementById('joy-base');
         let knob = document.getElementById('joy-knob');
@@ -204,7 +218,7 @@ export class Controls {
         if (knob) knob.style.display = 'none';
     }
 
-    // Read inputs, apply thrust to the ship. Called once per frame.
+    /** The frame's input: keyboard edges, rotation slew, RCS, the main engine spool and the friction brake. */
     update(dt: number): void {
         let scene = this.scene;
         let ship = scene.ship;
@@ -335,6 +349,7 @@ export class Controls {
         }
     }
 
+    /** True while the main engine is meaningfully lit. */
     mainThrusting(): boolean {
         return this.spool > 0.15;
     }

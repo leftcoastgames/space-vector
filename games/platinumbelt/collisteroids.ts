@@ -1,4 +1,8 @@
-// Collisteroids - Core Scene
+/**
+ * collisteroids — the core scene of Platinum Belt.
+ * Produces: CollisteroidsScene — the wave/sector loop, ship lifecycle, ore collection and scoring, the FX/particles and the svGame handle.
+ * Consumes: bodies/physics/bullets/ping/controls/sound/solver/outline, the sv-core helpers, pointer/keyboard/pad input.
+ */
 // Sticky asteroids as granular rigid bodies, fault-line mining, entropy that
 // the player manufactures. Classic loop: split, expose, graze, collect.
 
@@ -161,12 +165,14 @@ class CollisteroidsScene extends Phaser.Scene {
         super('collisteroids');
     }
 
+    /** Registers the asset-load error handler (any failure raises the fatal overlay). */
     preload(): void {
         this.load.on('loaderror', (file: Phaser.Loader.File): void => {
             assetError(file);
         });
     }
 
+    /** Builds textures, stars, the field, subsystems, texts and the debug bridge; SceneData carries the wave across restarts. */
     create(data: SceneData = {}): void {
         try {
             this.W = 800;
@@ -263,6 +269,7 @@ class CollisteroidsScene extends Phaser.Scene {
         }
     }
 
+    /** Generates the particle/dart/flare/flash textures at boot. */
     makeTextures(): void {
         let g = this.add.graphics();
         g.fillStyle(0xffffff, 1);
@@ -296,6 +303,7 @@ class CollisteroidsScene extends Phaser.Scene {
         tex.refresh();
     }
 
+    /** Bakes the starfield texture and the twinkling stars. */
     makeStars(): void {
         let g = this.add.graphics();
         for (let i = 0; i < 90; i++) {
@@ -316,6 +324,7 @@ class CollisteroidsScene extends Phaser.Scene {
     }
 
     // ---- wave construction: a laminar field drifting one way, spinning one way ----
+    /** Builds the wave's laminar asteroid field (one shared drift + spin) and seeds the platinum clusters. */
     spawnField(wave: number): void {
         let dirAng = (Math.random() < 0.5 ? 1 : -1) * (0.12 + Math.random() * 0.2);
         let dx = Math.cos(dirAng), dy = -Math.sin(dirAng);
@@ -365,6 +374,7 @@ class CollisteroidsScene extends Phaser.Scene {
         this.oreTotal = seeded;
     }
 
+    /** The grams of platinum still available in the sector. */
     availablePgm(): number {
         let g = 0;
         for (let b of this.bodies) if (!b.destroyed && !b.isShip) g += b.pgmGrams();
@@ -372,6 +382,7 @@ class CollisteroidsScene extends Phaser.Scene {
     }
 
     // ---- ship ----
+    /** The calmest 30-sample pocket of the field (distance minus kinetic threat) for the ship spawn. */
     calmestPocket(): Vec {
         let best: Vec | null = null, bestScore = -1e9;
         for (let i = 0; i < 30; i++) {
@@ -389,6 +400,7 @@ class CollisteroidsScene extends Phaser.Scene {
     }
 
     // (initial was never read; noUnusedParameters forces the underscore)
+    /** Spawns the ship at the calmest pocket with a 3.5s shield. */
     respawnShip(_initial: boolean): void {
         let p = this.calmestPocket();
         this.ship = makeShip(this, p.x, p.y);
@@ -396,6 +408,7 @@ class CollisteroidsScene extends Phaser.Scene {
         this.shipInvuln = 3.5;
     }
 
+    /** Leaves the title screen: the title field IS the fresh field — spawn in and play. */
     startGame(): void {
         if (this.gameState !== 'READY') return;
         // the title field IS the fresh field: rocks floated on the title screen
@@ -417,16 +430,19 @@ class CollisteroidsScene extends Phaser.Scene {
         if (this.level === 1) this.showCtlGlyphs();
     }
 
+    /** Shows the wave banner for 1.5s. */
     banner(text: string): void {
         this.waveText.setText(text).setVisible(true);
         this.time.delayedCall(1500, () => this.waveText.setVisible(false));
     }
 
+    /** Shows an info line for 2.2s. */
     showInfo(text: string): void {
         this.infoText.setText(text).setVisible(true);
         this.time.delayedCall(2200, () => this.infoText.setVisible(false));
     }
 
+    /** Ship death: white-hot gravel scatter, then the lives/game-over judgment on the delay. */
     onShipDeath(): void {
         if (this.gameState !== 'PLAYING' || this.shipInvuln > 0 || !this.ship || this.ship.destroyed) return;
         this.gameState = 'DYING';
@@ -469,6 +485,7 @@ class CollisteroidsScene extends Phaser.Scene {
         });
     }
 
+    /** Counts vaporized ore (score-neutral) and re-checks the sector. */
     onPgmLost(count: number, wx?: number, wy?: number): void {
         if (this.snd) this.snd.vaporize();
         this.oreDestroyed += count;
@@ -481,6 +498,7 @@ class CollisteroidsScene extends Phaser.Scene {
         this.checkWaveClear();
     }
 
+    /** The graze: scoops one exposed piece near the hull on a slow pass (+4). */
     collectPgm(): void {
         let ship = this.ship;
         if (!ship || ship.destroyed) return;
@@ -512,6 +530,7 @@ class CollisteroidsScene extends Phaser.Scene {
         }
     }
 
+    /** Bonus ships at the score thresholds; then the sector-clear verdict (efficiency/precision/accuracy) and the next wave. */
     checkWaveClear(): void {
         if (this.gameState !== 'PLAYING') return;
         let earned = false;
@@ -547,6 +566,7 @@ class CollisteroidsScene extends Phaser.Scene {
     }
 
     // ---- FX helpers ----
+    /** Spawns a burst of additive dart sparks. */
     fxSpark(x: number, y: number, tint: number, count: number): void {
         for (let i = 0; i < count; i++) {
             let img = this.add.image(x, y, 'tri').setTint(tint).setBlendMode(Phaser.BlendModes.ADD).setDepth(8);
@@ -557,6 +577,7 @@ class CollisteroidsScene extends Phaser.Scene {
         }
     }
 
+    /** A radial white-hot flash that tweens out. */
     flashAt(x: number, y: number, r: number): void {
         let img = this.add.image(x, y, 'flashTex').setBlendMode(Phaser.BlendModes.ADD).setDepth(9);
         img.setScale(r / 32);
@@ -566,6 +587,7 @@ class CollisteroidsScene extends Phaser.Scene {
         });
     }
 
+    /** Kicks the main camera. */
     shake(mag: number): void {
         this.cameras.main.shake(140, mag);
     }
@@ -573,6 +595,7 @@ class CollisteroidsScene extends Phaser.Scene {
     // four RCS ports on the hull: fire the 1-2 ports whose thrust axis best
     // matches the desired acceleration direction given the current facing.
     // Records the firing nozzles; the vector plume is drawn from the record.
+    /** Fires the 1-2 RCS ports whose thrust axis best matches the wanted direction; the plume draws from the record. */
     thrusterPuff(dirX: number, dirY: number): void {
         let ship = this.ship;
         if (!ship) return;
@@ -595,10 +618,12 @@ class CollisteroidsScene extends Phaser.Scene {
 
     // records the main engine burn; the flickering vector plume is drawn
     // from the recorded state
+    /** Records the main engine burn; the flickering plume draws from the state. */
     mainFlame(spool: number): void {
         this.engineActive = { spool };
     }
 
+    /** Ages, moves, fades and breathes a spark array; destroys the dead. */
     updateParticles(arr: Spark[], dt: number, t: number): Spark[] {
         let keep: Spark[] = [];
         for (let p of arr) {
@@ -616,6 +641,7 @@ class CollisteroidsScene extends Phaser.Scene {
     }
 
     // ---- exposed platinum flares ----
+    /** Keeps the exposed-platinum flare beacons (with seam ghosts) alive, positioned and culled. */
     updateFlares(t: number): void {
         let seen = new Set<PgmPiece>();
         for (let body of this.bodies) {
@@ -665,6 +691,7 @@ class CollisteroidsScene extends Phaser.Scene {
         }
     }
 
+    /** The field's kinetic energy, log-scaled to 0..1 (the heartbeat's entropy). */
     entropy01(): number {
         let ke = 0;
         for (let b of this.bodies) {
@@ -675,6 +702,7 @@ class CollisteroidsScene extends Phaser.Scene {
         return Phaser.Math.Clamp(Math.log10(1 + ke / 1e6) / 2.3, 0, 1);
     }
 
+    /** Mirrors score/best/wave/lives/ore to the page HUD. */
     refreshHUD(): void {
         if (window.updateStats) {
             window.updateStats(this.score, Math.max(this.highScore, this.score), this.level,
@@ -682,6 +710,7 @@ class CollisteroidsScene extends Phaser.Scene {
         }
     }
 
+    /** The debug bridge's stress tool: n fresh asteroids into the field. */
     debugStress(n: number): number {
         for (let i = 0; i < n; i++) {
             let x = 100 + Math.random() * (WORLD - 200), y = 100 + Math.random() * (WORLD_Y - 200);
@@ -696,6 +725,7 @@ class CollisteroidsScene extends Phaser.Scene {
     // vector exhaust: stroked triangles snapped to discrete flicker sizes,
     // growing straight out of the hull's wireframe edges. No fill, no glow,
     // no drift.
+    /** Vector exhaust: stroked triangles snapped to discrete flicker sizes for the main plume and the RCS ports. */
     drawEngineFx(t: number): void {
         let g = this.engineGfx;
         g.clear();
@@ -735,6 +765,7 @@ class CollisteroidsScene extends Phaser.Scene {
 
     // vector ship: phosphor wireframe chevron, no fill; wrap-ghost copies at
     // the screen seam; alpha dips while the respawn shield is up
+    /** The phosphor wireframe chevron with seam-ghost copies and the respawn-shield blink. */
     drawShip(): void {
         let g = this.shipGfx;
         g.clear();
@@ -768,6 +799,7 @@ class CollisteroidsScene extends Phaser.Scene {
     }
 
     // Point Defense-style crosshair: cyan tick marks + center dot
+    /** The Point Defense-style crosshair: cyan ticks + center dot. */
     drawCrosshair(): void {
         let g = this.crosshairGfx;
         g.clear();
@@ -787,6 +819,7 @@ class CollisteroidsScene extends Phaser.Scene {
     // (every rock at its future pose), so occlusion resolves in time,
     // overpenetration chains into the next rock, airbursts are predicted
     // events, and rupture predictions use the live sim's exact selectRupture.
+    /** The always-on shot solver preview (time-marched, rupture-exact). */
     updateSolver(t: number): void {
         this.solverGfx.clear();
         this.solverText.setVisible(false);
@@ -801,6 +834,7 @@ class CollisteroidsScene extends Phaser.Scene {
 
     // red dotted trajectory + warning chevrons for any rock moving fast
     // enough to be a hazard; the path runs 1.25 screens ahead, wrapping the torus
+    /** Red dotted trajectories + chevrons for rocks fast enough to be hazards. */
     drawWarnings(t: number): void {
         const g = this.warnGfx;
         g.clear();
@@ -837,6 +871,7 @@ class CollisteroidsScene extends Phaser.Scene {
 
     // level-1 control glyphs: small labels fanned around the ship that
     // dismiss themselves as each control is actually used
+    /** The level-1 control glyphs fanned around the ship, de-overlapped by measured text bounds. */
     showCtlGlyphs(): void {
         const coarse = window.matchMedia('(pointer: coarse)').matches;
         const defs = coarse ? [
@@ -895,6 +930,7 @@ class CollisteroidsScene extends Phaser.Scene {
         this._glyphT = 20;   // safety cap: unused glyphs fade after 20s
     }
 
+    /** Dismisses each glyph as its control is actually used (20s safety cap). */
     updateCtlGlyphs(dt: number): void {
         if (!this.ctlGlyphs || !this.ctlGlyphs.length) return;
         const c = this.controls, k = c && c.keys;
@@ -920,6 +956,7 @@ class CollisteroidsScene extends Phaser.Scene {
         if (!left) this.ctlGlyphs = [];
     }
 
+    /** Fades and drops every glyph. */
     hideCtlGlyphs(): void {
         if (!this.ctlGlyphs) return;
         for (const g of this.ctlGlyphs) {
@@ -931,6 +968,7 @@ class CollisteroidsScene extends Phaser.Scene {
         this.ctlGlyphs = [];
     }
 
+    /** The frame tick: input, sim sections, particles, the full draw pass, the audio bed and the ?perf=1 hitch log. */
     override update(time: number, delta: number): void {
         let dt = Math.min(delta / 1000, 0.05);
         if (PERF_ON) perfReset();
