@@ -287,6 +287,15 @@ class HubScene extends Phaser.Scene {
             if (!this.stationOpen) this.toggleMenu();
         });
         this.buildStationPanel();
+        // a11y #28: name the canvas from the page's own label, then announce
+        // the hub is ready (the boot skeleton lifts on the first frame)
+        const root = document.getElementById('game-container');
+        const canvasLabel = root?.getAttribute('data-sv-canvas-label');
+        if (root && canvasLabel) {
+            root.setAttribute('role', 'img');
+            root.setAttribute('aria-label', canvasLabel);
+        }
+        window.svAnnounce?.('Solar System loaded. Space or Escape opens the fast-travel menu; WASD flies.');
         // normal camera from frame one: the spawn sits 300 px behind the
         // station, so the station is already in frame at rest zoom (the old
         // boot framing zoomed out and snapped back on the first input)
@@ -500,7 +509,8 @@ class HubScene extends Phaser.Scene {
             }
         }
         this.menuBodies.forEach((b, i) => {
-            const row = document.createElement('div');
+            const row = document.createElement('button');   // a11y #28: real buttons, not divs
+            row.type = 'button';
             row.className = 'hub-row'
                 + (b.parent !== 'sun' ? ' sat' : '')      // satellites branch off their planet
                 + (b.kind === 'belt' ? ' belt' : '')      // the belt: a dashed stop
@@ -528,6 +538,9 @@ class HubScene extends Phaser.Scene {
         const el = document.getElementById('hub-menu');
         if (el) el.classList.toggle('open', this.menuOpen);
         if (this.menuOpen) this.refreshMenu();
+        window.svAnnounce?.(this.menuOpen                       // a11y #27
+            ? 'Fast travel menu open. Arrow keys choose, Enter launches.'
+            : 'Fast travel menu closed.');
     }
 
     /** Re-renders the menu rows from the live body positions/distances. */
@@ -536,6 +549,8 @@ class HubScene extends Phaser.Scene {
         this.menuItems.forEach((row, i) => {
             row.classList.toggle('sel', i === this.menuSel);
             row.classList.toggle('here', this.dockedTo === this.menuBodies[i].id);
+            if (i === this.menuSel) row.setAttribute('aria-current', 'true');   // a11y #28
+            else row.removeAttribute('aria-current');
         });
     }
 
@@ -548,6 +563,7 @@ class HubScene extends Phaser.Scene {
         const btn = document.getElementById('menu-fast');
         if (btn) btn.classList.add('ready');
         this.refreshMenu();
+        window.svAnnounce?.(b.soon ? `${b.name} — coming soon.` : `${b.name} selected.`);   // a11y #27
     }
 
     private overlayGame: BodyDef | null = null;
@@ -968,6 +984,7 @@ class HubScene extends Phaser.Scene {
 
     /** Shows a toast line for a few seconds. */
     private toast(msg: string): void {
+        window.svAnnounce?.(msg);                    // a11y #27: toasts are announcements
         const el = document.getElementById('hub-toast');
         if (!el) return;
         el.textContent = msg;
@@ -978,6 +995,7 @@ class HubScene extends Phaser.Scene {
 
     /** A docked-mode float text in the station's palette. */
     private dockedFloat(msg: string, color: string): void {
+        window.svAnnounce?.(msg);                    // a11y #27: dock floats are announcements
         const txt = this.add.text(this.ship.x, this.ship.y - 30, msg, {
             fontFamily: 'Courier New', fontSize: '16px', color, fontStyle: 'bold',
         }).setOrigin(0.5, 1).setDepth(30);
@@ -1114,6 +1132,8 @@ class HubScene extends Phaser.Scene {
         if (el) el.classList.add('open');
         const title = document.getElementById('st-title');
         if (title) title.textContent = 'CUSTOMIZATION';
+        (document.getElementById('st-name') as HTMLInputElement | null)?.focus();   // a11y #28
+        window.svAnnounce?.('Station panel open. Callsign and ship color; Escape or Back to Flight closes it.');
     }
 
     /** Closes the station modal and restores input. */
@@ -1122,6 +1142,8 @@ class HubScene extends Phaser.Scene {
         this.input2.setInputLocked(false);
         const el = document.getElementById('hub-station');
         if (el) el.classList.remove('open');
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();   // a11y #28
+        window.svAnnounce?.('Station panel closed. Back to flight.');
     }
 
     /** Dock at `b` in place: record the dock in the STATION'S LOCAL FRAME —
@@ -1145,6 +1167,7 @@ class HubScene extends Phaser.Scene {
         this.snd.resume();
         this.snd.dock();
         this.dockedFloat(`DOCKED — ${b.name}`, '#7dffb0');
+        window.svAnnounce?.(`Docked — ${b.name}.`);   // a11y #27
     }
 
     /** The interact action: dock when in range, else explain what's missing. */
