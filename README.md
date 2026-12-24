@@ -1,5 +1,7 @@
 # space-vector
 
+Status: shipped · the live arcade — v1.0.0 declares the hub–game contract stable
+
 Development home for the free web arcade — and the future unified
 SPACE_VECTOR, a single game built from these arcade cabinets
 (see `docs/space-vector-design-doc.md` for the design bible).

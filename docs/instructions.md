@@ -1,16 +1,15 @@
 # instructions.md — Agent Rules for space-vector
 
-**mode: archive**
-
-class: game
+class: shipped game
 
 gates: tests stub(#15), map on, comments on, a11y on, credits stub(#13)
 
 The universal law lives in `AGENTS.md` (the shared standards file this repo
 symlinks): boot order, comment law, the gate, the deploy ritual, secret
 law, memory duty, working agreements. This file adds the arcade's
-specifics. SPACE_VECTOR sits in the inactive lane — mode `archive` —
-read-only plus housekeeping until the human revives it.
+specifics. SPACE_VECTOR **is** the arcade: live at the public URLs,
+shipped, and under active development — the annotated tag is the version
+of record.
 
 ## Canon
 
