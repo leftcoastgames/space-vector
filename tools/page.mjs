@@ -61,6 +61,7 @@ const SHELL_JS = `  window.gameLoaded = false;
         el.style.display = 'block';
         el.textContent = 'FATAL: ' + msg;
       }
+      if (window.svAnnounce) window.svAnnounce('FATAL: ' + msg, true);   // a11y #28
     };
     // deterministic ramp capped at 90% until the game flips gameLoaded
     var tick = setInterval(function () {
@@ -68,6 +69,17 @@ const SHELL_JS = `  window.gameLoaded = false;
         clearInterval(tick);
         if (bar) bar.style.width = '100%';
         setTimeout(function () { if (screen) screen.style.display = 'none'; }, 250);
+        // a11y #28: name the canvas and announce the load, exactly once
+        if (!window.__svNamed) {
+          window.__svNamed = true;
+          var root = document.querySelector('[data-sv-root]');
+          if (root) {
+            root.setAttribute('role', 'img');
+            root.setAttribute('aria-label', root.getAttribute('data-sv-canvas-label') ||
+              document.title + ' — real-time arcade game (canvas)');
+          }
+          if (window.svAnnounce) window.svAnnounce(document.title + ' loaded.');
+        }
         return;
       }
       pct = Math.min(90, pct + 7);
@@ -192,11 +204,11 @@ ${f.styles ? `<style>\n${f.styles}\n</style>\n` : ''}<script src="sv-embed.js"><
 <main>
 <h1 class="sv-vh">${f.title} — Left Coast Games</h1>
 ${f.markup}
-<div id="loading-screen">
+<div id="loading-screen" role="status">
   <div id="loadbar-container"><div id="loadbar"></div></div>
   <div id="loadtext">${f.loadingText}</div>
 </div>
-<div id="fatal" data-sv-fatal></div>
+<div id="fatal" data-sv-fatal role="alert"></div>
 </main>
 <script>
 ${SHELL_JS}</script>

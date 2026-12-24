@@ -129,7 +129,8 @@
   #menu-items::before { content: ''; position: absolute; left: 9px; top: 10px; bottom: 10px;
              width: 2px; background: #2a3c50; }
   .hub-row { position: relative; display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 8px;
-             border: 1px solid #14202c; border-radius: 6px; margin-bottom: 6px; cursor: pointer; font-size: 13px; }
+             border: 1px solid #14202c; border-radius: 6px; margin-bottom: 6px; cursor: pointer; font-size: 13px;
+             background: none; color: inherit; font-family: inherit; width: 100%; text-align: left; appearance: none; }
   .hub-row:hover { border-color: #2a4a66; }
   .hub-row.sel { border-color: #00ffcc; background: rgba(0, 255, 204, 0.06); }
   .hub-row.here .hub-name::after { content: " · DOCKED"; color: #7dffb0; }
@@ -197,7 +198,7 @@
   <div class="boot-title">SOLAR SYSTEM</div>
   <div class="boot-sub">ENTERING…</div>
 </div>
-<div id="game-container" data-sv-root data-sv-aspect="4/3">
+<div id="game-container" data-sv-root data-sv-aspect="4/3" data-sv-canvas-label="Solar System — real-time space flight. Space or Escape opens the fast-travel menu; W A S D maneuver, Q and E rotate, Shift main engine, Space fires, R radar ping, T match speed.">
   <!-- the game overlay IS the game area: it fills this 4:3 root exactly (no
        bar — the game gets every pixel); the info block + widget + pad around
        it stay visible and usable -->
@@ -252,7 +253,7 @@
   <button class="act" id="st-close">BACK TO FLIGHT</button>
 </div>
 
-<div id="fatal">
+<div id="fatal" role="alert">
   <h2>SOLAR SYSTEM UNAVAILABLE</h2>
   <p id="fatal-why" style="color:#7a9bbd;font-size:13px"></p>
   <p style="color:#7a9bbd;font-size:13px">returning to the game list…</p>
