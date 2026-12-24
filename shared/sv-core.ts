@@ -1,4 +1,8 @@
-// shared/sv-core.ts — the helpers every game (and the hub) share.
+/**
+ * sv-core — the helpers every game (and the hub) share.
+ * Produces: the window-bridge types, the audio bootstrap, high-score persistence, the fatal path, the seeded RNG and the house twinkle.
+ * Consumes: Web Audio, localStorage, the svPad/svVolume bridge, the embed contract's svAudioContexts registry.
+ */
 //
 // One source of truth for code that used to be copy-pasted per game and
 // drifted: the private AudioContext bootstrap (with the embed contract's
@@ -54,12 +58,7 @@ declare global {
 /** A seeded random source: each call returns a number in [0, 1). */
 export type Rng = () => number;
 
-/**
- * Phaser types scene.sound as a union of its three sound managers and only
- * the Web Audio one has a context, so `scene.sound.context` does not
- * type-check. Returns exactly what that expression reads (undefined without
- * Web Audio).
- */
+/** The Web Audio manager's context — `scene.sound.context` does not type-check; undefined without Web Audio. */
 export function soundContext(scene: Phaser.Scene): AudioContext | undefined {
     const sound = scene.sound;
     return 'context' in sound ? sound.context : undefined;
@@ -71,12 +70,7 @@ export interface AudioGraph {
     master: GainNode;
 }
 
-/**
- * The private AudioContext bootstrap: build a context, register it for the
- * hub's pause contract, and hang the 0.8 master gain off a compressor into
- * the destination. Returns null when Web Audio is unavailable or the graph
- * cannot be built — callers stay mute, they never throw.
- */
+/** The private AudioContext bootstrap: register for the hub's pause contract and hang the master gain; null (stay mute) without Web Audio. */
 export function createAudioGraph(): AudioGraph | null {
     try {
         const AC = window.AudioContext || window.webkitAudioContext;
@@ -98,11 +92,7 @@ export function createAudioGraph(): AudioGraph | null {
     }
 }
 
-/**
- * Resumes a suspended context (the browser's autoplay policy parks it until
- * a user gesture). resume() rejection is the normal "no gesture yet" path —
- * swallowed, the next gesture retries.
- */
+/** Resumes a context parked by the autoplay policy; the rejection is the normal "no gesture yet" path. */
 export function resumeContext(ctx: AudioContext | null): void {
     if (ctx && ctx.state === 'suspended') {
         const p = ctx.resume();
@@ -110,11 +100,7 @@ export function resumeContext(ctx: AudioContext | null): void {
     }
 }
 
-/**
- * Reads a game's stored high score. Corrupt and blocked storage both read as
- * 0; `legacyKey` rescues a pre-rename save (checked only when the primary
- * key is unset, and never written back to).
- */
+/** Reads a game's stored high score; corrupt/blocked storage reads 0 and legacyKey rescues a pre-rename save. */
 export function loadHighScore(key: string, legacyKey?: string): number {
     try {
         let raw = localStorage.getItem(key);
@@ -125,12 +111,7 @@ export function loadHighScore(key: string, legacyKey?: string): number {
     }
 }
 
-/**
- * Persists a high score and reports it to the hub when embedded (the
- * `sv:score` handshake — the hub listens and updates the planet's YOU
- * label). Storage failures are silent: a blocked store must never take the
- * game down over a score.
- */
+/** Persists a high score and reports it to the hub (the sv:score handshake); storage failures stay silent. */
 export function saveHighScore(key: string, score: number): void {
     try { localStorage.setItem(key, String(score)); } catch (e) { /* storage blocked */ }
     try { if (window.parent !== window) parent.postMessage({ type: 'sv:score', score }, location.origin); } catch (e) { /* not embedded */ }
@@ -152,10 +133,7 @@ export function assetError(file: { src?: string }): void {
     fatal('Asset: ' + (file.src || 'unknown'));
 }
 
-/**
- * Seeded PRNG (mulberry32): same seed, same sequence — deterministic belt
- * layouts and starfields across runs.
- */
+/** Seeded PRNG (mulberry32): same seed, same sequence — deterministic layouts across runs. */
 export function mulberry32(seed: number): Rng {
     let t = seed >>> 0;
     return function (): number {
@@ -166,11 +144,7 @@ export function mulberry32(seed: number): Rng {
     };
 }
 
-/**
- * The house twinkle envelope: alpha oscillates between min and max on a sine
- * keyed by the star's phase and speed. One formula everywhere the sky
- * shimmers, so every game twinkles with the same vocabulary.
- */
+/** The house twinkle envelope: alpha swings min..max on a sine keyed by phase and speed — one formula for every sky. */
 export function twinkle(t: number, phase: number, speed: number, min: number, max: number): number {
     return min + (max - min) * (0.5 + 0.5 * Math.sin(t * speed + phase));
 }
