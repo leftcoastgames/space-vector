@@ -427,6 +427,7 @@ class CollisteroidsScene extends Phaser.Scene {
         this.shipInvuln = 3.5;
         this.snd.resume();
         this.banner('WAVE ' + this.level);
+        window.svAnnounce?.(`Sector ${this.level} — split rocks along the fault lines, liberate the platinum.`);   // a11y #27
         if (this.level === 1) this.showCtlGlyphs();
     }
 
@@ -464,6 +465,7 @@ class CollisteroidsScene extends Phaser.Scene {
         this.bodies = this.bodies.filter(b => !b.destroyed);
         this.snd.resume();
         this.snd.death();
+        window.svAnnounce?.('Ship destroyed.');   // a11y #27
 
         this.time.delayedCall(1600, (): void => {
             this.lives--;
@@ -481,6 +483,7 @@ class CollisteroidsScene extends Phaser.Scene {
                 this.refreshHUD();
                 this.gameOverText.setVisible(true);
                 this.restartText.setVisible(true);
+                window.svAnnounce?.(`Game over — final score ${this.score}.`);   // a11y #27
             }
         });
     }
@@ -542,6 +545,7 @@ class CollisteroidsScene extends Phaser.Scene {
             this.lives++;
             this.snd.bonusShip();
             this.showInfo('+1 SHIP');
+            window.svAnnounce?.('Bonus ship earned.');   // a11y #27
             this.refreshHUD();
         }
         // sector clear: every pgm cluster retrieved or destroyed
@@ -556,6 +560,7 @@ class CollisteroidsScene extends Phaser.Scene {
         const total = eff + prec + acc;
         this.score += total;
         this.refreshHUD();
+        window.svAnnounce?.(`Sector clear. Efficiency +${eff}, precision +${prec}, accuracy +${acc}.`);   // a11y #27
         this.resultsText.setText(
             `EFFICIENCY +${eff}\nPRECISION +${prec}\nACCURACY +${acc}\nTOTAL +${total}`
         ).setVisible(true);
