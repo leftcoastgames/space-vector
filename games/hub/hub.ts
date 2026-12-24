@@ -1,3 +1,8 @@
+/**
+ * hub — the Phaser scene that runs the world.
+ * Produces: SolarSystemScene — flight orchestration, targeting/match speed, docking, the fast-travel autopilot, the ping, the menu/station panels, ghosts, the HUD mirror and the svGame handle.
+ * Consumes: system.ts (pure physics), render.ts, input.ts/sound.ts/names.ts, sv-core helpers, the svPad bridge and the DOM overlays.
+ */
 // Solar System hub — the Phaser scene that runs the world: flight, targeting
 // and match speed, docking, the fast-travel autopilot, the radar ping, the
 // ESC menu, the station panel (ship customization + Numero), ghosts, the
@@ -66,10 +71,12 @@ interface Ping {
 /** The selected target: a body or a ghost ship. */
 type Target = { kind: 'body'; id: string } | { kind: 'ghost'; index: number };
 
+/** A fresh autopilot bound to a target body (phases start at burn). */
 function makeAp(targetId: string): Autopilot {
     return { targetId, active: true, phase: 'burn', eta: 0, hdg: null, tPhase: 0, hold: false, goAround: false, virtual: null };
 }
 
+/** A synthetic ghost ship drifting a canned orbit (the world is never empty). */
 function makeGhost(i: number, t: number): Ghost {
     const b = BODIES[i % BODIES.length];
     const p = bodyPos(b, t);
@@ -147,6 +154,7 @@ class HubScene extends Phaser.Scene {
         super('hub');
     }
 
+    /** Builds the world, subsystems, the DOM HUD, the overlays and the debug handle. */
     create(): void {
         const sp = spawnPoint(Date.now() / 1000);
         this.ship = { x: sp.x, y: sp.y, vx: sp.vx, vy: sp.vy, angle: sp.angle, av: 0, spool: 0 };
@@ -470,6 +478,7 @@ class HubScene extends Phaser.Scene {
 
     private menuBodies: BodyDef[] = [];
 
+    /** Builds the fast-travel menu DOM (one row per destination). */
     private buildMenu(): void {
         const list = document.getElementById('menu-items');
         if (!list) return;
@@ -510,6 +519,7 @@ class HubScene extends Phaser.Scene {
         document.getElementById('menu-close')?.addEventListener('click', (): void => this.toggleMenu());
     }
 
+    /** Opens/closes the fast-travel menu (refreshes it on open). */
     private toggleMenu(): void {
         (window as unknown as { __escLog?: string[] }).__escLog = (window as unknown as { __escLog?: string[] }).__escLog || [];
         escLog(`toggle menuOpen=${this.menuOpen}`);
@@ -520,6 +530,7 @@ class HubScene extends Phaser.Scene {
         if (this.menuOpen) this.refreshMenu();
     }
 
+    /** Re-renders the menu rows from the live body positions/distances. */
     private refreshMenu(): void {
         // distance/ETA estimates removed — the menu is a map, not a planner
         this.menuItems.forEach((row, i) => {
@@ -528,6 +539,7 @@ class HubScene extends Phaser.Scene {
         });
     }
 
+    /** Launches the autopilot at the menu's selected body. */
     private selectBody(): void {
         const b = this.menuBodies[this.menuSel];
         this.selectedId = b.id;
@@ -545,10 +557,12 @@ class HubScene extends Phaser.Scene {
     private boards = new Map<string, { daily: Phaser.GameObjects.Text; you: Phaser.GameObjects.Text }>(); // flank boards
     private wakeLock: { release(): Promise<void>; addEventListener(t: string, f: () => void): void } | null = null;
 
+    /** The embedded game's iframe, or null when none is open. */
     private overlayFrame(): HTMLIFrameElement | null {
         return document.getElementById('hub-frame') as HTMLIFrameElement | null;
     }
 
+    /** postMessage into the embedded game's frame (silently ignored before it listens). */
     private postToGame(type: string, extra: Record<string, unknown> = {}): void {
         const f = this.overlayFrame();
         if (!f || !this.overlayGame) return;
@@ -558,6 +572,7 @@ class HubScene extends Phaser.Scene {
     /** Screen Wake Lock while a game is open: an automatic screen off must
      * not cost the session (the frame keeps its own lock too; the top-level
      * document's is the one browsers honor most readily). */
+    /** Holds/clears the screen wake lock while a game overlay is up. */
     private async setWakeLock(on: boolean): Promise<void> {
         const nav = navigator as unknown as { wakeLock?: { request(kind: string): Promise<{ release(): Promise<void>; addEventListener(t: string, f: () => void): void }> } };
         if (!nav.wakeLock) return;
@@ -619,6 +634,7 @@ class HubScene extends Phaser.Scene {
         'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'overflow',
     ];
 
+    /** Clones the hub HUD's live readouts into the game overlay's mirror strip. */
     private mirrorHud(): void {
         const f = this.overlayFrame();
         const doc = f?.contentDocument;
@@ -681,6 +697,7 @@ class HubScene extends Phaser.Scene {
         set.appendChild(root);
         this.hudMirror = { obs, root };
     }
+    /** Stops the HUD mirroring and clears the mirror strip. */
     private unmirrorHud(): void {
         this.hudMirror?.obs.forEach((o) => o.disconnect());
         this.hudMirror?.root.remove();
@@ -693,6 +710,7 @@ class HubScene extends Phaser.Scene {
         this.hudScheduled = false;   // a pending rAF flush must not block the next mirror
     }
 
+    /** Hands the shared pad's buttons to the embedded game's needs. */
     private adoptGamePad(): void {
         const f = this.overlayFrame();
         const doc = f?.contentDocument;
@@ -705,6 +723,7 @@ class HubScene extends Phaser.Scene {
         document.body.classList.add('sv-playing');
     }
 
+    /** Restores the hub's own pad button layout. */
     private restoreHubPad(): void {
         const pad = window.svPad;
         pad?.declare(this.hubPadSpec);
@@ -717,6 +736,7 @@ class HubScene extends Phaser.Scene {
     /** The session badge: LOADING / RUNNING / PAUSED / FAILED, driven by the
      * frame's handshake and sv:paused. (The pause state itself lives in the
      * frame's pause menu — there is no parked-game chip anymore.) */
+    /** Drives the overlay's loading/running/paused/failed visual state. */
     private setOverlayState(state: 'loading' | 'running' | 'paused' | 'failed'): void {
         const badge = document.getElementById('hub-overlay-state');
         const text = { loading: 'LOADING…', running: 'RUNNING', paused: 'PAUSED', failed: 'FAILED TO LOAD' }[state];
@@ -737,6 +757,7 @@ class HubScene extends Phaser.Scene {
         f.focus();
     }
 
+    /** The embedded game's gameLoaded message: flip the overlay to running. */
     private onGameReady(): void {
         if (!this.overlayGame) return;
         this.overlayBooted = this.overlayGame.id;
@@ -744,6 +765,7 @@ class HubScene extends Phaser.Scene {
         if (!this.gamePaused) this.setOverlayState('running');
     }
 
+    /** The embedded game's fatal message: show the failed state with the cause. */
     private onGameFatal(message: string): void {
         if (!this.overlayGame) return;
         window.clearTimeout(this.bootTimer);
@@ -765,6 +787,7 @@ class HubScene extends Phaser.Scene {
         return best > 0 ? [best] : [];
     }
 
+    /** Records a score from the game: best-per-body and the station board. */
     private recordScore(b: BodyDef, score: number): void {
         try {
             const list = this.scoreList(b);
@@ -791,6 +814,7 @@ class HubScene extends Phaser.Scene {
      * toasts, focus reclaim) is window-level and keeps working; the POSITION
      * SAVER reconciles the frame gap on wake — the same path as a
      * backgrounded tab. (docs/hub_performance_plan.md §4.3) */
+    /** The paused-flight tick while a game overlay is up (the world idles cheaply). */
     private parkLoop(): void {
         try {
             this.scene.pause();
@@ -798,6 +822,7 @@ class HubScene extends Phaser.Scene {
         } catch (e) { /* loop not started */ }
     }
 
+    /** Restores the live loop after an overlay closes. */
     private unparkLoop(): void {
         try {
             this.scene.resume();
@@ -805,6 +830,7 @@ class HubScene extends Phaser.Scene {
         } catch (e) { /* not parked */ }
     }
 
+    /** Opens a game in the overlay at a body: pad adoption, park, wake lock, launch. */
     private openGame(b: BodyDef): void {
         if (!b.hubPath) return;
         this.ap = null;                       // opening a game ends any autopilot
@@ -852,6 +878,7 @@ class HubScene extends Phaser.Scene {
         void this.setWakeLock(true);          // an auto screen-off must not end the session
     }
 
+    /** Closes the overlay: restore pad/HUD/loop and re-center the camera. */
     private endGame(): void {
         if (!this.overlayGame) return;
         this.postToGame('sv:pause');
@@ -873,11 +900,13 @@ class HubScene extends Phaser.Scene {
         void this.setWakeLock(false);
     }
 
+    /** The player's best recorded score at a body (0 when none). */
     private bestFor(b: BodyDef): number {
         if (!b.bestKey) return 0;
         try { return parseInt(localStorage.getItem(b.bestKey) || '0', 10) || 0; } catch (e) { return 0; }
     }
 
+    /** Opens the fast-travel menu and targets the selection. */
     private startFastTravel(): void {
         const b = this.menuBodies[this.menuSel];
         const t = Date.now() / 1000;
@@ -890,6 +919,7 @@ class HubScene extends Phaser.Scene {
         if (this.menuOpen) this.toggleMenu();
     }
 
+    /** Starts a match-speed approach at the current target. */
     private startMatch(): void {
         if (!this.target) { this.toast('NO TARGET — CLICK A PLANET OR SHIP'); return; }
         // MATCH SPEED is a LOCAL rendezvous tool: the target must share your
@@ -918,6 +948,7 @@ class HubScene extends Phaser.Scene {
         this.toast(`MATCH SPEED — ${this.targetName()}`);
     }
 
+    /** The current target's display name (or the fallback label). */
     private targetName(): string {
         const tgt = this.target;
         if (!tgt) return '';
@@ -925,6 +956,7 @@ class HubScene extends Phaser.Scene {
         return this.ghosts[tgt.index]?.name || 'SHIP';
     }
 
+    /** The current target's velocity (zero without a target). */
     private targetVel(): { x: number; y: number } {
         const tgt = this.target;
         if (!tgt) return { x: 0, y: 0 };
@@ -934,6 +966,7 @@ class HubScene extends Phaser.Scene {
         return { x: g.ship.vx, y: g.ship.vy };
     }
 
+    /** Shows a toast line for a few seconds. */
     private toast(msg: string): void {
         const el = document.getElementById('hub-toast');
         if (!el) return;
@@ -943,6 +976,7 @@ class HubScene extends Phaser.Scene {
         (this as { toastTimer?: number }).toastTimer = window.setTimeout((): void => el.classList.remove('show'), 2600);
     }
 
+    /** A docked-mode float text in the station's palette. */
     private dockedFloat(msg: string, color: string): void {
         const txt = this.add.text(this.ship.x, this.ship.y - 30, msg, {
             fontFamily: 'Courier New', fontSize: '16px', color, fontStyle: 'bold',
@@ -962,6 +996,7 @@ class HubScene extends Phaser.Scene {
     // the control tutorial: a right-side DOM list, one line per control,
     // each line fading when its control is first used; the whole list fades
     // after CTL_SEC seconds (docs/solar_system.md, the nit pass)
+    /** Shows the level-1 control hint glyphs around the ship. */
     showCtlHints(): void {
         const host = document.getElementById('hub-controls');
         if (!host) return;
@@ -991,6 +1026,7 @@ class HubScene extends Phaser.Scene {
     // stacked beside the planet banner was visual noise on a phone (and it
     // collided with the banner). ONE hint shows at a time, centered above the
     // game view on a dark chip; each fades to the next as it is first used.
+    /** Refreshes the target info chip (name, distance, relative speed). */
     private refreshChip(): void {
         let shown = 0;
         for (const line of this.ctlLines) {
@@ -1000,6 +1036,7 @@ class HubScene extends Phaser.Scene {
         }
     }
 
+    /** Dismisses each control hint as its key is actually used. */
     updateCtlHints(dt: number, used: { wasd: boolean; qe: boolean; shift: boolean; fire: boolean; ping: boolean; target: boolean; match: boolean; esc: boolean }): void {
         const host = document.getElementById('hub-controls');
         if (!host) return;
@@ -1021,6 +1058,7 @@ class HubScene extends Phaser.Scene {
         }
     }
 
+    /** Fades and drops every control hint. */
     hideCtlHints(): void {
         const host = document.getElementById('hub-controls');
         if (host) host.classList.add('hide');
@@ -1029,6 +1067,7 @@ class HubScene extends Phaser.Scene {
 
     // ------------------------------------------------ station panel ---
 
+    /** Builds the station panel DOM (customization + the Numero board). */
     private buildStationPanel(): void {
         const sw = document.getElementById('st-swatches');
         if (sw) {
@@ -1067,6 +1106,7 @@ class HubScene extends Phaser.Scene {
         document.getElementById('st-close')?.addEventListener('click', (): void => this.closeStation());
     }
 
+    /** Opens the station modal (locks flight input, ducks the audio). */
     private openStation(): void {
         this.stationOpen = true;
         this.input2.setInputLocked(true);
@@ -1076,6 +1116,7 @@ class HubScene extends Phaser.Scene {
         if (title) title.textContent = 'CUSTOMIZATION';
     }
 
+    /** Closes the station modal and restores input. */
     private closeStation(): void {
         this.stationOpen = false;
         this.input2.setInputLocked(false);
@@ -1088,6 +1129,7 @@ class HubScene extends Phaser.Scene {
      * docked the ship rides that pixel and rotates with the station (the
      * update loop replays the local dock through the station's tidal-lock
      * angle). Shared by the T dock and opening the customization panel. */
+    /** Docks at a body: capture the ship into the station's park state. */
     private dockAt(b: BodyDef): void {
         if (this.dockedTo === b.id) return;
         const t = Date.now() / 1000;
@@ -1105,6 +1147,7 @@ class HubScene extends Phaser.Scene {
         this.dockedFloat(`DOCKED — ${b.name}`, '#7dffb0');
     }
 
+    /** The interact action: dock when in range, else explain what's missing. */
     private interact(): void {
         if (this.stationOpen) { this.closeStation(); return; }
         const b = this.dockedTo ? bodyById(this.dockedTo) : this.promptBody;
@@ -1136,6 +1179,7 @@ class HubScene extends Phaser.Scene {
 
     /** Station tutorial hint state: shows near the customization station until
      * the player has opened the fast-travel menu once (session flag). */
+    /** The station approach hint's live data (shown/glyphs/distance). */
     stationHintData(t: number): { hint: boolean; glyphs: number; dist: number } {
         const st = bodyById('customization');
         const p = bodyPos(st, t);
@@ -1168,6 +1212,7 @@ class HubScene extends Phaser.Scene {
 
     /** The lens-flare asset kit: soft radial glow, ring ghost, anamorphic
      * streak — real gradient textures, drawn additively in screen space. */
+    /** Bakes the sun flare's sprite kit (beams + halo). */
     private buildFlare(): void {
         const mk = (key: string, w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void): void => this.mkTex(key, w, h, paint);
         mk('flare-soft', 256, 256, (ctx) => {
@@ -1279,6 +1324,7 @@ class HubScene extends Phaser.Scene {
      * position and scale here is mapped through the inverse zoom transform
      * (about the screen center, the zoom pivot) so the composition lands in
      * true screen space at any zoom. */
+    /** The sun's screen pass: the core disc and the rotating flare, if visible. */
     private drawSunPass(t: number, cam: Phaser.Cameras.Scene2D.Camera): void {
         const z = cam.zoom;
         const W = this.scale.width, H = this.scale.height;
@@ -1362,6 +1408,7 @@ class HubScene extends Phaser.Scene {
      * fractions, an anamorphic streak across the sun, all breathing on the
      * same noise channels as the vector sun, alpha driven by how much the
      * sun swamps the camera. */
+    /** Draws the sun flare sprites (screen-space, additive). */
     private drawFlare(t: number): void {
         const cam = this.cameras.main as Phaser.Cameras.Scene2D.Camera;
         const z = cam.zoom;
@@ -1411,6 +1458,7 @@ class HubScene extends Phaser.Scene {
      * coma, three teardrop tail streaks — plus a dozen drifting motes for
      * the particle read. All additive quads (<= 18), culled with the tail in
      * mind; potato cost is a rounding error next to the sun's 25 sprites. */
+    /** Bakes the comet's kit (nucleus + tail sprites). */
     private bakeCometKit(): void {
         this.mkTex('comet-core', 32, 32, (ctx) => {
             const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
@@ -1462,6 +1510,7 @@ class HubScene extends Phaser.Scene {
      * cometPos's tail length (40 -> 700 px as it nears the sun), gentle
      * flicker on the coma, motes drift down the tail and fade. Culls with an
      * 800 px margin so the tail never pops at the frame edge. */
+    /** Draws the comet and its sunward tail, fading with distance. */
     private drawCometKit(t: number, cam: Phaser.Cameras.Scene2D.Camera): void {
         const c = cometPos(t);
         const d = Math.hypot(c.x, c.y) || 1;
@@ -1503,6 +1552,7 @@ class HubScene extends Phaser.Scene {
 
     // ------------------------------------------------------- update ---
 
+    /** The frame: input, autopilot, the sim step, dock/game handoffs, the camera and the render. */
     override update(_time: number, delta: number): void {
         this.perfPush('frame', delta);           // the raw rAF frame interval
         const dt = Math.min(delta / 1000, TUNE.DT_MAX);
@@ -1793,6 +1843,7 @@ class HubScene extends Phaser.Scene {
 
     /** PROFILING: per-frame phase cost (ms) into a 600-slot ring + a count.
      * Observational only — ~2 performance.now() calls per phase per frame. */
+    /** Pushes a duration into a named perf section (real samples only). */
     private perfPush(name: string, ms: number): void {
         const ph = this.perf[name];
         if (!ph) return;
@@ -1800,6 +1851,7 @@ class HubScene extends Phaser.Scene {
         ph.n++;
     }
 
+    /** The render pass: starfield, bodies, belt, stations, ship, prediction, minimap and HUD. */
     private render(t: number, frame: InputFrame, eph: EphemTable): void {
         const g = this.worldGfx;
         g.clear();
@@ -2000,6 +2052,7 @@ class HubScene extends Phaser.Scene {
 }
 
 // planet-banner copy (docs §11): the exact construction for every body
+/** The menu row's one-line copy for a body (distance, best, status). */
 function bannerCopy(b: BodyDef): string {
     if (b.soon) return b.name === '????' ? '????' : `${b.name} COMING SOON`;
     // a station WITH a url is an external game (Numero) — it plays; only the

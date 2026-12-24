@@ -1,6 +1,8 @@
-// Window bridge for index.html (boot fallback) and the title-screen debug
-// handle used by the smoke test and the devkit harnesses.
-
+/**
+ * page — the hub page's window-bridge declarations.
+ * Produces: the Window additions (solarBooted, solarDebug, svListUrl) and the debug/perf-summary types the smoke test and harnesses read.
+ * Consumes: the shared bridge declared once in ../shared/sv-core.ts, the running scene.
+ */
 import type { ShipState } from './system.js';
 
 /** Debug state fields (smoke + harness probes). */

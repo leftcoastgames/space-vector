@@ -1,9 +1,8 @@
-// Solar System hub — default screennames. MGS-villain pattern: adjective or
-// noun + animal ("Decoy Octopus", "Revolver Ocelot"). The hub draws from this
-// table for fresh visitors and for synthetic ghosts (?ghosts=N); the station
-// customization panel (phase 2) lets the player change it. Uniqueness is the
-// caller's job (a Set of live names).
-
+/**
+ * names — the default screennames (MGS-villain pattern: adjective or noun + animal).
+ * Produces: the tables, NAME_COMBOS, nameAt/randomName, the phosphor SHIP_COLORS palette and its accessible names, randomColor.
+ * Consumes: nothing — pure data + Math.random for cosmetics (uniqueness is the caller's Set).
+ */
 const ADJ = [
     'Decoy', 'Revolver', 'Psycho', 'Sniper', 'Vulcan', 'Liquid', 'Solid', 'Fatman',
     'Screaming', 'Raging', 'Crying', 'Laughing', 'Silent', 'Hollow', 'Burning', 'Frozen',
@@ -59,6 +58,7 @@ export const SHIP_COLOR_NAMES: string[] = [
     'red', 'blue', 'yellow', 'lavender', 'aqua', 'coral',
 ];
 
+/** A random palette color. */
 export function randomColor(): string {
     return SHIP_COLORS[Math.floor(Math.random() * SHIP_COLORS.length)];
 }

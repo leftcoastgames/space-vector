@@ -1,8 +1,14 @@
-// Solar System hub — procedural audio. The radar ping is platinumbelt's,
+/**
+ * sound — the hub's procedural audio.
+ * Produces: HubSound — the ping/dock blips, the engine hum and RCS hiss loops, ducking and the overlay handoff.
+ * Consumes: the sv-core audio graph (create/resume), the ship's spool/thruster telemetry.
+ */
+// The radar ping is platinumbelt's,
 // note for note (sine 880 blip + delayed sonar echo, sound.ts ping()); the
 // docked chime, engine hum and RCS hiss reuse the same WebAudio patterns.
 import { createAudioGraph, resumeContext } from './sv-core.js';
 
+/** The hub's audio: WebAudio blips and the continuous engine/RCS loop layers. */
 export class HubSound {
     ctx: AudioContext | null = null;
     master: GainNode | null = null;
@@ -12,11 +18,13 @@ export class HubSound {
     rcsGain: GainNode | null = null;
     dead = false;
 
+    /** Ducks the master (a game overlay owns the listener's ear). */
     duck(on: boolean): void {
         if (!this.master) return;
         this.master.gain.value = on ? 0.12 : 0.8;
     }
 
+    /** Builds or reuses the graph (registering it for the hub's pause contract) and resumes the context. */
     resume(): void {
         if (this.dead) return;
         if (this.ctx && this.ctx.state === 'closed') {
@@ -35,6 +43,7 @@ export class HubSound {
         resumeContext(this.ctx);
     }
 
+    /** Marks the manager dead, stops the loops and closes the context. */
     destroy(): void {
         this.dead = true;
         try { if (this.engineSrc) this.engineSrc.stop(); } catch { /* already stopped */ }
@@ -43,10 +52,12 @@ export class HubSound {
         this.ctx = null;
     }
 
+    /** The live-graph guard: true while a usable context and master exist. */
     private ok(): boolean {
         return !!this.ctx && !this.dead && this.ctx.state !== 'closed' && !!this.master;
     }
 
+    /** A white-noise AudioBuffer of len seconds (callers have passed ok()). */
     private noiseBuf(len = 0.5): AudioBuffer {
         const ctx = this.ctx!;
         const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * len), ctx.sampleRate);
@@ -55,6 +66,7 @@ export class HubSound {
         return buf;
     }
 
+    /** One oscillator blip with the attack/decay envelope. */
     private blip(f: number, dur: number, gain: number, type: OscillatorType): void {
         const ctx = this.ctx!;
         const t = ctx.currentTime;
@@ -111,6 +123,7 @@ export class HubSound {
 
     /** Zero the engine/RCS loops immediately — the game overlay owns the
      * audio from here (ducking alone leaves the hum looping faintly). */
+    /** Zero the engine/RCS loops immediately — the game overlay owns the audio from here. */
     quiet(): void {
         if (!this.ok()) return;
         const t = this.ctx!.currentTime;
