@@ -361,6 +361,7 @@ class RegolithScene extends Phaser.Scene {
         this.gameState = 'PLAYING';
         this.run.sorties++;
         this.sorties = this.run.sorties;
+        window.svAnnounce?.(`Sortie ${this.run.sorties} launched.`);   // a11y #27
         this.landingTimer = 0;
         this.refreshHUD();
     }
@@ -401,6 +402,7 @@ class RegolithScene extends Phaser.Scene {
         // a skid corner over-stressed on touchdown: that corner loses grip
         this.legsYielded++;
         this.soundManager.playLegYield();
+        window.svAnnounce?.('Hull stress — a strut yielded.');   // a11y #27
         // non-null (x2): only Lander.integrate() calls this, so the scene's lander exists
         this.showFloatText(legMountX(this.lander!, leg), this.lander!.y + 20, 'HULL STRESS', 0xff8800);
     }
@@ -428,6 +430,7 @@ class RegolithScene extends Phaser.Scene {
         this.terrain.clearPlume();
         this.soundManager.stopEngine();
         this.showResult('BANKED', '#66ff66', 'HAUL SECURED -- CLIMB AND REPEAT', false);
+        window.svAnnounce?.('Banked — haul secured.');   // a11y #27
         this.refreshHUD();
     }
 
@@ -443,6 +446,7 @@ class RegolithScene extends Phaser.Scene {
         this.soundManager.playCrash();
         this.saveHighScore();
         this.showResult('CRASHED', '#ff4444', cause, true);
+        window.svAnnounce?.(`Crashed — ${cause}.`);   // a11y #27
         this.refreshHUD();
     }
 
@@ -462,6 +466,7 @@ class RegolithScene extends Phaser.Scene {
     onVolatileIgnite(x: number, y: number, label: string): void {
         if (this.gameState !== 'PLAYING') return;
         this.igniteFlash = { text: label + ' IGNITION', until: this.time.now + 1200 };
+        window.svAnnounce?.(label + ' ignition.');   // a11y #27
         if (this.lander && Math.hypot(this.lander.x - x, this.lander.y - y) < 48) {
             this.finishCrash({ x: this.lander.x, y: this.lander.y }, label + ' IGNITION');
         }
@@ -482,13 +487,17 @@ class RegolithScene extends Phaser.Scene {
         if (verdict === LAND_VERDICTS.VSAFE) {
             this.soundManager.playTouchdown();
             this.showFloatText(L.x, L.y - 44, 'TOUCHDOWN -- CLEAN', 0x66ff66);
+            window.svAnnounce?.('Touchdown — clean.');   // a11y #27
         } else if (verdict === LAND_VERDICTS.VDAMAGED) {
             this.soundManager.playDamage();
             this.showFloatText(L.x, L.y - 44,
                 this.legsYielded > 0 ? 'HARD -- ' + this.legsYielded + ' STRUT(S)' : 'HARD LANDING', 0xff8800);
+            window.svAnnounce?.(this.legsYielded > 0   // a11y #27
+                ? `Hard landing — ${this.legsYielded} strut(s) stressed.` : 'Hard landing.');
         } else {
             this.soundManager.playTouchdown();
             this.showFloatText(L.x, L.y - 44, 'TOUCHDOWN', 0x9fe8ff);
+            window.svAnnounce?.('Touchdown.');   // a11y #27
         }
         this.refreshHUD();
     }
@@ -511,6 +520,7 @@ class RegolithScene extends Phaser.Scene {
         L.onGround = false;
         this.run.depositState.set(claim.id, { ...claim, puncturedAt: this.run.elapsedS });
         this.showFloatText(L.x, L.y - 60, 'GEODE ERUPTION', 0xffcc66);
+        window.svAnnounce?.('Geode eruption.');   // a11y #27
     }
 
 
