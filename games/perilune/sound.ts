@@ -1,4 +1,8 @@
-// Sound Module - Web Audio, procedural, arcade single-channel priority.
+/**
+ * sound — the procedural audio (single-channel arcade priority).
+ * Produces: SoundManager — one-shot tones/noise verbs plus three continuous voices (engine saw, suspension creak, regolith hiss).
+ * Consumes: the scene's Web Audio context (via sv-core), the throttle/spool and travel-rate telemetry.
+ */
 // The engine is a continuous saw voice whose pitch tracks the throttle spool:
 // you can hear the motor wind up long before you feel the pull.
 import type { PeriluneScene } from './perilune.js';
@@ -7,11 +11,7 @@ import { soundContext, resumeContext } from './sv-core.js';
 /** Channels of the single-voice priority system (the keys of `priorities`). */
 type SoundName = 'launch' | 'warn' | 'clank' | 'thump' | 'chain' | 'boom' | 'beam' | 'capture' | 'death' | 'clear' | 'gameover' | 'cannon';
 
-/**
- * Three continuous voices (engine saw, suspension creak, regolith hiss) plus
- * one-shot tones and noise bursts that share a single channel under a priority
- * scheme. When initialization fails the manager stays in place, mute (`disabled`).
- */
+/** Three continuous voices plus one-shot tones/noise bursts sharing a single channel under a priority scheme; init failure leaves the manager mute. */
 export class SoundManager {
     declare scene: PeriluneScene;
     /** True when initialization failed; every playback method becomes a no-op. */
@@ -167,6 +167,7 @@ export class SoundManager {
         src.stop(ctx.currentTime + dur + 0.02);
     }
 
+    /** The missile launch: noise sweep + falling square. */
     playLaunch(): void {
         if (!this.canPlay('launch')) return;
         this.occupy('launch', 0.3);
@@ -174,6 +175,7 @@ export class SoundManager {
         this.tone('square', 700, 140, 0.25, 0.12);
     }
 
+    /** An explosion, sized by `big`. */
     playBoom(big: boolean): void {
         if (!this.canPlay('boom')) return;
         this.occupy('boom', big ? 0.6 : 0.4);
@@ -197,6 +199,7 @@ export class SoundManager {
         setTimeout((): void => { if (!this.disabled) this.tone('triangle', 700, 700, 0.07, 0.1); }, 110);
     }
 
+    /** A metal clank: falling square + noise snap. */
     playClank(): void {
         if (!this.canPlay('clank')) return;
         this.occupy('clank', 0.15);
@@ -204,12 +207,14 @@ export class SoundManager {
         this.noise(0.06, 0.2, 3000, 800);
     }
 
+    /** The capture rise: a long sweeping sine. */
     playCapture(): void {
         if (!this.canPlay('capture')) return;
         this.occupy('capture', 0.9);
         this.tone('sine', 200, 820, 0.85, 0.3);
     }
 
+    /** The lander's death: long noise crash + falling saw. */
     playDeath(): void {
         if (!this.canPlay('death')) return;
         this.occupy('death', 1.0);
@@ -237,15 +242,13 @@ export class SoundManager {
         }, i * 200));
     }
 
+    /** The UI click blip. */
     playClick(): void {
         if (this.disabled) return;
         this.tone('square', 300, 220, 0.05, 0.08);
     }
 
-    /**
-     * Engine voice. On the ground the pitch follows the throttle spool; in the
-     * air the motor free-revs (`on` false) so the spool stays audible.
-     */
+    /** The engine voice: pitch follows the throttle spool on the ground, free-revs in the air. */
     updateEngine(spool: number, on: boolean): void {
         if (this.disabled || !this.engGain) return;
         let ctx = this.ctx, f: number, filt: number, target: number;
@@ -264,14 +267,13 @@ export class SoundManager {
         this.engGain.gain.setTargetAtTime(target, ctx.currentTime, 0.1);
     }
 
-    // Volume sliders: FX scales the shared sfx master; music scales itself
+    /** Volume sliders: FX scales the shared sfx master; music scales itself. */
     setMaster(v: number): void {
         if (this.disabled || !this.masterGain) return;
         this.masterGain.gain.value = v * 0.8;
     }
 
-    // Suspension flex: creak gain/pitch track how fast the suspension travels
-    // (rate = compression-units per second, smoothed by the caller)
+    /** Suspension flex: creak gain/pitch track how fast the suspension travels. */
     updateSuspension(rate: number): void {
         if (this.disabled || !this.flexGain) return;
         let ctx = this.ctx;
@@ -281,7 +283,7 @@ export class SoundManager {
         this.flexGain.gain.setTargetAtTime(r * 0.05, ctx.currentTime, 0.07);
     }
 
-    // Regolith hiss: gain tracks the tire-mill destruction rate (px/s)
+    /** Regolith hiss: gain tracks the tire-mill destruction rate (px/s). */
     updateHiss(rate: number): void {
         if (this.disabled || !this.hissGain) return;
         let ctx = this.ctx;
@@ -289,7 +291,7 @@ export class SoundManager {
         this.hissGain.gain.setTargetAtTime(r * 0.06, ctx.currentTime, 0.06);
     }
 
-    // Suspension bottoms out: a low, heavy thump
+    /** The suspension bottoms out: a low, heavy thump. */
     playThump(): void {
         if (!this.canPlay('thump')) return;
         this.occupy('thump', 0.16);
@@ -297,8 +299,7 @@ export class SoundManager {
         this.noise(0.06, 0.16, 500, 120);
     }
 
-    // Autocannon: bass body + crack + noise — punchy, with the camera shake
-    // handled by the scene
+    /** The autocannon: bass body + crack + noise (the scene handles the shake). */
     playCannon(): void {
         if (!this.canPlay('cannon')) return;
         this.occupy('cannon', 0.18);

@@ -1,6 +1,8 @@
-// PeriLune - Effects Module
-// Starfield, parallax ridge lines, floating text, runaway wheel props,
-// laser sights and strafe beam flashes.
+/**
+ * effects — the scenery and feedback layer.
+ * Produces: Starfield (drifting twinkles), Ridges (parallax ridge lines), FloatText (rising text) and WheelProp (the runaway wheel).
+ * Consumes: the sv-core twinkle envelope, the scene's camera scroll and road surface.
+ */
 import { twinkle } from './sv-core.js';
 import type { PeriluneScene } from './perilune.js';
 
@@ -43,6 +45,7 @@ export class Starfield {
         this.g = scene.add.graphics().setDepth(-10);
     }
 
+    /** Redraws the stars at their parallax offset with the twinkle alpha. */
     render(t: number): void {
         let g = this.g;
         g.clear();
@@ -70,12 +73,14 @@ export class Ridges {
         this.seed = Math.random() * 1000;
     }
 
+    /** The ridge height at world u: three stacked sines, seeded per layer. */
     layerY(u: number, s: number, a1: number, a2: number, a3: number): number {
         return Math.sin(u * 0.006 + s) * a1
              + Math.sin(u * 0.017 + s * 2.3) * a2
              + Math.sin(u * 0.043 + s * 1.7) * a3;
     }
 
+    /** Draws one parallax ridge polygon (filled + stroked crest). */
     drawLayer(g: Phaser.GameObjects.Graphics, factor: number, baseY: number, amps: number[], fill: number, edge: number): void {
         let scene = this.scene;
         g.clear();
@@ -96,6 +101,7 @@ export class Ridges {
         }
     }
 
+    /** Draws both ridge layers (rear far + front near). */
     render(): void {
         this.drawLayer(this.rearG, 0.12, 432, [46, 18, 7], 0x1a2338, 0x33405e);
         this.drawLayer(this.frontG, 0.30, 466, [34, 14, 6], 0x26324f, 0x3e4f78);
@@ -104,6 +110,7 @@ export class Ridges {
 
 /** Short-lived text that rises and fades; the returned Text is destroyed by the tween. */
 export class FloatText {
+    /** Spawns a rising, fading text at (x, y). */
     static show(scene: PeriluneScene, str: string, x: number, y: number, color: string, size: number = 18): Phaser.GameObjects.Text {
         let t = scene.add.text(x, y, str, {
             fontFamily: 'Courier New', fontSize: size + 'px', color: color
@@ -120,7 +127,7 @@ export class FloatText {
     }
 }
 
-// A sheared-off wheel, bouncing away down the road
+/** A sheared-off wheel, bouncing away down the road. */
 export class WheelProp {
     declare scene: PeriluneScene;
     declare wx: number;
@@ -144,6 +151,7 @@ export class WheelProp {
         this.dead = false;
     }
 
+    /** Tumbles with gravity, bounces off the road surface, ages out. */
     update(dt: number): void {
         this.age += dt;
         this.wvy += 430 * dt;
@@ -163,6 +171,7 @@ export class WheelProp {
         if (this.age > 2.6 || this.wx < this.scene.camX - 40) this.dead = true;
     }
 
+    /** Draws the spinning wheel, fading over its last 0.6s. */
     render(g: Phaser.GameObjects.Graphics): void {
         let sx = this.wx - this.scene.camX;
         let a = this.age > 2 ? 1 - (this.age - 2) / 0.6 : 1;

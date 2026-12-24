@@ -1,4 +1,8 @@
-// PeriLune - Enemy Module
+/**
+ * enemies — the PeriLune enemy cast.
+ * Produces: Bird (the formation diver), Captor (the tractor-beam saucer), Debris (wreck chunks) and Bomb/Drone (the loitering munition and its shell).
+ * Consumes: the Flock formation, the road surface, the lander's live position and speed, the scene's kill/damage hooks.
+ */
 // Bird: entry swoop (45 deg descending bezier) -> boids station keeping
 // (emergent breathing) -> climb -> dive with laser sight telegraph -> pull out.
 // Captor: tractor-beam ship that steals the lead lander; kill it to rescue.
@@ -102,6 +106,7 @@ export class Bird {
         };
     }
 
+    /** Freezes the dive target ahead of the rover for the whole attack run. */
     commitDive(): void {
         // Fix a ground target AHEAD of the rover (world frame), frozen forever.
         // Lead covers the WHOLE attack run — climb + hold + dive travel — so a
@@ -122,6 +127,7 @@ export class Bird {
             ? scene.road.surfaceY(this.diveWX) : 460;
     }
 
+    /** The telegraph begins: climb + red flash, then the divebomb. */
     beginDive(): void {
         // Telegraph begins: climb + red flash, then a divebomb at the rover
         this.state = 'climb';
@@ -130,6 +136,7 @@ export class Bird {
         this.scene.soundManager.playWarn();
     }
 
+    /** The bird's state machine: entry bezier, station keeping, climb/hold telegraph, dive, pull-out, contact kills. */
     update(dt: number, t: number): void {
         let scene = this.scene;
         switch (this.state) {
@@ -242,6 +249,7 @@ export class Bird {
         }
     }
 
+    /** Draws the dive-target X, the delta wing, its red danger flash and the engine flare. */
     render(g: Phaser.GameObjects.Graphics, t: number): void {
         const scene = this.scene;
         // Committed dive target: pulsing red X on the ground, telegraph + dive
@@ -356,6 +364,7 @@ export class Captor {
         }
     }
 
+    /** The captor's state machine: enter, stalk, swoop, beam pass, rise, leave/depart — plus the beam's capture. */
     update(dt: number, t: number): void {
         let scene = this.scene;
         this.timer += dt;
@@ -429,6 +438,7 @@ export class Captor {
         }
     }
 
+    /** Draws the beam cone, the saucer, its prongs and the stolen lander. */
     render(g: Phaser.GameObjects.Graphics, t: number): void {
         let color = this.flash > 0 ? 0xffffff : 0x00ffff;
 
@@ -492,6 +502,7 @@ export class Debris {
         this.dead = false;
     }
 
+    /** Tumbles with gravity; detonates on the rover or the road, ages out. */
     update(dt: number): void {
         let scene = this.scene;
         this.age += dt;
@@ -514,11 +525,13 @@ export class Debris {
         if (this.age > 7 || this.wx < scene.camX - 60 || this.wy > scene.H + 60) this.dead = true;
     }
 
+    /** Pops into a small fromDebris blast. */
     detonate(): void {
         this.dead = true;
         this.scene.spawnExplosion(this.wx, this.wy, { blastR: 17, fromDebris: true });
     }
 
+    /** Draws the spinning cyan shard, sparking as it falls. */
     render(g: Phaser.GameObjects.Graphics, _t: number): void {
         let sx = this.wx - this.scene.camX;
         g.save();
@@ -560,6 +573,7 @@ export class Bomb {
         this.vy = 0;
         this.dead = false;
     }
+    /** Falls ballistically, detonating where it meets the road. */
     update(dt: number): void {
         this.vy += BOMB_GRAV * dt;
         this.x += this.vx * dt;
@@ -572,6 +586,7 @@ export class Bomb {
         }
         if (this.x < this.scene.camX - 220 || this.x > this.scene.camX + this.scene.W + 320) this.dead = true;
     }
+    /** Draws the bomb body with its strobing outline and nose beacon. */
     render(g: Phaser.GameObjects.Graphics): void {
         const sx = this.x - this.scene.camX;
         const c = Math.cos(Math.atan2(this.vy, this.vx));
@@ -628,6 +643,7 @@ export class Drone {
 
     // Pick a fresh attack run: world-frame speed for this crossing direction,
     // a fixed aim jitter for the pass, then solve the live release point
+    /** Picks a fresh attack run: crossing speed, aim jitter, then the live release solve. */
     pickTarget(): void {
         const scene = this.scene;
         this.jitter = Math.random() * 60 - 30;
@@ -638,6 +654,7 @@ export class Drone {
 
     // Live release solve, run every frame until the bomb is away: aim where
     // the rover WILL be when the bomb lands, then back out the release point
+    /** Solves where the rover WILL be at bomb impact, then backs out the release point (reachability-clamped). */
     retarget(): void {
         const scene = this.scene;
         const l = scene.lander;
@@ -657,6 +674,7 @@ export class Drone {
         this.dropWX = this.targetWX - this.wvx * t;
     }
 
+    /** The crossing: drop the solved bomb, dodge ram kills, go offscreen and re-enter from the far side. */
     update(dt: number): void {
         const scene = this.scene;
         if (this.state === 'offscreen') {
@@ -692,6 +710,7 @@ export class Drone {
         }
     }
 
+    /** Draws the red shot solver (parabola, drop point, target X) and the drone airframe. */
     render(g: Phaser.GameObjects.Graphics, t: number): void {
         if (this.state === 'offscreen') return;
         const scene = this.scene;

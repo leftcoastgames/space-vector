@@ -1,4 +1,8 @@
-// PeriLune - Missiles & Explosions Module (world space)
+/**
+ * missiles — the guided missiles, the cannon shells and the explosions (world space).
+ * Produces: Missile/Shell/Explosion bodies, the ProNav guidance step, the shot solver (simulateMissilePath) and the target resolver.
+ * Consumes: the scene's road, rocks, flock and enemies, the shared physics constants, the tap/lock input target.
+ */
 import { ROCK_SCORE } from './rocks.js';
 import type { PeriluneScene } from './perilune.js';
 import type { Bird, Captor, Drone } from './enemies.js';
@@ -81,11 +85,7 @@ export interface MissilePath {
     end: Pt;
 }
 
-// Target position resolver shared by the live missile and the shot solver.
-// Writes lastKnown onto `holder` for after-death fallback.
-// `elapsed` lets the shot solver run the clock forward: the preview chases
-// where the target WILL be (drone crossing, spot riding the camera), which
-// is what the live missile actually pursues — not where it stood at aim time.
+/** The target's live position (or its last known spot); advances the clock for the solver's preview. */
 function resolveTarget(scene: PeriluneScene, t: MissileTarget, holder: TargetHolder, elapsed: number = 0): Pt | null {
     if (t.type === 'bird') {
         if (t.bird.dead || t.bird.gone) {
@@ -137,8 +137,7 @@ function wrapPi(a: number): number {
     return a;
 }
 
-// Shortest distance from point (px,py) to the segment (ax,ay)-(bx,by) —
-// swept collision so a fast missile can't step over a thin target in one frame
+/** Shortest distance from a point to a segment (swept collision so fast missiles can't skip thin targets). */
 function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
     const dx = bx - ax, dy = by - ay;
     const len2 = dx * dx + dy * dy;
@@ -147,12 +146,7 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
     return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
 }
 
-// One integration step — THE missile physics+guidance, shared by the live
-// missile and the shot solver so the preview can never drift from reality.
-// Guidance: proportional navigation — command turn proportional to the
-// line-of-sight rotation rate, flying the collision triangle (no spirals).
-// Airframe: thrust along the nose, fins rotate the velocity toward the nose
-// (lift, no drag), gravity on vy, speed clamps at max.
+/** One integration step — THE missile physics + ProNav guidance, shared by the live missile and the shot solver. */
 export function stepMissile(s: MissileState, dt: number, tp: Pt): MissileState {
     // Guidance: proportional navigation
     const los = Math.atan2(tp.y - s.y, tp.x - s.x);
@@ -210,9 +204,7 @@ export function stepMissile(s: MissileState, dt: number, tp: Pt): MissileState {
     return s;
 }
 
-// The shot solver: integrate the identical physics from the pod to the
-// predicted detonation. Returns { pts, end } — pts sampled along the curve
-// for the aim-dot preview, end = predicted detonation point.
+/** The shot solver: integrates the identical physics to the predicted detonation and samples the aim-dot curve. */
 export function simulateMissilePath(scene: PeriluneScene, ox: number, oy: number, target: MissileTarget): MissilePath {
     const s: MissileState = { x: ox, y: oy, vx: 0, vy: -LAUNCH_SPEED, angle: -Math.PI / 2, traveled: 0, prevLos: null, prevDist: null };
     const holder: TargetHolder = { lastKnown: null };
@@ -253,6 +245,7 @@ export function simulateMissilePath(scene: PeriluneScene, ox: number, oy: number
     return { pts, end };
 }
 
+/** A guided missile: pops up, ProNav-curves to its target and detonates. */
 export class Missile {
     declare scene: PeriluneScene;
     declare x: number;
@@ -293,10 +286,10 @@ export class Missile {
         this.acquireT = 0;                  // spot-target seekers rescan on this timer
     }
 
+    /** The target's live position (null when never seen). */
     targetPos(): Pt | null { return resolveTarget(this.scene, this.target, this); }
 
-    // Spot-target missiles scan for the nearest valid enemy within lock
-    // radius of themselves and steal the lock mid-flight
+    /** Spot-target seekers rescan for the nearest enemy inside lock radius and steal the lock. */
     tryAcquire(): void {
         let scene = this.scene;
         let best: Bird | Captor | null = null, bd: number = LOCK_RADIUS, bt: 'bird' | 'captor' | null = null;
@@ -315,6 +308,7 @@ export class Missile {
         if (best) this.target = bt === 'bird' ? { type: 'bird', bird: best as Bird } : { type: 'captor', captor: best as Captor };
     }
 
+    /** One frame of flight: guidance, trail, contacts (rocks, terrain, targets, incidental birds), fizzle. */
     update(dt: number): void {
         let scene = this.scene;
         this.life -= dt;
@@ -395,12 +389,14 @@ export class Missile {
         }
     }
 
+    /** Detonates the warhead: spawns the blast (direct hits credit the kill). */
     detonate(direct: boolean): void {
         if (this.dead) return;
         this.dead = true;
         this.scene.spawnExplosion(this.x, this.y, { blastR: BLAST_R, direct: direct, noLanderDamage: true });
     }
 
+    /** Draws the fading curve trail and the missile body. */
     render(g: Phaser.GameObjects.Graphics): void {
         // Fading curve trail
         for (let i = 1; i < this.trail.length; i++) {
@@ -417,9 +413,7 @@ export class Missile {
     }
 }
 
-// The autocannon shell: flat, straight, honest. Spawned at the barrel tip
-// along the gun's live aim; hits rocks, birds, the captor and terrain, and
-// unloads silently once it passes the simulated horizon.
+/** The autocannon shell: flat, straight, honest — rocks, birds, the captor, terrain. */
 export class Shell {
     declare scene: PeriluneScene;
     declare x: number;
@@ -439,6 +433,7 @@ export class Shell {
         this.trail = [{ x, y }];
     }
 
+    /** One frame of flight: terrain contact, rock embedding, direct kills, horizon fizzle. */
     update(dt: number): void {
         const scene = this.scene;
         const nx = this.x + this.vx * dt, ny = this.y + this.vy * dt;
@@ -496,6 +491,7 @@ export class Shell {
         if (this.y < -80 || this.y > scene.H + 20 || this.x < scene.camX - 80) this.dead = true;
     }
 
+    /** Draws the shell tracer and the bright head. */
     render(g: Phaser.GameObjects.Graphics): void {
         const tx = this.x - this.scene.camX;
         const t0 = this.trail[0];
@@ -509,6 +505,7 @@ export class Shell {
 /** Anything an explosion can claim (tracked in hitSet so nothing is hit twice). */
 type BlastVictim = Bird | Captor | Drone | Rock;
 
+/** An expanding blast: core blast radius + a shockwave ring that scatters kills. */
 export class Explosion {
     declare scene: PeriluneScene;
     declare x: number;
@@ -534,6 +531,7 @@ export class Explosion {
         this.dead = false;
     }
 
+    /** The lethal radius at age t: the sine core, the early shockwave, +4 grace. */
     lethalRadius(): number {
         let tt = Math.min(1, this.t / this.life);
         let core = Math.sin(Math.PI * tt) * this.blastR;
@@ -542,6 +540,7 @@ export class Explosion {
         return r + 4;
     }
 
+    /** Ages the blast and claims every victim entering the lethal radius (each once). */
     update(dt: number): void {
         this.t += dt;
         let scene = this.scene;
@@ -596,6 +595,7 @@ export class Explosion {
         }
     }
 
+    /** Pays the blast chain bonus (double/triple/chain) for this explosion's kills. */
     finalizeCombo(): void {
         let scene = this.scene;
         let n = this.kills + (this.direct ? 1 : 0);
@@ -609,6 +609,7 @@ export class Explosion {
         }
     }
 
+    /** Draws the blast circle and the expanding shockwave ring. */
     render(g: Phaser.GameObjects.Graphics, time: number): void {
         let sx = this.x - this.scene.camX;
         let tt = Math.min(1, this.t / this.life);

@@ -1,4 +1,8 @@
-// PeriLune - Rocks Module (world space)
+/**
+ * rocks — the static boulders seated in the regolith (world space).
+ * Produces: Rock — jagged slope-seated obstacles with hit tests, shatter/explode outcomes and the renderer.
+ * Consumes: the road surface (seating, embedding, carving), the scene's emitters, scoring and audio.
+ */
 // Static asteroid-style obstacles seeded onto the regolith. They are NOT part
 // of the sand CA — they sit on top of it as solid props: ramming one costs a
 // wheel, and missiles shatter them for points. Jagged by construction: 7-10
@@ -61,6 +65,7 @@ export class Rock {
         }
     }
 
+    /** True when (wx, wy) within rad of the rock's body. */
     hitTest(wx: number, wy: number, rad: number): boolean {
         return !this.dead && Math.hypot(wx - this.wx, wy - this.cy) < this.hitR + rad;
     }
@@ -75,9 +80,7 @@ export class Rock {
         this.scene.road.carve(this.wx, sy, this.r * 0.3, false);  // disturbed seat
     }
 
-    // Full detonation (embedded shell popped): chunk out of the terrain,
-    // omnidirectional rock-dust burst, boom and camera kick — the PB-style
-    // rock pop, emulated visually/aurally
+    /** Full detonation (embedded shell popped): chunks the terrain, bursts dust and pays ROCK_SCORE. */
     explode(): void {
         if (this.dead) return;
         this.dead = true;
@@ -92,6 +95,7 @@ export class Rock {
         this.scene.cameras.main.shake(120, 0.003);
     }
 
+    /** Draws the jagged outline (slope-rotated) and its facet cracks. */
     render(g: Phaser.GameObjects.Graphics): void {
         if (this.dead) return;
         const sx = this.wx - this.scene.camX, sy = this.cy;
