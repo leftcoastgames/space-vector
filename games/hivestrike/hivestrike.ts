@@ -550,6 +550,7 @@ class HiveStrikeScene extends Phaser.Scene {
             this.waveDroneCount = this.drones.length;
             this.droneBoltSpeed = n === 1 ? 260 : 340 + (n - 1) * 24;
             this._showBanner('WAVE ' + n, n > 1 ? 'HOSTILE Drones: ' + this.drones.length : 'PROTECT THE RAIL');
+            window.svAnnounce?.(`Wave ${n} — ${this.drones.length} hostile drones.`);   // a11y #27
             this.snd.waveChime();
             // the Hive looms larger as you cut through waves (approach fiction)
             this.hiveScale = this.hiveBaseScale + (n - 1) * 14;
@@ -577,6 +578,7 @@ class HiveStrikeScene extends Phaser.Scene {
                 this.ships++;
                 this.snd.extraShip();
                 this._showBanner('EXTRA SHIELD', 'ALL 3 SUB-LEVELS CLEARED — SHIELDS: ' + this.ships);
+                window.svAnnounce?.('Extra shield — all three sub-levels cleared.');   // a11y #27
             }
         }
     }
@@ -588,6 +590,7 @@ class HiveStrikeScene extends Phaser.Scene {
         this.diveT = DIVE_TIME;
         this.ebolts.length = 0;         // plasma can't chase you into the dive
         this.snd.dive();
+        window.svAnnounce?.('Dive — next engagement ahead.');   // a11y #27
         // wave 5, 10, 15... (every 5th) = the reactor: the run's climax.
         // Lap-aware: after a lap the wave keeps climbing, so wave%5 does
         // the right thing forever (lap 2: waves 6-9 = space+surface mix,
@@ -990,6 +993,7 @@ class HiveStrikeScene extends Phaser.Scene {
             });
         }
         this._laps = (this._laps || 0) + 1;
+        window.svAnnounce?.(`Hive core down — lap ${this._laps}. Press R for the next lap.`);   // a11y #27
         const stats = [
             'SCORE ' + this.score + (this.score >= this.highScore ? '  — NEW BEST' : ''),
             'DISTANCE ' + Math.round(this.distance / 1000) + ' KM',
@@ -1132,6 +1136,7 @@ class HiveStrikeScene extends Phaser.Scene {
     _gameOver(): void {
         this.gameState = 'DEAD';
         this.snd.gameOver();
+        window.svAnnounce?.(`Game over — final score ${this.score}. Press R to restart.`);   // a11y #27
         this.goText = this.add.text(W / 2, 240, 'HIVE DOWN',
             { fontFamily: 'Courier New', fontSize: '52px', color: '#ff4422' })
             .setOrigin(0.5).setDepth(13);
@@ -1152,6 +1157,7 @@ class HiveStrikeScene extends Phaser.Scene {
         if (this.invuln > 0 || this.gameState === 'DEAD') return;
         this.ships--;
         this.snd.playerThump();     // the shield-slam verb
+        window.svAnnounce?.(`Shield lost — ${Math.max(0, this.ships)} remaining.`);   // a11y #27
         this.shake = 1.0;           // the screen KICKS
         this.hud.warn();
         if (this.ships <= 0) {
