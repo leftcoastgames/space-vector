@@ -1,11 +1,8 @@
-// Regolith - Drill (M3e): the extraction phase as a state on the landed
-// probe, not a new entity (§6.2). The scene finds the claim, this module
-// does the maths: offset-scaled siphon rate, mass transfer through the M3d
-// drainMass re-baseline seam (claim lost == cargo gained, conservation
-// assertable), bore carving per kg (loose sand the CA slumps back), drill
-// heat as the hair-trigger fuse for CLATHRATE (target or neighbour), and
-// the geode puncture report. No Phaser here; `lander` is any object with
-// the probe's kinematic fields, so the harness can drive it headless.
+/**
+ * drill — the extraction maths (M3e): a state on the landed probe, not an entity.
+ * Produces: siphonRateAt/claimUnderProbe/newDrillState/stepDrill/coolDrill — offset-scaled throughput, mass transfer, bore carving, heat and the geode puncture report.
+ * Consumes: config's DEPOSITS/DRILL/SHIPS tables, deposits' drain/claim seams, the terrain's one bore op — Phaser-free (the harness drives it headless).
+ */
 import { DEPOSITS, DRILL, SHIPS } from './config.js';
 import { drainMass, liveMassKg, claimDead, resolveDeposits } from './deposits.js';
 import type { ShipSpec, WorldSpec } from './config.js';
@@ -58,6 +55,7 @@ export interface DrillEvents {
 // §5.4 anchor table (5.0 at the centre -> 3.1 at three-quarters; the tail
 // to the radius edge continues the last segment's slope -- §4.4's "2.8 at
 // 0.9" is that slope, the anchor table is authoritative)
+/** Siphon throughput at a landing offset: linear interpolation on the §5.4 anchor table, the slope continuing to the radius edge. */
 export function siphonRateAt(claim: SiphonClaim, x: number): number {
     const frac = Math.abs(x - claim.cx) / claim.radius;
     if (frac >= 1) return 0;
@@ -78,6 +76,7 @@ export function siphonRateAt(claim: SiphonClaim, x: number): number {
 // the claim under the drill point, nearest centre wins. DISCOVERY-BLIND by
 // ruling: geodes are unpingable and the drill still hits them -- physics
 // does not care whether the marker was ever drawn.
+/** The claim under the drill point, nearest centre wins — discovery-blind (geodes are unpingable but the drill still hits them). */
 export function claimUnderProbe(run: RunState, seed: number, world: WorldSpec, x: number): ResolvedDeposit | null {
     const list = resolveDeposits(run, seed, x - 48, x + 48, world);
     let best: ResolvedDeposit | null = null;
@@ -89,6 +88,7 @@ export function claimUnderProbe(run: RunState, seed: number, world: WorldSpec, x
 }
 
 // mutable drill state, owned by the scene (one per probe)
+/** Fresh mutable drill state, owned by the scene (one per probe). */
 export function newDrillState(): DrillState {
     return { engaged: null, deployT: 0, rate: 0, heat: 0, extractAcc: 0, fired: false };
 }
@@ -99,6 +99,7 @@ export function newDrillState(): DrillState {
 //   dead     claim boiled out (siphon stops)
 //   ignited  a clathrate cooked off (the scene runs the blast + crash path)
 // The scene decides engagement/disengagement; this just ticks.
+/** One drilling tick: throughput, the drain/re-baseline seam, bore subsidence and the clathrate heat fuse. */
 export function stepDrill(drill: DrillState, lander: DrillLander, terrain: DrillTerrain, claim: ResolvedDeposit, run: RunState, seed: number, world: WorldSpec, dt: number): DrillEvents {
     const events: DrillEvents = {};
     if (drill.deployT < DRILL.deployS) {   // deploying: sprite animates, no siphon
@@ -172,6 +173,7 @@ export function stepDrill(drill: DrillState, lander: DrillLander, terrain: Drill
 }
 
 // heat cooldown while not drilling
+/** Heat cooldown while not drilling. */
 export function coolDrill(drill: DrillState, dt: number): void {
     drill.heat = Math.max(0, drill.heat - DRILL.heatDecay * dt);
 }

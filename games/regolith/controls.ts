@@ -1,4 +1,8 @@
-// Regolith - Controls Module
+/**
+ * controls — RCS/rotate/engine input for the probe, on desktop, touch and the shared pad.
+ * Produces: Controls — the per-frame sample() (rot/thrust/rcs/jet), the STAB and DRILL toggles and the DOM joystick widgets.
+ * Consumes: keyboard and touch input, the svPad bridge, localStorage's stab preference, the DRILL long-press threshold.
+ */
 // Desktop: WASD = screen-relative RCS maneuvering thrusters (W is always
 // screen-up), Q/E rotate, SHIFT main engine, R restart, SPACE advance menus.
 // No mouse in gameplay: pointer taps only advance menus (launch / continue).
@@ -47,6 +51,7 @@ interface Sample {
     jet: boolean;
 }
 
+/** The input aggregator: RCS/rotate/thrust sampling, the STAB and DRILL toggles, menu tap-through. */
 export class Controls {
     declare scene: ControlsScene;
     declare keys: KeySet | null;
@@ -101,6 +106,7 @@ export class Controls {
         this.syncDrillButton();
     }
 
+    /** Flips rotation auto-stabilization, persists the choice and syncs the button. */
     toggleStab(): void {
         this.stab = !this.stab;
         try { localStorage.setItem('regolithStab', this.stab ? 'on' : 'off'); } catch (e) {}
@@ -109,16 +115,19 @@ export class Controls {
 
     // The pad buttons (built by sv-embed.js from data-sv-buttons) show their
     // toggle state as a LIT style (.sv-on) — labels stay ≤4 characters.
+    /** Lights the STAB pad toggle to the real state. */
     syncStabButton(): void {
         let btn = document.querySelector('.sv-tbtn[data-id="stab"]');
         if (btn) btn.classList.toggle('sv-on', this.stab);
     }
 
+    /** Lights the DRILL pad toggle to the scene's auto-drill state. */
     syncDrillButton(): void {
         let btn = document.querySelector('.sv-tbtn[data-id="drill"]');
         if (btn) btn.classList.toggle('sv-on', this.scene.drillEnabled);
     }
 
+    /** A touch down claims the virtual joystick. */
     onDown(p: Phaser.Input.Pointer): void {
         if (this.scene.gameState !== 'PLAYING') return;
         // the virtual joystick is a touch affordance
@@ -130,6 +139,7 @@ export class Controls {
         }
     }
 
+    /** The joystick pointer tracks its drag. */
     onMove(p: Phaser.Input.Pointer): void {
         if (!this.joy || p.id !== this.joy.id) return;
         this.joy.x = p.x; this.joy.y = p.y;
@@ -137,6 +147,7 @@ export class Controls {
         if (Math.hypot(dx, dy) > TUNE_CTRL.deadzone) this.joy.moved = true;
     }
 
+    /** Menu advance happens on release (consuming the tap); the joystick releases. */
     onUp(p: Phaser.Input.Pointer): void {
         let scene = this.scene;
         // menu advance happens on pointer-up and consumes the event, so the
@@ -151,8 +162,7 @@ export class Controls {
         }
     }
 
-    // Read inputs. Called once per frame by the lander.
-    // rot: -1|0|1, thrust: 0|1, rcsX/rcsY: normalized screen-space direction.
+    /** The frame's input: rot (-1|0|1), thrust (0|1), the normalized RCS direction and the jet flag. */
     sample(): Sample {
         // shared pad (docs/solar_system.md 11.1): joystick + declared buttons
         const padW = window as unknown as { svPad?: { state(): { x: number; y: number; held(id: string): boolean } } };
@@ -225,6 +235,7 @@ export class Controls {
         return { rot, thrust, rcsX, rcsY, jet: !!(this._padDrillLong || (this.keys && this.keys.J && this.keys.J.isDown)) };
     }
 
+    /** Positions the on-screen joystick base and knob. */
     showJoystick(): void {
         if (!this.joy || !this.joy.moved) { this.hideJoystick(); return; }
         let base = document.getElementById('joy-base');
@@ -243,6 +254,7 @@ export class Controls {
         knob.style.top = (this.joy.baseY * scale + dy * scale - 21) + 'px';
     }
 
+    /** Hides the on-screen joystick. */
     hideJoystick(): void {
         let base = document.getElementById('joy-base');
         let knob = document.getElementById('joy-knob');

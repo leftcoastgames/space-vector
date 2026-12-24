@@ -1,8 +1,8 @@
-// Global bridge for the regolith page: the functions index.html provides
-// (gameLoaded / showFatalError / updateStats) and the debug/testing handles
-// the scene installs on window (__rgScene, __rg). Shapes mirror the object
-// literals in regolith.ts exactly; regolith.ts imports them to annotate the
-// methods of the window.__rg literal.
+/**
+ * page — the Regolith page's window-bridge declarations.
+ * Produces: the Window additions (the HUD callback, __rgScene, __rg) and the Rg* bridge shapes mirroring regolith.ts's literals.
+ * Consumes: the shared bridge declared once in ../shared/sv-core.ts, the scene and the run state.
+ */
 import type { RegolithScene } from './regolith.js';
 import type { RunState } from './run.js';
 

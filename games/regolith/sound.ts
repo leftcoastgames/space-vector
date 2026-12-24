@@ -1,4 +1,8 @@
-// Regolith - Sound Module (Web Audio, procedural, arcade priorities)
+/**
+ * sound — the procedural audio for Regolith (arcade priorities).
+ * Produces: SoundManager — the throttle-tracking engine rumble, the drill/hiss/RCS loop layers, one-shot SFX through the priority gate and the synthesized buffers.
+ * Consumes: the scene's Web Audio context (via sv-core), the throttle/spool telemetry, the pause-menu volume knob.
+ */
 // The engine is a persistent filtered-noise rumble whose cutoff and gain
 // track throttle -- same idea as Phix tying rumble to enemy scale.
 import { soundContext, resumeContext } from './sv-core.js';
@@ -6,6 +10,7 @@ import { soundContext, resumeContext } from './sv-core.js';
 /** A one-shot's name: its key into priorities / lastPlayTime. */
 type SoundName = 'engine' | 'touchdown' | 'yield' | 'crash' | 'damage' | 'victory' | 'gameover' | 'click' | 'ping' | 'reveal';
 
+/** The audio: persistent loop layers (engine/drill/hiss/RCS) plus one-shot SFX through the single-channel priority gate. */
 export class SoundManager {
     declare scene: Phaser.Scene;
     declare disabled: boolean;
@@ -18,6 +23,7 @@ export class SoundManager {
     declare masterGain: GainNode | null;
     /** The pause-menu VOLUME knob (sv-embed v7): scales the master gain. */
     private userVol = 1;
+    /** Scales the master gain from the pause-menu knob (0..1). */
     setVolume(v: number): void {
         this.userVol = Math.min(1, Math.max(0, v));
         if (this.masterGain) this.masterGain.gain.value = 0.7 * this.userVol;
@@ -101,6 +107,7 @@ export class SoundManager {
     }
 
     // ----- persistent engine loop -----
+    /** Builds the persistent engine rumble buffer and its gain/filter chain. */
     buildEngineRumble(): void {
         let sr = this.ctx.sampleRate;
         let dur = 1.0;
@@ -128,6 +135,7 @@ export class SoundManager {
         this.engineFilter.connect(this.masterGain!);
     }
 
+    /** Starts the looping engine source (once). */
     startEngine(): void {
         if (this.disabled || this.engineSrc) return;
         let src = this.ctx.createBufferSource();
@@ -138,6 +146,7 @@ export class SoundManager {
         this.engineSrc = src;
     }
 
+    /** Stops the engine source and silences its gain. */
     stopEngine(): void {
         if (!this.engineSrc) return;
         try { this.engineSrc.stop(); } catch (e) {}
@@ -150,6 +159,7 @@ export class SoundManager {
     // siphon rate -- an experienced player hears throughput. One of the
     // concurrent loop layers (engine, drill, hiss; the swarm whine joins in
     // M4), not a slot in the one-shot priority path.
+    /** Builds the drill grind loop (~58 Hz fundamental + grit). */
     buildDrillLoop(): void {
         let sr = this.ctx.sampleRate;
         let n = Math.floor(sr * 0.5);
@@ -173,6 +183,7 @@ export class SoundManager {
         this.drillFilter.connect(this.masterGain!);
     }
 
+    /** Gates the drill loop; playback pitch tracks the siphon rate. */
     setDrill(rate: number): void {
         if (this.disabled) return;
         const active = rate > 0.05;
@@ -197,6 +208,7 @@ export class SoundManager {
 
     // ----- boil-off hiss (M3d's deferral lands here / §6.6): soft noise
     // scaled to how much of the visible strip is actively boiling off
+    /** Builds the boil-off hiss loop (bandpassed noise). */
     buildHissLoop(): void {
         let sr = this.ctx.sampleRate;
         let n = Math.floor(sr * 1.2);
@@ -215,6 +227,7 @@ export class SoundManager {
         this.hissFilter.connect(this.masterGain!);
     }
 
+    /** Scales the hiss to how much of the visible strip is boiling off. */
     setHiss(level: number): void {
         if (this.disabled) return;
         if (level > 0.01 && !this.hissSrc) {
@@ -229,6 +242,7 @@ export class SoundManager {
     }
 
     // RCS maneuvering thrusters: a thin band-passed gas hiss, gated on firing
+    /** Builds the RCS gas hiss (thin band-passed noise). */
     buildRcsHiss(): void {
         let sr = this.ctx.sampleRate;
         let n = Math.floor(sr * 0.5);
@@ -253,6 +267,7 @@ export class SoundManager {
     }
 
     // on = any RCS port firing this frame
+    /** Gates the RCS hiss on any port firing this frame. */
     setRcs(on: boolean): void {
         if (this.disabled || !this.rcsGain) return;
         let now = this.ctx.currentTime;
@@ -272,6 +287,7 @@ export class SoundManager {
     }
 
     // throttle 0..1, fuel-out silences
+    /** Tracks the throttle into the engine bed's gain and cutoff; fuel-out silences. */
     updateEngine(throttle: number, alive: boolean): void {
         if (this.disabled) return;
         if (!alive || throttle <= 0.05) {
@@ -284,10 +300,12 @@ export class SoundManager {
         this.engineFilter.frequency.setTargetAtTime(240 + 900 * throttle, this.ctx.currentTime, 0.08);
     }
 
+    /** Resumes a context the browser suspended; safe on a disabled manager. */
     resume(): void {
         if (!this.disabled) resumeContext(this.ctx);
     }
 
+    /** Cuts the current one-shot without handing the channel back. */
     hardStopCurrent(): void {
         if (this.activeSFX) {
             this.activeSFX.onended = null;
@@ -298,6 +316,7 @@ export class SoundManager {
         this.currentSound = null;
     }
 
+    /** Plays a one-shot if `name` outranks the channel playing, debounced 80ms. */
     playSFX(buffer: AudioBuffer, name: SoundName, rate: number = 1): void {
         if (this.disabled) return;
         // priorities is a Partial record: a lookup yields a number or undefined, compared exactly as in the JS
@@ -334,6 +353,7 @@ export class SoundManager {
     playWarn(): void { this.playSFX(this.warnBuffer, "click", 1.2); }
     playClick(): void { this.playSFX(this.clickBuffer, "click", 1); }
 
+    /** Stops everything: the one-shot, the engine and the RCS bed. */
     stopAll(): void {
         if (this.disabled) return;
         this.hardStopCurrent();
@@ -346,6 +366,7 @@ export class SoundManager {
         }
     }
 
+    /** Stops everything and drops the master gain (scene shutdown). */
     destroy(): void {
         this.stopAll();
         if (this.masterGain) {
@@ -356,6 +377,7 @@ export class SoundManager {
 
     // ----- buffers -----
     // radar ping (M3c): a downward chirp -- the search phase's voice.
+    /** The radar ping (M3c): a downward chirp — the search phase's voice. */
     generatePingBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 0.35;
@@ -373,6 +395,7 @@ export class SoundManager {
 
     // claim reveal: a short clean blip; playSFX rate scales pitch with the
     // claim's mass (bigger pocket = lower voice -- size is audible, §4.2)
+    /** The claim-reveal blip; playSFX rate scales pitch with the claim's mass (size is audible). */
     generateRevealBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 0.14;
@@ -389,6 +412,7 @@ export class SoundManager {
     playPing(): void { this.playSFX(this.pingBuffer, 'ping', 1); }
     playReveal(rate: number): void { this.playSFX(this.revealBuffer, 'reveal', rate); }
 
+    /** The touchdown thump: sub impact + leg creak. */
     generateTouchdownBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 0.5;
@@ -407,6 +431,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** The crash: crack + boom + sparse debris ticks. */
     generateCrashBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 1.1;
@@ -427,6 +452,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** The sortie-clear fanfare (six ascending notes). */
     generateClearBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let n = sr;
@@ -446,6 +472,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** The game-over descent (four falling notes). */
     generateGameOverBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 2.0;
@@ -466,6 +493,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** The leg-yield warn beep. */
     generateWarnBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 0.22;
@@ -481,6 +509,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** The 50ms UI click. */
     generateClickBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 0.05;

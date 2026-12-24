@@ -1,4 +1,8 @@
-// Regolith - Background FX Module (twinkling stars, pad beacons, HUD glow)
+/**
+ * fx — the background dressing (twinkling stars, pad beacons, target ring).
+ * Produces: TwinkleFX — the star layer and the pad/target beacon overlays with the sv-core twinkle vocabulary.
+ * Consumes: the sv-core twinkle envelope, the scene's level conf (pads/target), terrain's canvas bounds.
+ */
 import { twinkle } from './sv-core.js';
 import { W, H } from './terrain.js';
 import type { RegolithScene } from './regolith.js';
@@ -20,6 +24,7 @@ interface Star {
     tp: Twinkle;
 }
 
+/** Random twinkle params in the given alpha range. */
 function mkTwinkle(min: number, max: number): Twinkle {
     return {
         phase: Math.random() * Math.PI * 2,
@@ -29,6 +34,7 @@ function mkTwinkle(min: number, max: number): Twinkle {
     };
 }
 
+/** The background layer: twinkling stars plus the pad beacons and the target-zone ring. */
 export class TwinkleFX {
     declare scene: RegolithScene;
     declare stars: Star[];
@@ -43,10 +49,12 @@ export class TwinkleFX {
         this.beaconG = scene.add.graphics().setDepth(4);
     }
 
+    /** The sv-core twinkle read for one element's params. */
     twinkle(t: number, p: Twinkle): number {
         return twinkle(t, p.phase, p.speed, p.min, p.max);
     }
 
+    /** Seeds count twinkling stars in the sky band. */
     createStars(count: number): void {
         this.stars = [];
         let colors = [0xffffff, 0xffffff, 0xffffff, 0xaaccff, 0xffffff];
@@ -61,6 +69,7 @@ export class TwinkleFX {
         }
     }
 
+    /** Redraws the stars and the pad beacons / target ring. */
     update(time: number, _dt: number): void {
         let t = time / 1000;
 

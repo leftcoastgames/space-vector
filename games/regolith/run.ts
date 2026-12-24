@@ -1,13 +1,8 @@
-// Regolith - Run (Sortie M1d)
-// The run-state holder: everything that outlives a probe. Module-level state,
-// because Phaser destroys scenes on restart while ES module state persists --
-// so the run (and through buildStrip's journals parameter, the edited world)
-// survives probe reissue, sortie ends, and R presses without ever rebuilding.
-// M3/M4 grow deposits, the swarm, banked score and lives into this object;
-// M5's title screen and __rg.newRun() call resetRun() for a fresh run.
-// The world spec is CONFIG's merged world (geology + gravPx) -- not strata's
-// geology-only world: scene.update passes world.gravPx into the lander every
-// frame, and a spec missing it would poison the probe with NaN on takeoff.
+/**
+ * run — the run-state holder (Sortie M1d): everything that outlives a probe.
+ * Produces: getRun (the persistent module-level state) and resetRun (a fresh run with a new seed and empty journals).
+ * Consumes: config's merged world spec (geology + gravPx — a spec missing gravPx poisons the probe with NaN).
+ */
 import { WORLDS } from './config.js';
 import type { WorldSpec } from './config.js';
 import type { ResolvedDeposit } from './deposits.js';
@@ -36,6 +31,7 @@ export interface RunState {
 
 let state: RunState | null = null;
 
+/** The run singleton, created on first access (ES module state survives scene restarts). */
 export function getRun(): RunState {
     if (!state) {
         state = {
@@ -59,6 +55,7 @@ export function getRun(): RunState {
 }
 
 // fresh run: new seed (once the strip is per-run), empty journals, reset counters
+/** Fresh run: a new seed, empty journals, reset counters. */
 export function resetRun(): RunState {
     state = null;
     return getRun();
