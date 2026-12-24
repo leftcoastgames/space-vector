@@ -19,11 +19,11 @@
     "pb:outlinetest": "node tools/outlinetest.mjs",
     "pb:seamtest": "node tools/seamtest.mjs",
     "pb:pgmleaktest": "node tools/pgmleaktest.mjs",
-    "stdtest": "node tools/hub-devkit/harness/standardizetest.mjs",
+    "stdtest": "npm --prefix tools run stdtest",
     "map": "node tools/projectmap.mjs --check",
     "credits": "python3 tools/asset_attribution_check.py",
     "a11y": "node tools/a11ygate.mjs",
-    "check": "npm run typecheck && npm run audit && npm run map && npm run credits && npm run build && npm run a11y"
+    "check": "npm run typecheck && npm run audit && npm run map && npm run credits && npm run build && npm run pb:simtrace && npm run stdtest && npm run a11y"
   },
   "devDependencies": {
     "phaser": "^4.3.0",

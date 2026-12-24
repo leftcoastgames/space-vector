@@ -42,6 +42,7 @@ const ok = (cond, label, detail = '') => {
 };
 
 const server = spawn('node', [join(ROOT, 'tools', 'devserver.mjs'), String(PORT)], { stdio: 'ignore' });
+process.on('exit', () => server.kill());   // CI-safe: no orphaned devserver on a failure exit
 for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${PORT}/hub/`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
 
 // ---- the /list/ fallback page (build of record): no hub tile, footer link ----
@@ -51,7 +52,11 @@ for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${PORT}/hub/`
     ok(/Return to Solar System Menu/.test(site), 'list fallback: footer text link present');
 }
 
-const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+// a FRESH browser per case (see the launch helper below): one long-lived
+// browser's GPU process wedges after ~a dozen WebGL boots — later games never
+// reach gameLoaded — and --enable-unsafe-swiftshader keeps boots off the
+// driver's GL state entirely, so CI never inherits the machine's GPU mood
+const launch = () => chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader'] });
 
 // geometry facts for one page: where the GAME rows and the SYSTEM set sit
 // relative to the game root, and whether the canvas tracks the root. Hosted:
@@ -191,9 +196,11 @@ const layoutStd = (page, padOn) => page.evaluate((on) => {
 
 // ---- standalone: every game × pad × viewport --------------------------------
 for (const v of VIEWPORTS) {
-    const ctx = await browser.newContext({ bypassCSP: true, viewport: v.vp, hasTouch: v.touch, isMobile: v.touch });
     for (const padOn of [true, false]) {
         for (const game of GAMES) {
+            // a FRESH browser + context per case — see the launch helper note above (#15)
+            const browser = await launch();
+            const ctx = await browser.newContext({ bypassCSP: true, viewport: v.vp, hasTouch: v.touch, isMobile: v.touch });
             const page = await ctx.newPage();
             page.on('pageerror', (e) => { pass = false; console.log(`  FAIL  ${v.name} ${game} pageerror — ${String(e?.message).slice(0, 120)}`); });
             const label = `${v.name} ${padOn ? 'pad-on' : 'pad-off'} ${game} standalone`;
@@ -256,17 +263,21 @@ for (const v of VIEWPORTS) {
                 }
             } catch (e) {
                 ok(false, label, `boot failed: ${String(e?.message).slice(0, 80)}`);
+                const fatal = await page.evaluate(() => document.getElementById('fatal')?.textContent ?? '').catch(() => '');
+                if (fatal) console.log(`        fatal: ${fatal.slice(0, 120)}`);
             }
             await page.close();
+            await ctx.close();
+            await browser.close();
         }
     }
-    await ctx.close();
 }
 
 // ---- hosted: the hub mirrors every game into the SAME positions -------------
 for (const v of VIEWPORTS) {
-    const ctx = await browser.newContext({ bypassCSP: true, viewport: v.vp, hasTouch: v.touch, isMobile: v.touch });
     for (const padOn of [true, false]) {
+        const browser = await launch();   // fresh browser per case, as standalone (#15)
+        const ctx = await browser.newContext({ bypassCSP: true, viewport: v.vp, hasTouch: v.touch, isMobile: v.touch });
         const page = await ctx.newPage();
         page.on('pageerror', (e) => { pass = false; console.log(`  FAIL  ${v.name} hosted pageerror — ${String(e?.message).slice(0, 120)}`); });
         await page.addInitScript((on) => { try { localStorage.setItem('sv.pad', on ? 'on' : 'off'); } catch (e) { /* private */ } }, padOn);
@@ -418,11 +429,11 @@ for (const v of VIEWPORTS) {
             }
         }
         await page.close();
+        await ctx.close();
+        await browser.close();
     }
-    await ctx.close();
 }
 
-await browser.close();
 server.kill();
 console.log('');
 if (!pass) { console.log(`RESULT: FAIL (${n} checks)`); process.exit(1); }

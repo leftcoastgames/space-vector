@@ -2,7 +2,7 @@
 
 class: shipped game
 
-gates: tests stub(#15), map on, comments on, a11y on, credits on
+gates: tests on, map on, comments on, a11y on, credits on
 
 The universal law lives in `AGENTS.md` (the shared standards file this repo
 symlinks): boot order, comment law, the gate, the deploy ritual, secret
@@ -23,9 +23,10 @@ of record.
 ## The check verb
 
 ```sh
-npm run check       # typecheck every game + shared, the audit, the
-                    # hub standardization harness, the platinumbelt
-                    # simtrace baseline, then the build
+npm run check       # typecheck every game + shared, the audit, the map,
+                    # the credits ledger, the build, the platinumbelt
+                    # simtrace baseline + the hub standardization harness
+                    # (the tests), then the a11y gate
 ```
 
 CI runs the same verb; `./deploy.sh --dry-run <target>` is the deploy
