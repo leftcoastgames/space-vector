@@ -6,6 +6,7 @@
   "scripts": {
     "apicompat": "node apicompat.mjs",
     "smoke": "node smoke.mjs",
+    "stdtest": "node hub-devkit/harness/standardizetest.mjs",
     "rego:simtrace": "node regolith-devkit/harness/simtrace.mjs",
     "rego:massecon": "node regolith-devkit/harness/massecon.mjs",
     "rego:strata": "node regolith-devkit/harness/stratatest.mjs",

@@ -44,9 +44,11 @@ export const GAMES = [
 /** Where a standalone game's QUIT (pause menu) returns to — the hub front door. */
 export const HUB_URL = 'https://dunaway.io/';
 
-/** The server folder name (and deploy/ subfolder) for a game's source dir. */
+/** The server folder name (and deploy/ subfolder) for a game's source dir
+ *  — the hub's BODIES carry the short dir ('pointdefense'), the table the
+ *  games/-prefixed one; both forms resolve. */
 export function remoteOf(game) {
-    const g = GAMES.find((x) => x.dir === game);
+    const g = GAMES.find((x) => x.dir === game || x.dir === `games/${game}`);
     if (!g) throw new Error(`games: unknown game dir: ${game}`);
     return g.remote;
 }
