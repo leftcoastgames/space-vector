@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * a11ygate — the accessibility gate (#11): axe-core over every deployed page.
- * Produces: an axe verdict per page (hub, list, the six games) and a strict pass/fail — zero serious/critical violations, no viewport zoom lock, every page booted.
+ * Produces: an axe verdict per page (hub, list, the six games), the Tier-1/2 announce invariants (canvas named, the svAnnounce contract, a live region, a fatal alert) and a strict pass/fail — zero serious/critical violations, no viewport zoom lock, every page booted.
  * Consumes: deploy/ (run `npm run build` first), tools/games.mjs + tools/routes.mjs (the URL table), tools/node_modules' axe-core + playwright, hub-devkit/serve.mjs (the production-shaped server).
  */
 //   node tools/a11ygate.mjs          # serve deploy/, axe every page, gate
@@ -72,6 +72,27 @@ for (const tgt of TARGETS) {
             if (!booted) await page.waitForTimeout(200);
         }
         await page.waitForTimeout(1500);   // settle: late DOM lands
+        // the Tier-1/2 announce invariants (#27/#28): the contract must hold
+        // on every playable page — regressions gate here, no baseline
+        if (tgt.booted) {
+            const invars = await page.evaluate(() => {
+                const root = document.querySelector('[data-sv-root]');
+                window.svAnnounce?.('gate probe');   // materializes the live region
+                return {
+                    announce: typeof window.svAnnounce === 'function',
+                    canvasNamed: !!root && root.getAttribute('role') === 'img'
+                        && (root.getAttribute('aria-label') || '').length > 10,
+                    fatalAlert: !!document.querySelector('#fatal[role="alert"]'),
+                    liveRegion: !!document.querySelector('[aria-live]'),
+                    hubButtons: document.querySelectorAll('#hub-menu button').length,
+                };
+            });
+            if (!invars.announce) findings.push(`${tgt.id}: svAnnounce contract missing`);
+            if (!invars.canvasNamed) findings.push(`${tgt.id}: game canvas unnamed`);
+            if (!invars.fatalAlert) findings.push(`${tgt.id}: fatal panel has no role=alert`);
+            if (!invars.liveRegion) findings.push(`${tgt.id}: no aria-live region`);
+            if (tgt.id === 'hub' && invars.hubButtons === 0) findings.push('hub: fast-travel menu rows are not buttons');
+        }
         await page.addScriptTag({ path: AXE });
         const res = await page.evaluate(() => axe.run(document, { resultTypes: ['violations'] }));
         axe = res.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help.slice(0, 70) }));
@@ -100,4 +121,4 @@ if (findings.length) {
     console.log('RESULT: FAIL');
     process.exit(1);
 }
-console.log('RESULT: PASS — zero serious/critical axe violations, zoom unlocked, every page booted');
+console.log('RESULT: PASS — zero serious/critical axe violations, zoom unlocked, every page booted, announce contract verified');
