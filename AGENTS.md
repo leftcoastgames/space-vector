@@ -1,1 +1,1 @@
-../../standards/AGENTS.md
+../standards/AGENTS.md
