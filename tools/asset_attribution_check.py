@@ -1,16 +1,7 @@
 #!/usr/bin/env python3
 """asset_attribution_check.py — the generic credits gate.
-
-Cross-references the asset-attribution ledger (LICENSE.ASSETS by
-default) against the tracked asset files on disk:
-  - every tracked asset file must be documented in the ledger
-  - every documented asset path must exist on disk
-Generated derivatives are excluded with --generated (repeatable).
-A repo with no assets passes vacuously; the ledger itself is only
-required once assets exist (conformance already binds class: game).
-
-Usage: asset_attribution_check.py [--ledger LICENSE.ASSETS]
-                                  [--generated DIR]...
+Cross-references the attribution ledger (LICENSE.ASSETS) against disk.
+Every tracked asset must be documented; every documented path must exist.
 """
 import argparse
 import re
@@ -27,6 +18,7 @@ PATH_TOKEN = re.compile(
 
 
 def tracked_assets(generated):
+    """The sorted tracked asset paths outside the --generated prefixes."""
     out = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True)
     files = []
     for line in out.stdout.splitlines():
@@ -40,6 +32,7 @@ def tracked_assets(generated):
 
 
 def documented_paths(ledger_path):
+    """The ledger's documented asset paths, or an empty set when absent."""
     if not Path(ledger_path).exists():
         return set()
     text = Path(ledger_path).read_text(encoding="utf-8", errors="replace")
@@ -53,6 +46,7 @@ def matches(disk_name, ledger_entry):
 
 
 def main():
+    """Compare disk against the ledger and exit 1 on any gap."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--ledger", default="LICENSE.ASSETS")
     parser.add_argument("--generated", action="append", default=[])
