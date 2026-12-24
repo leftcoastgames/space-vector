@@ -1,4 +1,8 @@
-// Regolith - Core Scene
+/**
+ * regolith — the core scene: the sortie loop over the streaming strip.
+ * Produces: RegolithScene — sorties, landing judgment, the drill/radar/deposit wiring, the landing camera, HUD and the window.__rg devkit bridge.
+ * Consumes: terrain, run, config, deposits/drill/radar, lander/predictor/sound/fx/controls, the sv-core helpers.
+ */
 import { Regolith, LEVELS, W, H, VIEW_W, VIEW_H } from './terrain.js';
 import { getRun, resetRun } from './run.js';
 import { SHIPS, DEPOSITS, DRILL, BURIAL } from './config.js';
@@ -112,12 +116,14 @@ class RegolithScene extends Phaser.Scene {
         super('regolith');
     }
 
+    /** Registers the asset-load error handler (any failure raises the fatal overlay). */
     preload(): void {
         this.load.on('loaderror', (file: Phaser.Loader.File): void => {
             assetError(file);
         });
     }
 
+    /** Builds the run-carrying scene: terrain, subsystems, input, texts, camera and the devkit bridge. */
     create(data: SceneData = {}): void {
         try {
             this.level = data.level || 1;
@@ -303,6 +309,7 @@ class RegolithScene extends Phaser.Scene {
 
     // ----- level geometry helpers -----
 
+    /** Builds the strip (with the run's journals), the deposit/radar/drill state and the pad outlines. */
     buildLevelGeometry(): void {
         // the strip: infinite, deterministic, pads embedded as structures.
         // Journals come from the run (M1d): carried across probe reissue so
@@ -333,11 +340,13 @@ class RegolithScene extends Phaser.Scene {
 
     // ----- flow -----
 
+    /** Menu tap-through: launch or continue from a result. */
     advance(): void {
         if (this.gameState === 'READY') { this.startSortie(); return; }
         if (this.gameState === 'RESULT') this.continueFromResult();
     }
 
+    /** Leaves the title screen: fresh charges, cold drill, a new probe at the spawn. */
     startSortie(): void {
         this.titleText.setVisible(false);
         this.levelNameText.setVisible(false);
@@ -356,6 +365,7 @@ class RegolithScene extends Phaser.Scene {
         this.refreshHUD();
     }
 
+    /** R abandons the probe and reissues a fresh one (same world, same journals). */
     requestRestart(): void {
         if (this.gameState === 'PLAYING' || this.gameState === 'RESULT') {
             // R abandons the probe and reissues a fresh one -- same world, same
@@ -368,6 +378,7 @@ class RegolithScene extends Phaser.Scene {
     // journals) persist across probes -- your crater outlives your landings.
     // No scene.restart anywhere in the sortie loop anymore; scene.restart is
     // reserved for a full run reset (currently only __rg.newRun()).
+    /** Reissues the probe WITHOUT touching the world — your crater outlives your landings. */
     reissueProbe(): void {
         this.soundManager.stopEngine();
         this.soundManager.setRcs(false);
@@ -385,6 +396,7 @@ class RegolithScene extends Phaser.Scene {
         this.refreshHUD();
     }
 
+    /** A skid corner over-stressed: count it, sound it, caption it. */
     onLegYield(leg: Leg): void {
         // a skid corner over-stressed on touchdown: that corner loses grip
         this.legsYielded++;
@@ -393,6 +405,7 @@ class RegolithScene extends Phaser.Scene {
         this.showFloatText(legMountX(this.lander!, leg), this.lander!.y + 20, 'HULL STRESS', 0xff8800);
     }
 
+    /** Hull contact: a fast impact ends the sortie, a gentle belly contact bounces. */
     hullImpact(p: LocalPt): void {
         if (this.gameState !== 'PLAYING') return;
         // non-null (x5): only Lander.integrate() calls this, so the scene's lander exists
@@ -406,6 +419,7 @@ class RegolithScene extends Phaser.Scene {
         }
     }
 
+    /** Climbed out of the world top: the haul is banked and the sortie ends clean. */
     finishBanked(): void {
         // M2f: climbed out of the world top -- the haul is banked aboard the
         // off-screen ship. Score is purely banked cargo value (M3 wires the
@@ -417,6 +431,7 @@ class RegolithScene extends Phaser.Scene {
         this.refreshHUD();
     }
 
+    /** Crash: crater, sound, the high-score checkpoint and the result screen. */
     finishCrash(p: LocalPt, cause: string = 'HULL INTEGRITY LOST'): void {
         this.gameState = 'CRASHED';
         // non-null: every caller holds a probe (hullImpact via Lander.integrate, the lander-guarded
@@ -433,6 +448,7 @@ class RegolithScene extends Phaser.Scene {
 
     // radar ping (M3c): X / the PING button. Fires from the probe's position;
     // the crossing reveal happens in update() when the wavefront passes a claim.
+    /** Fires a radar charge from the probe's position. */
     tryPing(): void {
         if (this.gameState !== 'PLAYING' || !this.lander) return;
         const w = this.radar.fire(this.lander.x, this.lander.y);
@@ -442,6 +458,7 @@ class RegolithScene extends Phaser.Scene {
     // volatile ignition (M3a): terrain has already blasted the pocket; the
     // scene's job is legibility (§4.1: the death names its cause in one line)
     // and the physical consequence -- a probe inside the blast dies of it.
+    /** Volatile ignition: the cause caption plus the physical consequence (a probe in the blast dies of it). */
     onVolatileIgnite(x: number, y: number, label: string): void {
         if (this.gameState !== 'PLAYING') return;
         this.igniteFlash = { text: label + ' IGNITION', until: this.time.now + 1200 };
@@ -450,6 +467,7 @@ class RegolithScene extends Phaser.Scene {
         }
     }
 
+    /** Touchdown: the verdict becomes a caption and a sound — the probe stays down and controllable (M3e). */
     touchdown(verdict: number): void {
         // M3e: a safe landing is no longer sortie-terminal -- the loop is
         // land, drill, lift, bank (§4.4; §6.5 makes DRILLING a sub-state of
@@ -475,6 +493,7 @@ class RegolithScene extends Phaser.Scene {
         this.refreshHUD();
     }
 
+    /** Table 4's geode wildcard: pure physics — blast, carve, dust and a ridable proximity launch. */
     punctureGeode(claim: ResolvedDeposit): void {
         // Table 4's geyser wildcard: the puncture is pure physics -- blast,
         // carve, dust, and a proximity impulse that can be ridden as a free
@@ -495,6 +514,7 @@ class RegolithScene extends Phaser.Scene {
     }
 
 
+    /** Shows the result screen (a beat before click-through re-arms). */
     showResult(title: string, color: string, sub: string, isDeath: boolean): void {
         this.resultText.setText(title).setColor(color).setVisible(true);
         this.resultSubText.setText(sub).setVisible(true);
@@ -507,10 +527,12 @@ class RegolithScene extends Phaser.Scene {
         this.time.delayedCall(700, (): void => { this.input.enabled = true; });
     }
 
+    /** Continues from a result screen: a fresh probe, same world. */
     continueFromResult(): void {
         this.reissueProbe();
     }
 
+    /** Persists the score when it beats the stored best. */
     saveHighScore(): void {
         if (this.score > this.highScore) {
             this.highScore = this.score;
@@ -518,6 +540,7 @@ class RegolithScene extends Phaser.Scene {
         }
     }
 
+    /** A screen-anchored float text at the ship's projected position. */
     showFloatText(x: number, y: number, str: string, color: number): void {
         // screen-anchored: created at the ship's projected position, scaled
         // to stay 1:1 on screen for the life of the float
@@ -529,6 +552,7 @@ class RegolithScene extends Phaser.Scene {
     // label pool used by the predictor (avoids per-frame text churn).
     // Labels anchor to world-space markers, so they render on the zoomed
     // gameplay camera alongside the diamonds and rings.
+    /** The predictor's label pool (one text per world-space marker key). */
     resetTextPool(key: string, str: string, color: number, x: number, y: number): Phaser.GameObjects.Text {
         let t = this.labelPool[key];
         let css = '#' + color.toString(16).padStart(6, '0');
@@ -542,10 +566,12 @@ class RegolithScene extends Phaser.Scene {
         return t;
     }
 
+    /** Hides every pooled label. */
     hideLabels(): void {
         for (let k in this.labelPool) this.labelPool[k].visible = false;
     }
 
+    /** Hides one pooled label by key. */
     hidePoolLabel(key: string): void {
         let t = this.labelPool[key];
         if (t) t.visible = false;
@@ -556,16 +582,19 @@ class RegolithScene extends Phaser.Scene {
     // screen = (world - (scroll + VIEW/2)) * zoom + VIEW/2. These map
     // screen-space HUD coords to the world coordinates that project there,
     // and uiScale keeps UI elements 1:1 on screen at any zoom.
+    /** Screen-space HUD x -> the world coordinate that projects there. */
     uiX(sx: number): number {
         const c = this.cameras.main;
         return c.scrollX + VIEW_W / 2 + (sx - VIEW_W / 2) / c.zoom;
     }
+    /** Screen-space HUD y -> the world coordinate that projects there. */
     uiY(sy: number): number {
         const c = this.cameras.main;
         return c.scrollY + VIEW_H / 2 + (sy - VIEW_H / 2) / c.zoom;
     }
     uiScale(): number { return 1 / this.cameras.main.zoom; }
 
+    /** Re-places the title/result texts for the current camera zoom. */
     layoutUI(): void {
         let s = this.uiScale();
         let place = (t: Phaser.GameObjects.Text, sx: number, sy: number): void => { if (t) { t.setPosition(this.uiX(sx), this.uiY(sy)); t.setScale(s); } };
@@ -580,6 +609,7 @@ class RegolithScene extends Phaser.Scene {
 
     // ----- per-frame -----
 
+    /** The frame: run clock, radar, drill, burial, landing checks, the two-state camera and the HUD. */
     override update(time: number, delta: number): void {
         // frame-delta guard: a non-finite or negative delta (Phaser's first
         // frame after a context loss can deliver one) would poison the whole
@@ -754,6 +784,7 @@ class RegolithScene extends Phaser.Scene {
     // the landing gate: 1 when the probe is both low AND slow (zoom in), 0
     // otherwise (zoom out) -- smoothstep in both axes so the blend never
     // flaps at the thresholds. Pure function, exposed for the scenariotest.
+    /** The landing-zoom gate: 1 when low AND slow (smoothstep in both axes). */
     landingZoomK(agl: number, spd: number): number {
         const smooth01 = (t: number): number => {
             t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -762,6 +793,7 @@ class RegolithScene extends Phaser.Scene {
         return smooth01((CAM_ALT_MAX - agl) / CAM_ALT_MAX) * smooth01((CAM_SPD_MAX - spd) / CAM_SPD_MAX);
     }
 
+    /** The once-per-sortie landing judgment on the settled suspension. */
     checkLanding(_time: number, dt: number): void {
         // non-null: the only caller runs inside a `this.lander` truthy branch
         let L = this.lander!;
@@ -784,10 +816,12 @@ class RegolithScene extends Phaser.Scene {
         }
     }
 
+    /** Dust resting on pads slowly buries them (reserved self-inflicted hazard). */
     checkFallenDust(): void {
         // dust resting on pads slowly buries them (self-inflicted hazard)
     }
 
+    /** The boil hiss level: exposed live claims in the window, capped. */
     boilHissLevel(): number {
         // §6.6: a soft hiss scaled to decay rate -- every exposed, live
         // claim in the window contributes; capped so a crowded strip saturates
@@ -801,6 +835,7 @@ class RegolithScene extends Phaser.Scene {
         return Math.min(1, n * 0.34);
     }
 
+    /** Draws the HUD in world space: velocity, altitude, strut stress, fuel/cargo with BINGO, radar pips, the warnings. */
     drawHUD(time: number, _dt: number): void {
         this.uiG.clear();
         if (!this.lander) return;
@@ -943,6 +978,7 @@ class RegolithScene extends Phaser.Scene {
         }
     }
 
+    /** The sensor-column dust occlusion fraction around (x, y). */
     dustOcclusionNear(x: number, y: number): number {
         // occlusion of the sensor column: the cloud the prediction has to
         // shine through -- from just above the lander's sensor mast down to
@@ -959,6 +995,7 @@ class RegolithScene extends Phaser.Scene {
         return samples ? hits / samples : 0;
     }
 
+    /** Mirrors score/best/level/sorties to the page HUD. */
     refreshHUD(): void {
         if (window.updateStats) {
             window.updateStats(this.score, this.highScore, this.level, this.sorties);
@@ -969,6 +1006,7 @@ class RegolithScene extends Phaser.Scene {
 // the class is consumed type-only by the leaf modules (circular imports)
 export type { RegolithScene };
 
+/** The hull-local x of a yielded leg's mount (the caption anchor). */
 function legMountX(lander: Lander, leg: Leg): number {
     return lander.x + leg.x;
 }

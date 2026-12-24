@@ -1,10 +1,8 @@
-// Regolith - Radar (M3c): the ping state machine (§4.2). Pure enough to T1:
-// charges recharge one-at-a-time, wavefronts expand at the fixed speed and
-// reveal deposits the moment the front crosses their surface point -- the
-// delay-encodes-distance texture of the returns is the mechanic itself, not
-// polish. Crossings are reported once; the caller mutates run state (the
-// discovered flag lives in run.depositState, so reveals survive probe death).
-// Geodes are never revealed: silent hazards until the drill finds them.
+/**
+ * radar — the ping state machine (M3c/§4.2), pure enough to T1.
+ * Produces: RadarState — one-at-a-time recharge, expanding wavefronts and the deposits they reveal (each reported once).
+ * Consumes: PING tuning, a deposit query for a world-x span and the surface sampler; the caller owns the discovered flags.
+ */
 import { PING } from './config.js';
 import type { PingTune } from './config.js';
 import type { ResolvedDeposit } from './deposits.js';
@@ -23,6 +21,7 @@ type DepositQuery = (x0: number, x1: number) => ResolvedDeposit[];
 /** surfY(x): the surface height a deposit's reveal point sits at. */
 type SurfaceQuery = (x: number) => number;
 
+/** The ping instrument: charges, the recharge clock and the live wavefronts. */
 export class RadarState {
     declare tune: PingTune;
     declare charges: number;
@@ -39,6 +38,7 @@ export class RadarState {
         this.wavefronts = [];   // { x, y, t, r }
     }
 
+    /** Restores full charges and clears the wavefronts. */
     reset(): void {
         this.charges = this.tune.max;
         this.recharge = 0;
@@ -46,6 +46,7 @@ export class RadarState {
     }
 
     // spend a charge; returns the new wavefront or null when dry
+    /** Spends a charge; returns the new wavefront, or null when dry. */
     fire(x: number, y: number): Wavefront | null {
         if (this.charges < 1) return null;
         this.charges -= 1;
@@ -58,6 +59,7 @@ export class RadarState {
     // span (works out-of-window: the strip is infinite); surfY(x) gives the
     // surface height a deposit's reveal point sits at. Returns the deposits
     // crossed THIS tick (the caller flips their discovered flags).
+    /** Advances the wavefronts and recharges; returns the deposits crossed THIS tick. */
     update(dt: number, depsQuery: DepositQuery, surfY: SurfaceQuery): ResolvedDeposit[] {
         this.t = (this.t || 0) + dt;
         if (this.charges < this.tune.max) {

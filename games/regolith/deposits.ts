@@ -1,4 +1,8 @@
-// Regolith - Deposits (M3b): claims as world objects over the 3a band lattice.
+/**
+ * deposits — the claims as world objects over the strata band lattice (M3b).
+ * Produces: pure generation (depositAtCell/depositsInRange), the run-state overlay (resolveDeposits/getDeposit), the boil-off clock (liveMassKg/claimDead/drainMass/tickExposure) and the DepositLayer view.
+ * Consumes: strata's volatile bands, config's DEPOSITS table, the run's touched-claim state, the terrain's surface material.
+ */
 // GENERATION IS PURE: depositAtCell(seed, ci) wraps the strata volatile band
 // of that cell into a claim (type, span, Table-4 mass) -- band and deposit are
 // two views of one cell, so they can never disagree. STATE LIVES IN THE RUN:
@@ -74,6 +78,7 @@ const spanRelief = (seed: number, x0: number, x1: number): number =>
     Math.abs(surfaceHeightAt(seed, x1) - surfaceHeightAt(seed, x0));
 const LANDABLE_RELIEF = 10;
 
+/** The claim of one lattice cell: the band's claim, or (bandless) the geode wildcard; pad-unreachable or unlandable cells generate nothing. */
 export function depositAtCell(seed: number, ci: number, structures: Structure[] | null = null): Deposit | null {
     const band = volatileAtCell(seed, ci);
     if (band) {
@@ -114,6 +119,7 @@ export function depositAtCell(seed: number, ci: number, structures: Structure[] 
 
 // every deposit whose cell touches [x0, x1] (±1 cell margin, the house
 // query discipline), sorted by centre
+/** Every deposit whose cell touches [x0, x1] (±1 cell margin), sorted by centre. */
 export function depositsInRange(seed: number, x0: number, x1: number, structures: Structure[] | null = null): Deposit[] {
     const ci0 = Math.floor(x0 / 384) - 1, ci1 = Math.floor(x1 / 384) + 1;
     const out: Deposit[] = [];
@@ -128,6 +134,7 @@ export function depositsInRange(seed: number, x0: number, x1: number, structures
 // generated claim in the overridden cell. Overrides RESPECT THE SPAN (M3d
 // bugfix): a far query must not list -- or let a radar front cross -- beacons
 // that live outside it.
+/** Splices the world spec's tutorial overrides into a span query (span-respecting, stable ids). */
 function applyOverrides(list: Deposit[], world: WorldSpec, x0: number, x1: number): Deposit[] {
     const ovs = (world.depositOverrides || []).filter((o) => o.x >= x0 && o.x <= x1);
     if (!ovs.length) return list;
@@ -149,6 +156,7 @@ function applyOverrides(list: Deposit[], world: WorldSpec, x0: number, x1: numbe
 
 // the resolved view for a span: generation + overrides, overlaid with the
 // run's touched-claim state
+/** The resolved view for a span: generation + overrides, overlaid with the run's touched-claim state. */
 export function resolveDeposits(run: RunState, seed: number, x0: number, x1: number, world: WorldSpec): ResolvedDeposit[] {
     const structures = world.structures || null;
     const list = applyOverrides(depositsInRange(seed, x0, x1, structures), world, x0, x1);
@@ -163,6 +171,7 @@ export function resolveDeposits(run: RunState, seed: number, x0: number, x1: num
 
 // materialize a claim into the run: the returned object is THE stored one --
 // mutate it in place (drill drain, discovery) and the run remembers
+/** Materializes a claim into the run: the returned object is THE stored one — mutate it in place and the run remembers. */
 export function getDeposit(run: RunState, seed: number, id: string, world: WorldSpec, x0: number, x1: number): ResolvedDeposit | null {
     if (!run.depositState.has(id)) {
         const found = resolveDeposits(run, seed, x0, x1, world).find((d) => d.id === id);
@@ -182,6 +191,7 @@ export function getDeposit(run: RunState, seed: number, id: string, world: World
 // a pure read with no accumulator, so off-window claims drain identically
 // whether watched or not, reissue keeps them, and there is nothing to drift.
 // Sticky: a cracked pocket stays vented even if sand slumps back over it.
+/** The boil-off clock: a closed form of (exposedAtS, now) — inert while buried, draining at the half-life once the seal breaks. */
 export function liveMassKg(d: Deposit, nowS: number): number {
     if (d.erupts || d.halfLifeS == null) return d.massKg;   // geodes: no clock
     if (d.exposedAtS == null) return d.massKg;              // inert until uncovered
@@ -191,6 +201,7 @@ export function liveMassKg(d: Deposit, nowS: number): number {
 }
 
 // derived, never stored: below the husk floor a claim reads EMPTY
+/** Derived, never stored: below the husk floor a claim reads EMPTY. */
 export function claimDead(d: Deposit, nowS: number): boolean {
     return !d.erupts && liveMassKg(d, nowS) < DEPOSITS.HUSK_KG;
 }
@@ -198,6 +209,7 @@ export function claimDead(d: Deposit, nowS: number): boolean {
 // the extraction seam (3e's drill drains through this): re-baseline the
 // stored mass at `now` (freezing accrued boil), apply the delta, restart the
 // clock -- the closed form stays exact at every read.
+/** The extraction seam (the drill drains through this): re-baseline at now, apply the delta, restart the clock. */
 export function drainMass(d: Deposit, nowS: number, kg: number): number {
     const live = liveMassKg(d, nowS);
     if (d.exposedAtS != null) d.exposedAtS = nowS;
@@ -210,6 +222,7 @@ export function drainMass(d: Deposit, nowS: number, kg: number): number {
 // now shows the volatile as its surface material (terrain.surfaceMatAt reads
 // the window in-range and the journal/pure path at any distance). Throttled
 // to 2 Hz; `run.elapsedS` is advanced by the scene every frame.
+/** Per-frame exposure stamping (2 Hz) — the ONLY decay work in the loop. */
 export function tickExposure(run: RunState, terrain: ExposureTerrain, _seed: number, _world: WorldSpec, dt: number): void {
     if (!run.depositState || run.depositState.size === 0) return;
     run.exposeT = (run.exposeT || 0) + dt;
@@ -231,6 +244,7 @@ export function tickExposure(run: RunState, terrain: ExposureTerrain, _seed: num
 // Thin scene layer: keeps the visible claim markers in sync with the window.
 // Beacons render ONLY where the world shows them (the teaching world); on
 // THE STRIP nothing renders until the radar (M3c) discovers the claim.
+/** The thin view: keeps the visible claim markers in sync with the window (beacons only where the world shows them). */
 export class DepositLayer {
     declare scene: RegolithScene;
     declare run: RunState;
@@ -244,6 +258,7 @@ export class DepositLayer {
         this.labels = new Map();   // id -> text object
     }
 
+    /** Redraws the in-window claim markers and labels. */
     update(_time: number): void {
         const scene = this.scene;
         const g = this.gfx;

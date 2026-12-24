@@ -1,4 +1,8 @@
-// Regolith - Lander Module (hex pod: rigid body + spring-damper legs + fuel)
+/**
+ * lander — the probe: a hex pod with sprung legs, config-driven real-unit physics (Sortie M2).
+ * Produces: Lander (integration, the mass/fuel model, the kinematic anchor, verdicts via the ONE classifier) plus hullVerdict/landingVerdict and the renderer.
+ * Consumes: config's SHIPS/UNITS, terrain's solidity/slope, the controls' sample(), the scene's yield/hull hooks.
+ */
 // M2 probe retrofit: the ship is a hexagonal pod that extends a pair of
 // landing legs down. Config-driven physics (config.js SHIPS.RL1): real units
 // under the hood (kg, newtons, Isp) expressed in px world units through the
@@ -50,6 +54,7 @@ export function angleNorm(a: number): number {
  * read it, so the prediction can never disagree with the verdict it predicted
  * (the old three hand-rolled copies could drift, and a drifting PNR lies).
  */
+/** The hull-survival verdict — the ONE classifier shared by the live touchdown and the prediction, so a PNR can never lie. */
 export function hullVerdict(terrain: Regolith, x: number, vx: number, vy: number, tilt: number): number {
     if (vy > 110 || tilt > 60 * Math.PI / 180) return LAND_VERDICTS.VCRASHED;
     const slopePenalty = Math.abs(terrain.slopeAt(x | 0, 6)) / 6;
@@ -62,6 +67,7 @@ export function hullVerdict(terrain: Regolith, x: number, vx: number, vy: number
  * Full verdict: hull survival (hullVerdict) gated by zone success — a soft
  * touchdown outside the pads/target is VOFFTARGET (sortie lost, hull intact).
  */
+/** The full verdict: hull survival gated by zone success (a soft touchdown off-zone is VOFFTARGET). */
 export function landingVerdict(terrain: Regolith, level: LevelSpec, x: number, y: number, vx: number, vy: number, tilt: number): number {
     let onZone = false;
     if (level.pads && level.pads.length > 0) {
@@ -160,10 +166,12 @@ interface Spark {
 
 // discrete plume flicker: a new size every ~80ms, hard snap (PB parity).
 // time is Phaser ms; phase staggers the ports so they never pulse in sync.
+/** Discrete plume flicker: a new size every ~80ms, hard snap (PB parity); the phase staggers the ports. */
 function flick(time: number, phase: number): number {
     return [0.55, 0.8, 1.0][Math.floor(time / 80 + phase) % 3];
 }
 
+/** The probe: rigid-body flight, the dry+fuel+cargo mass model, sprung legs and the M3h kinematic anchor. */
 export class Lander {
     declare scene: RegolithScene;
     declare shipCfg: ShipSpec;
@@ -305,11 +313,13 @@ export class Lander {
     mdotMain(): number { return this.shipCfg.mainThrustN / (this.shipCfg.mainIspS * UNITS.G0); }
     mdotRcs(): number { return this.shipCfg.rcsThrustN / (this.shipCfg.rcsIspS * UNITS.G0); }
 
+    /** World -> hull-local. */
     worldToLocal(wx: number, wy: number): LocalPt {
         let c = Math.cos(this.angle), s = Math.sin(this.angle);
         let dx = wx - this.x, dy = wy - this.y;
         return { x: dx * c + dy * s, y: -dx * s + dy * c };
     }
+    /** Hull-local -> world. */
     localToWorld(lx: number, ly: number): LocalPt {
         let c = Math.cos(this.angle), s = Math.sin(this.angle);
         return { x: this.x + lx * c - ly * s, y: this.y + lx * s + ly * c };
@@ -318,6 +328,7 @@ export class Lander {
         // fire the 1-2 RCS ports whose thrust axis best matches the desired
     // acceleration direction given the current facing. Records the firing
     // nozzles; the vector plume is drawn from the record (PB logic verbatim).
+    /** Fires the 1-2 RCS ports whose thrust axis best matches the wanted direction; the plume draws from the record. */
     selectRcsPorts(dirX: number, dirY: number): void {
         let c = Math.cos(this.angle), s = Math.sin(this.angle);
         let ports = RCS_PORTS
@@ -336,6 +347,7 @@ export class Lander {
         }
     }
 
+    /** Re-poses the probe for a retry: fresh tank, cleared legs and latches. */
     resetForRetry(x: number, y: number, vx: number, vy: number): void {
         this.x = x; this.y = y;
         this.vx = vx; this.vy = vy;
@@ -356,6 +368,7 @@ export class Lander {
         this.render(0);
     }
 
+    /** The frame: attitude, shared fuel (main/RCS mdot), the spool, jettison, the anchor gate, then substepped integration. */
     update(time: number, dt: number, grav: number): void {
         if (this.dead) return;
         let inp = this.scene.controls.sample();
@@ -474,6 +487,7 @@ export class Lander {
         this.render(time);
     }
 
+    /** One physics substep: raycast leg springs, friction, the hull crash check and the integration. */
     integrate(dt: number): void {
         let terrain = this.scene.terrain;
         // kept from the original though unused: the initializer calls Math.cos/sin on a
@@ -624,6 +638,7 @@ export class Lander {
         // terrain collision + (at M2) the banking ceiling are the only bounds.
     }
 
+    /** Raycasts along the engine axis and drives the terrain plume (the ground-scour effect). */
     updatePlume(): void {
         let terrain = this.scene.terrain;
         if (this.spool > 0.1) {
@@ -646,6 +661,7 @@ export class Lander {
         }
     }
 
+    /** Sparks when a stressed skid corner slides fast along the ground. */
     updateScrape(): void {
         // sparks when a stressed skid corner slides fast along the ground
         if (this.onGround && Math.abs(this.vx) > 14 && this.legs.some(L => L.yield && L.contact)) {
@@ -656,11 +672,13 @@ export class Lander {
     // ----- verdict -----
     // settled (M3h): the drill gate is the ANCHOR -- the pinned rest state,
     // not a velocity heuristic on a bouncing suspension
+    /** The drill gate: the ANCHOR (the pinned rest state), not a velocity heuristic on a bouncing suspension. */
     settled(): boolean {
         return this.anchored && !this.dead;
     }
 
     // ----- kinematic anchor (M3h) -----
+    /** Pins the probe at its touchdown pose and starts the burial meter. */
     doAnchor(): void {
         this.anchored = true;
         this.anchorSurfY = this.scene.terrain.surfaceYAt(this.x | 0);
@@ -668,6 +686,7 @@ export class Lander {
         this.vx = 0; this.vy = 0; this.angularVel = 0;
     }
 
+    /** Releases the anchor (liftoff intent). */
     unAnchor(): void {
         this.anchored = false;
         this.settleT = 0;
@@ -677,6 +696,7 @@ export class Lander {
     // playtest: no snapping). The only movement is a slow settle DOWN when
     // the ground under both skids drops away (CA slumps, ablation) -- never
     // up, never sideways, and the pose never changes.
+    /** The anchored hold: pinned pose; only a slow settle DOWN when the ground drops away, and the burial count. */
     anchoredHold(dt: number): void {
         const terrain = this.scene.terrain;
         const xL = (this.x - 20) | 0, xR = (this.x + 20) | 0;
@@ -692,6 +712,7 @@ export class Lander {
         this.burialPx = Math.max(0, this.anchorSurfY - terrain.surfaceYAt(x));
     }
 
+    /** The touchdown verdict through the one classifier. */
     assessLanding(): number {
         // the one classifier (hullVerdict/landingVerdict, above)
         return landingVerdict(this.scene.terrain, LEVELS[this.scene.level], this.x, this.y,
@@ -702,6 +723,7 @@ export class Lander {
     // hex pod: phosphor wireframe (PB heritage), two extending legs whose
     // visible length tracks the suspension travel, vector exhaust with the
     // hard-snap 80ms flicker, scrape sparks while sliding on a bent leg.
+    /** Draws the probe: legs behind the hull, the wireframe hex, pips, the drill tube, plumes and scrape sparks. */
     render(time: number): void {
         let g = this.bodyGfx;
         g.clear();
@@ -800,12 +822,14 @@ export class Lander {
         }
     }
 
+    /** One scrape spark at the hull, capped. */
     spawnScrapeSpark(): void {
         if (this.scrapeSparks.length < 30) {
             this.scrapeSparks.push({ x: this.x + (Math.random() * 18 - 9), y: this.y + 20, life: 1 });
         }
     }
 
+    /** Destroys the probe's three Graphics layers. */
     destroy(): void {
         this.bodyGfx.destroy();
         this.flameGfx.destroy();

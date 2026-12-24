@@ -1,4 +1,8 @@
-// Regolith - Landing Prediction Module
+/**
+ * prediction — the landing prediction (the PNR instrument).
+ * Produces: Predictor — the ballistic preview that recolors at the DAMAGE/CRASH point-of-no-return crossings, with verdict + countdown markers and the ascent-margin readout.
+ * Consumes: lander's one verdict classifier, the terrain's solidity, the scene's lander/camera/label pool, the sv-core twinkle.
+ */
 // Draws the current ballistic trajectory as a twinkling dotted line that
 // CHANGES COLOR as it crosses each point-of-no-return threshold
 // (cyan -> yellow -> orange), marks the two threshold crossings with labeled
@@ -110,10 +114,12 @@ export interface Margin {
     frac: number;
 }
 
+/** Random twinkle params for one trajectory dot. */
 function mkTwinkle(): Twinkle {
     return { phase: Math.random() * Math.PI * 2, speed: 1.5 + Math.random() * 3.5, min: 0.3, max: 1.0 };
 }
 
+/** The landing instrument: the ballistic preview, the PNR diamonds and the ascent margin. */
 export class Predictor {
     declare scene: RegolithScene;
     declare g: Phaser.GameObjects.Graphics;
@@ -133,6 +139,7 @@ export class Predictor {
 
     // ----- ballistic trajectory (no thrust, constant grav) -----
 
+    /** The ballistic path (no thrust, constant gravity) and its impact, if any. */
     simulateBallistic(): Ballistic {
         // non-null: only reached from update() after its `!this.scene.lander` guard
         let lander = this.scene.lander!;
@@ -160,6 +167,7 @@ export class Predictor {
     // Both delegates below read lander.ts's ONE classifier — the live
     // touchdown and the prediction cannot disagree about a verdict.
 
+    /** The touchdown verdict (delegates to lander's one classifier — live and prediction cannot disagree). */
     verdictAt(x: number, y: number, vx: number, vy: number, angle: number): number {
         return landingVerdict(this.scene.terrain, LEVELS[this.scene.level], x, y,
             vx, vy, Math.abs(angleNorm(angle)));
@@ -169,12 +177,14 @@ export class Predictor {
     // where "did the sortie succeed" is irrelevant -- "did the hull survive"
     // is the question. Zone success is judged separately at the impact marker,
     // so off-zone paths still get honest burn deadlines.
+    /** The hull-only verdict (the PNR search's question — zone success is judged at the impact marker). */
     verdictAtHull(x: number, _y: number, vx: number, vy: number, angle: number): number {
         return hullVerdict(this.scene.terrain, x, vx, vy, Math.abs(angleNorm(angle)));
     }
 
     // ----- retro-burn outcome: "if I burn max retro starting NOW at (x,y,v,angle)" -----
 
+    /** "If I burn max retro starting NOW" — a cold-engine simulation with spool lag, judged on hull survival. */
     retroOutcome(state: RetroState): number {
         // Simulate holding the CURRENT angle with max thrust along the hull
         // axis, starting from this future point, starting from a cold engine
@@ -218,6 +228,7 @@ export class Predictor {
         return this.verdictAtHull(r.x, r.y, r.vx, r.vy, angle);
     }
 
+    /** The pure ballistic continuation of a state to its touchdown. */
     ballisticImpact(x: number, y: number, vx: number, vy: number): SimState {
         let grav = this.scene.world.gravPx;
         let terrain = this.scene.terrain;
@@ -234,6 +245,7 @@ export class Predictor {
 
     // ----- PNR markers -----
 
+    /** Walks the ballistic path for the first retro-unavoidable CRASH and DAMAGE crossings. */
     findPNR(): PNRs {
         // Walk the ballistic path; at each sample, ask: "if I started a max
         // retro burn here, what verdict would I get?" First sample that can
@@ -265,6 +277,7 @@ export class Predictor {
 
     // ----- drawing -----
 
+    /** The frame draw: cached analysis, the recoloring dotted line, the impact marker and the PNR diamonds. */
     update(time: number, _dt: number): void {
         this.lastTime = time;
         this.g.clear();
@@ -325,12 +338,14 @@ export class Predictor {
 
     // stale pooled labels must not linger once their marker vanishes (e.g.
     // the player burns and the boundaries move away)
+    /** Hides the pooled labels once their markers vanish. */
     hideMarkers(): void {
         this.scene.hidePoolLabel('verdict');
         this.scene.hidePoolLabel('damagePNR');
         this.scene.hidePoolLabel('crashPNR');
     }
 
+    /** One analysis: the ballistic path, its impact verdict and the PNR crossings. */
     analyze(): Analysis {
         let { pts, impact } = this.simulateBallistic();
         if (!impact) return { pts, impact: null };
@@ -340,6 +355,7 @@ export class Predictor {
         return { pts, impact, verdict, crashPNR, damagePNR };
     }
 
+    /** The touchdown ring with its verdict label and the live time-to-landing countdown. */
     drawImpactMarker(impact: Impact, verdict: number, t: number): void {
         let k = 1 / this.scene.cameras.main.zoom; // constant screen size
         let col = verdict === LAND_VERDICTS.VSAFE ? COLOR_SAFE : (verdict === LAND_VERDICTS.VDAMAGED ? COLOR_DAM : COLOR_CRASH);
@@ -359,6 +375,7 @@ export class Predictor {
         lt.setScale(k);
     }
 
+    /** A labeled pulsing diamond at a PNR crossing. */
     drawPNR(p: PNR, col: number, t: number, label: string, key: string): void {
         let k = 1 / this.scene.cameras.main.zoom;
         let pulse = 0.55 + 0.45 * Math.sin(t * 5 + 1);
@@ -382,6 +399,7 @@ export class Predictor {
     // { reached, fuelLeftKg, frac } where frac is the tank fraction remaining
     // at the banking ceiling -- the live readout behind the HUD gauge, and the
     // number massecon's economy spec predicts.
+    /** "Can I still bank from here?" — a conservative full-thrust vertical climb with evolving mass and fuel. */
     ascentMargin(fuelKg: number, cargoKg: number): Margin {
         const ship = this.scene.ship, PX_PER_M = 6;
         const g = this.scene.world.gravPx / PX_PER_M;

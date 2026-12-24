@@ -1,4 +1,8 @@
-// Regolith - Config (Sortie M2c)
+/**
+ * config — the single source of truth for ship and world specs (Sortie M2c).
+ * Produces: UNITS/SHIPS/WORLDS (real units: kg, newtons, Isp seconds), the DEPOSITS/DRILL/BURIAL/PING tuning tables and stripWorld().
+ * Consumes: strata's geology worlds and surface sampler (the merged spec adds gravPx to the geology).
+ */
 // The single source of truth for ship and world physical specs: real units
 // (kg, newtons, seconds of Isp) over the world scale (6 px/m). The lander,
 // predictor, sound and HUD read these through scene.ship / scene.world --
@@ -190,6 +194,7 @@ export const WORLDS: Record<'TRAINING_GROUNDS' | 'THE_STRIP', WorldSpec> = {
 };
 
 // per-run THE STRIP world: same spec, the run's own seed
+/** Per-run THE STRIP world: the same spec, the run's own seed. */
 export function stripWorld(seed: number): WorldSpec {
     return { ...WORLDS.THE_STRIP, seed };
 }
