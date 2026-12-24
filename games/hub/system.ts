@@ -1,10 +1,8 @@
-// Solar System hub — the pure world model: UTC-locked Kepler orbits, the
-// patched-conic gravity field, the torus wrap, the spawn point and the
-// fast-travel / match-speed / orbital-insertion controllers. No DOM, no
-// Phaser, no wall clock: time `t` (seconds since the Unix epoch) is always a
-// parameter, so the browser, the UTC lock and the Node harnesses
-// (tools/hub-devkit/) run this exact code.
-//
+/**
+ * system — the hub's pure world model: UTC-locked Kepler orbits.
+ * Produces: TUNE, the ephemeral table + queries (positions/velocities/SOI), the belt/comet/spawn, wrap helpers, gravity, stepShip, the match/autopilot guidance stack and predictPath.
+ * Consumes: nothing environmental — no DOM, no Phaser, no wall clock; time t is always a parameter (the Node harnesses run this exact code).
+ */
 // Design doc: docs/solar_system.md (sections 4-9). Friction does not exist
 // here: the hub is pure Newtonian flight, plus an explicit MATCH SPEED
 // command against a selected target.
@@ -128,6 +126,7 @@ type PlanetSpec = Pick<BodyDef, 'id' | 'name' | 'dir' | 'hubPath' | 'bestKey' | 
 
 /** Seeded two-tone palette for the unclaimed ghost planets: hue walks the
  * golden angle so the four differ; hex because Phaser parses hex strings. */
+/** The two phosphor colors of a synthetic ghost, hashed from its seed. */
 function ghostColors(seed: number): [string, string] {
     const h = (seed * 137.508) % 360;
     const hex = (hh: number, s: number, l: number): string => {
@@ -258,6 +257,7 @@ export function buildEphem(t: number): EphemTable {
 
 /** Refill an existing table at t (the predictor re-stamps one table per
  * step instead of allocating). */
+/** Fills an ephemeral table: every body's position/velocity at time t. */
 export function buildEphemInto(e: EphemTable, t: number): EphemTable {
     for (let i = 0; i < e.body.length; i++) {
         const b = e.body[i];
@@ -287,6 +287,7 @@ export function buildEphemInto(e: EphemTable, t: number): EphemTable {
 /** The body whose SOI contains the point — table form of soiAt (squared
  * distances, no trig). `ahead` shifts the rows by that many seconds, so
  * the predictor reads mid-step containment without a rebuild. */
+/** The body whose SOI contains a point (optionally sampled `ahead` seconds into the future). */
 export function soiAtTable(tbl: EphemTable, gx: number, gy: number, ahead = 0): BodyDef | null {
     let best: BodyDef | null = null;
     let bestD = Infinity;
@@ -313,11 +314,13 @@ export function isCapturedTable(tbl: EphemTable, b: BodyDef, x: number, y: numbe
 
 /** Table row reads by body (small allocations; ~2 dozen per frame in the
  * update loop, each replacing a trig pair). */
+/** A body's position from the ephem table (already seam-resolved). */
 export function ephPos(tbl: EphemTable, b: BodyDef): { x: number; y: number } {
     const i = INDEX_OF.get(b)!;
     return { x: tbl.x[i], y: tbl.y[i] };
 }
 
+/** A body's velocity from the ephem table. */
 export function ephVel(tbl: EphemTable, b: BodyDef): { x: number; y: number } {
     const i = INDEX_OF.get(b)!;
     return { x: tbl.vx[i], y: tbl.vy[i] };
@@ -326,6 +329,7 @@ export function ephVel(tbl: EphemTable, b: BodyDef): { x: number; y: number } {
 /** Position of a body at time t (s since the Unix epoch). Satellites
  * compose their parent's frame — the moon rides its planet, the stations
  * ride theirs (chains are at most satellite <- planet <- sun). */
+/** A body's position at time t (closed-form Kepler; wraps on its own torus). */
 export function bodyPos(b: BodyDef, t: number): { x: number; y: number } {
     const a = b.theta0 + b.omega * t;
     const x = Math.cos(a) * b.orbitR, y = Math.sin(a) * b.orbitR;
@@ -344,6 +348,7 @@ export function bodyPos(b: BodyDef, t: number): { x: number; y: number } {
  * satellite orbiting a planet composes from that planet — callers always
  * get the inertial (solar-frame) velocity to match against.
  */
+/** A body's velocity at time t (the orbit's time derivative). */
 export function bodyVel(b: BodyDef, t: number): { x: number; y: number } {
     const a = b.theta0 + b.omega * t;
     const s = b.omega * b.orbitR;
@@ -377,6 +382,7 @@ export function soiAt(x: number, y: number, t: number): BodyDef | null {
  * (docs/solar_system.md section 7); the station is massless and never
  * captures — docking there is speed + distance (hub.ts).
  */
+/** Whether a ship is gravitationally captured by the body whose SOI holds it. */
 export function isCaptured(
     b: BodyDef, x: number, y: number, vx: number, vy: number, t: number,
 ): boolean {
@@ -413,6 +419,7 @@ export function beltSpeed(r: number): number {
  * theta0 at the ENGAGEMENT time — bodyPos later evaluates at Unix time, so
  * without the -omega*t term the point sat omega*t mod 2pi away from the
  * ship's angle: a random spot on the annulus, occasionally dead opposite. */
+/** The belt rock's orbital parameters at a world position (the belt's own physics). */
 export function beltTarget(x: number, y: number, t: number): { orbitR: number; theta0: number; omega: number } {
     const r = Math.hypot(x, y) || 1;
     const rr = Math.max(BELT_R0 + 30, Math.min(BELT_R1 - 30, r));
@@ -431,6 +438,7 @@ const COMET_T = 2 * Math.PI * Math.sqrt((COMET_A * COMET_A * COMET_A) / MU_SUN);
 const COMET_M0 = 2.1;                  // mean anomaly at the epoch
 const COMET_W = 0.9;                   // periapsis bearing
 
+/** The comet's position, distance and tail length at time t. */
 export function cometPos(t: number): { x: number; y: number; r: number; tail: number } {
     let M = (COMET_M0 + (2 * Math.PI * t) / COMET_T) % (2 * Math.PI);
     let E = M;
@@ -448,6 +456,7 @@ export function cometPos(t: number): { x: number; y: number; r: number; tail: nu
  * The phase is randomized per boot within the in-view arc; the velocity is
  * exact circular speed around the planet, so hands-off it holds forever.
  */
+/** The spawn state for a fresh ship (or ghost), in a quiet pocket of the system. */
 export function spawnPoint(t: number): { x: number; y: number; vx: number; vy: number; angle: number } {
     const p3 = BODIES.find((q) => q.id === 'pointdefense')!;
     const st = BODIES.find((q) => q.id === 'customization')!;
@@ -480,6 +489,7 @@ export function spawnPoint(t: number): { x: number; y: number; vx: number; vy: n
  * velocity is untouched, so an outward crossing becomes an inward entry on
  * the far side: a smooth radial wrap (the disc is the map, its rim is the
  * seam, and the minimap's border is exactly this circle). */
+/** Wraps a position onto the shared torus. */
 export function wrapPos(x: number, y: number): { x: number; y: number } {
     if (x * x + y * y > TORUS * TORUS) return { x: -x, y: -y };
     return { x, y };
@@ -489,6 +499,7 @@ export function wrapPos(x: number, y: number): { x: number; y: number } {
  * tidal-lock rate. A hands-off captured ship advances its nose by this each
  * second, keeping its orientation fixed RELATIVE TO THE ORBIT (prograde stays
  * prograde all the way around) — the same lock the stations render with. */
+/** The tidal-stress rate a body applies to a docked ship (the docking decay). */
 export function tidalRate(s: ShipState, body: BodyDef, t: number): number {
     const p = bodyPos(body, t), v = bodyVel(body, t);
     const rx = s.x - p.x, ry = s.y - p.y;
@@ -529,6 +540,7 @@ export function parkSnapshot(s: ShipState, t: number): Park {
  * sense. `dAng` is the per-second nose advance (the tidal lock while
  * parked). Exact for circular orbits; eccentric ones wake circularized at
  * the snapshot radius. */
+/** A parked ship's pinned pose, settling only with the tidal drift. */
 export function parkState(park: Park, t: number): { x: number; y: number; vx: number; vy: number; dAng: number } {
     const frame = park.frameId ? BY_ID.get(park.frameId) ?? null : null;
     const mu = frame ? frame.mu : MU_SUN;
@@ -550,6 +562,7 @@ export function parkState(park: Park, t: number): { x: number; y: number; vx: nu
 /** Solar-frame delta between two points on the disc: plain subtraction —
  * distances and bearings are true on the disc (fast travel flies the
  * straight line through the middle; there is no per-axis seam to fold). */
+/** The shortest torus delta from a to b (minimum image per axis). */
 export function wrapDelta(ax: number, ay: number, bx: number, by: number): { x: number; y: number } {
     return { x: bx - ax, y: by - ay };
 }
@@ -574,12 +587,14 @@ export interface InputFrame {
     main: boolean;
 }
 
+/** The body definition for an id (throws on an unknown id). */
 export function bodyById(id: string): BodyDef {
     const b = BY_ID.get(id);
     if (!b) throw new Error(`system: unknown body ${id}`);
     return b;
 }
 
+/** The shortest signed angle from cur to target. */
 export function angDiff(target: number, cur: number): number {
     // O(1) wrap: spawn angles carry omega x Unix-epoch magnitude (~1.5e6
     // rad) — the old while-loop walk cost ~200 us PER CALL there, which was
@@ -603,6 +618,7 @@ const SUN_R = 88;
  * are no collisions, so a ship that flies through a planet must not hit a
  * 1/d^2 singularity. `tbl` (an ephemeris table) makes the SOI scan and the
  * body positions table reads; without it the ephemeris is computed live. */
+/** Accumulates the gravitational pull of every body at a point into (gx, gy). */
 function gravInto(gx: number, gy: number, t: number, tbl: EphemTable | null): void {
     let ax = 0, ay = 0;
     const r = Math.hypot(gx, gy);
@@ -666,6 +682,7 @@ function gravInto(gx: number, gy: number, t: number, tbl: EphemTable | null): vo
  * leapfrog split (half kick, full drift, half kick): symmetric, so bound
  * orbits do not spiral. Torus wrap at the end.
  */
+/** One ship integration step: gravity, thrust/fuel, rotation, wrap and the dock/park handoffs. */
 export function stepShip(s: ShipState, input: InputFrame, dtRaw: number, t: number, maxDt: number = TUNE.DT_MAX, tbl: EphemTable | null = null): void {
     const dt = Math.min(dtRaw, maxDt);
 
@@ -727,6 +744,7 @@ export function stepShip(s: ShipState, input: InputFrame, dtRaw: number, t: numb
  * the thrusters; on it, hold. This is the whole control law: fast travel,
  * match speed and orbital insertion all feed it a different desired vector.
  */
+/** The velocity-matching servo: converge the relative velocity to zero. */
 export function velocityServo(
     s: ShipState, wvx: number, wvy: number,
     opts: { maxDv?: number; mainOnly?: boolean; mainCos?: boolean; minDv?: number } = {},
@@ -767,6 +785,7 @@ export function velocityServo(
  * velocity — planets from the sun's frame, satellites from their SOI frame).
  * Pure convenience command: it is a velocity servo, nothing more.
  */
+/** One match-speed step: the input it would take and whether matching is done. */
 export function matchStep(s: ShipState, tv: { x: number; y: number }, dt: number): { input: InputFrame; done: boolean } {
     void dt;
     const input = velocityServo(s, tv.x, tv.y);
@@ -802,6 +821,7 @@ const NO_INPUT: InputFrame = { rcs: { x: 0, y: 0 }, rotIn: 0, main: false };
 /** Nose PD for the transfer steering: rotate onto `want`, main engine lit
  * once the nose is on the correction (±0.3 rad). The RCS is never touched —
  * the transfer is main-engine-only by spec. */
+/** The attitude input that slews the nose toward `want` (bang-bang with a brake band). */
 function steer(s: ShipState, want: number): InputFrame {
     const err = angDiff(want, s.angle);
     return {
@@ -817,6 +837,7 @@ function steer(s: ShipState, want: number): InputFrame {
  * as lateral velocity otherwise (a 38 s station orbit sweeps ~95 deg in a
  * 10 s lead — ~70 px/s of phantom vtan at transfer speed), tripping the
  * go-around from full range and turning the trip into a thruster crawl. */
+/** The tangent lead angle for an approach burn (where to point during the transit). */
 function leadVtan(s: ShipState, b: BodyDef, tvx: number, tvy: number, t: number, eta: number): number {
     const lead = Math.min(eta * 0.5, 12);
     const pf = bodyPos(b, t + lead);
@@ -840,6 +861,7 @@ function leadVtan(s: ShipState, b: BodyDef, tvx: number, tvy: number, t: number,
  * d(v_lat)/dt = −v_lat/NULL_T regardless of speed, so a crossing start
  * converges the aim in a few seconds even at 2000 px/s (an angular lead of
  * any gain either crawls at tau = v/(A*k) or overshoots the equilibrium). */
+/** The burn attitude for an approach: lead the tangent, flip to retro inside the braking arc. */
 function burnSteer(s: ShipState, b: BodyDef, tvx: number, tvy: number, t: number, eta: number): InputFrame {
     const lead = Math.min(eta * 0.5, 12);
     const pf = bodyPos(b, t + lead);
@@ -904,6 +926,7 @@ function burnSteer(s: ShipState, b: BodyDef, tvx: number, tvy: number, t: number
  * and no simulators — any player input cancels it and every phase leaves a
  * flyable ship.
  */
+/** One autopilot step (burn/flip/brake/zero/circularize phases) producing the frame's input. */
 export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number): InputFrame {
     if (!ap.active) return NO_INPUT;
     const base = bodyById(ap.targetId);
@@ -1217,6 +1240,7 @@ export interface PredPath {
     escape: boolean;
 }
 
+/** The fast-travel path prediction: sampled dots from the ship's current state. */
 export function predictPath(s: ShipState, t: number, maxSec = 240): PredPath {
     const sim: ShipState = { ...s, av: 0, spool: 0 };
     const pts: PredDot[] = [];

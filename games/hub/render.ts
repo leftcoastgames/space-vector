@@ -1,3 +1,8 @@
+/**
+ * render — the hub's vector rendering: bodies, stations, starfield, belts and the ship.
+ * Produces: the color/lerp helpers, the rocky/gas geometry generators, the station and body draw passes, the baked sprites, the DOM minimap, the ship's hull/plumes and the trajectory prediction.
+ * Consumes: system's BODIES/state (positions, palettes, the ship pose), Phaser Graphics/Images, the customization state.
+ */
 // Solar System hub — rendering. Deterministic vector generators (rocky and
 // gas-giant planets seeded per body), the sun, orbit paths, the ship, ghost
 // ships with trails, gravity wells, the ping sweep and scale-free labels.
@@ -16,6 +21,8 @@ function hash(n: number): number {
     return s - Math.floor(s);
 }
 
+/** '#rrggbb' -> a 0xRRGGBB number. */
+/** '#rrggbb' -> a 0xRRGGBB number. */
 export function colorNum(hex: string): number {
     return parseInt(hex.slice(1), 16);
 }
@@ -41,6 +48,7 @@ const PING_FLASH = 1.25;               // s — matches platinumbelt's flashTime
 let SHIM = 0;                          // 0..1 shimmer, set per body draw
 let SHIM_ACCENT = 0xffffff;            // the body's accent to lerp toward
 
+/** The line-style shorthand: width, color and alpha in one call. */
 function ls(gfx: Phaser.GameObjects.Graphics, width: number, color: number, alpha: number): void {
     if (SHIM <= 0) {
         gfx.lineStyle(width, color, alpha);
@@ -50,6 +58,7 @@ function ls(gfx: Phaser.GameObjects.Graphics, width: number, color: number, alph
     gfx.lineStyle(width + s * 1.2, lerpNumColor(color, SHIM_ACCENT, s * 0.8), Math.min(1, alpha + s * 0.45));
 }
 
+/** Linear interpolation between two colors by mixer m in [0, 1]. */
 function lerpNumColor(a: number, b: number, m: number): number {
     const r = Math.round(((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * m);
     const g = Math.round(((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * m);
@@ -74,6 +83,7 @@ interface GasGeom {
 
 const GEOM = new Map<string, RockyGeom | GasGeom>();
 
+/** The seeded rocky-body geometry (jagged silhouette + craters). */
 function rockyGeom(seed: number): RockyGeom {
     const bumps: number[] = [];
     for (let i = 0; i < 36; i++) bumps.push(hash(seed * 7.31 + i * 2.17));
@@ -98,6 +108,7 @@ function rockyGeom(seed: number): RockyGeom {
     return { bumps, craters, maria };
 }
 
+/** The seeded gas-giant geometry (banded ellipse arcs). */
 function gasGeom(seed: number): GasGeom {
     const bands: Band[] = [];
     const n = 7 + Math.floor(hash(seed * 5.7) * 6);
@@ -128,6 +139,7 @@ function gasGeom(seed: number): GasGeom {
     return { bands, storms };
 }
 
+/** The cached geometry for a body (rocky vs gas, by seed). */
 function geomFor(b: BodyDef): RockyGeom | GasGeom {
     let g = GEOM.get(b.id);
     if (!g) {
@@ -157,6 +169,7 @@ export function drawOrbits(gfx: Phaser.GameObjects.Graphics): void {
 
 /** How strongly the sun swamps the camera for a view: 1 with the sun near
  * the view center, fading to 0 past the frame — drives the starfield dim. */
+/** How much the sun's wash suppresses markers inside a view (0..1). */
 export function sunSwamp(view: Phaser.Geom.Rectangle): number {
     const d = Math.hypot(view.centerX, view.centerY);   // the sun sits at the origin
     const half = Math.hypot(view.width, view.height) / 2;
@@ -164,6 +177,7 @@ export function sunSwamp(view: Phaser.Geom.Rectangle): number {
     return k * k * k;
 }
 
+/** Draws a rocky body: silhouette, craters and palette. */
 function drawRocky(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number, g: RockyGeom): void {
     // base surface: the palette color pulled well down toward rock, so the
     // bright accent stays reserved for rims and highlights
@@ -216,6 +230,7 @@ function drawRocky(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy:
     void t;
 }
 
+/** Draws a gas giant: banded disc, limb shading and palette. */
 function drawGas(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number, g: GasGeom): void {
     const r = b.r;
     // base disc: a full circle even where no band reaches (poles of a short
@@ -276,6 +291,7 @@ function drawGas(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: n
     gfx.strokeCircle(cx, cy, r);
 }
 
+/** Draws the player-customized station hull (callsign, palette, trim). */
 function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, rot: number): void {
     const accent = colorNum(b.colors[1]);
     const dark = darken(colorNum(b.colors[0]), 0.3);
@@ -411,6 +427,7 @@ function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
     gfx.strokeCircle(eye.x, eye.y, r * 0.16);
 }
 
+/** Draws the NUMERO station's distinct silhouette (lock = the capture blink). */
 function drawNumeroStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, lock: number): void {
     const accent = colorNum(b.colors[1]);
     const r = b.r;
@@ -453,6 +470,7 @@ function drawNumeroStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
     gfx.restore();
 }
 
+/** Draws a station by body (custom or NUMERO), with its beacon pulse. */
 function drawStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number): void {
     // the lock angle: theta0 + omega*t, plus the custom art's fixed 1.5 pi
     // face offset (numero's art has none — its row points radially)
@@ -479,6 +497,7 @@ export interface BodyArt {
     originX: number;     // rotation pivot inside the texture (numero: front ring)
 }
 
+/** Bakes a body's vector art into a retained texture (drawn once, moved per frame). */
 export function bakeBody(scene: Phaser.Scene, b: BodyDef, key: string): BodyArt {
     // STATIONS BAKE UNROTATED (rot = 0) and rotate per frame. The old bake
     // drew the art at its t=0 lock angle inside a box sized for the
@@ -519,6 +538,7 @@ export function bakeBody(scene: Phaser.Scene, b: BodyDef, key: string): BodyArt 
  * place, not a drawable body — its rocks render separately (drawBelt).
  * `flash` is ping-shimmer seconds (PING_FLASH at the hit, decaying to 0) —
  * the body draws through the Graphics path so its own lines shimmer. */
+/** The per-frame body pass: sprite placement plus the SOI/label overlays; returns the body's screen position. */
 export function drawBody(gfx: Phaser.GameObjects.Graphics, b: BodyDef, t: number, flash = 0): { x: number; y: number } {
     const p = bodyPos(b, t);
     if (b.kind === 'belt') return p;
@@ -602,6 +622,7 @@ export function makeLabels(scene: Phaser.Scene): { name: Phaser.GameObjects.Text
  * The minimap: a small 2D-canvas overlay, bottom-right, torus-relative.
  * DOM because a Phaser object would warp under the camera's zoom.
  */
+/** The DOM body list in the corner of the map view (the fast-travel mirror). */
 export function drawMinimapDOM(
     cv: HTMLCanvasElement,
     ship: { x: number; y: number; angle: number },
@@ -696,6 +717,7 @@ export function bearingTo(ax: number, ay: number, bx: number, by: number): numbe
  * into the GPU process — a cost the phase timers never saw but the
  * presentation did.
  */
+/** Bakes and draws the static starfield layer. */
 export function drawStarfield(
     gfx: Phaser.GameObjects.Graphics,
     view: Phaser.Geom.Rectangle,
@@ -781,6 +803,7 @@ export interface BeltHandle {
     moteDefs: Array<{ rr: number; om: number; ph: number; rate: number; ph2: number; sc: number }>;
 }
 
+/** Bakes the asteroid belt's sprite atlas (seeded rocky chunks). */
 export function bakeBelt(scene: Phaser.Scene): BeltHandle {
     // belt rock shapes: the original per-rock vertex jitter bucketed to 6
     // shared outlines (at 10-26 px and 0.55 alpha the sharing does not read),
@@ -831,6 +854,7 @@ export function bakeBelt(scene: Phaser.Scene): BeltHandle {
 
 /** Belt sprites on their Kepler orbits, view-culled. Per-mote alpha keeps
  * the original sparkle. */
+/** Draws the belt sprites at their orbital positions within the view. */
 export function drawBeltSprites(h: BeltHandle, view: Phaser.Geom.Rectangle, t: number): void {
     const pad = 60;
     const vx0 = view.x - pad, vy0 = view.y - pad;
@@ -891,6 +915,7 @@ export interface RcsRecord {
 
 /** platinumbelt's thrusterPuff: fire the 1-2 ports whose thrust axis best
  * matches the wanted acceleration direction, given the current facing. */
+/** The RCS ports of the hull firing for a wanted thrust direction. */
 export function rcsPortsFor(x: number, y: number, angle: number, dirX: number, dirY: number): RcsRecord[] {
     const c = Math.cos(angle), s = Math.sin(angle);
     return RCS_PORTS
@@ -905,6 +930,7 @@ export function rcsPortsFor(x: number, y: number, angle: number, dirX: number, d
 
 /** Draw the hull exactly like cola: wireframe chevron + two barrel pips.
  * `flash` is ping-shimmer seconds — the phosphor lines light toward white. */
+/** Draws the ship's phosphor wireframe hull, pips and the ghost flash. */
 export function drawHull(gfx: Phaser.GameObjects.Graphics, x: number, y: number, angle: number, color: string, ghost: boolean, flash = 0): void {
     const c = Math.cos(angle), s = Math.sin(angle);
     const toWorld = (p: number[]): { x: number; y: number } => ({
@@ -926,6 +952,7 @@ export function drawHull(gfx: Phaser.GameObjects.Graphics, x: number, y: number,
 
 /** The main engine plume: a stroked triangle snapped to discrete flicker
  * sizes, growing straight out of the hull's tail-notch corners. */
+/** Draws the main engine flame, spool-scaled with the hard-snap flicker. */
 export function drawEngineFlame(gfx: Phaser.GameObjects.Graphics, x: number, y: number, angle: number, spool: number, t: number): void {
     if (spool <= 0.02) return;
     const c = Math.cos(angle), s = Math.sin(angle);
@@ -944,6 +971,7 @@ export function drawEngineFlame(gfx: Phaser.GameObjects.Graphics, x: number, y: 
 
 /** The RCS plumes: one stroked triangle per firing port, apex out at about
  * a third of the hull, discrete flicker with per-port phase offsets. */
+/** Draws the RCS plumes for the ports firing this frame. */
 export function drawRcsPlumes(gfx: Phaser.GameObjects.Graphics, fired: RcsRecord[], t: number): void {
     gfx.lineStyle(1.5, 0xbfffd0, 0.9);
     fired.forEach((p, idx) => {
@@ -974,6 +1002,7 @@ export function drawTargetBrackets(gfx: Phaser.GameObjects.Graphics, x: number, 
  * reads as a closed ellipse riding along with the planet. Dots outside the
  * view (plus margin) are skipped — the chain can run thousands of pixels
  * past the frame edge. */
+/** Draws the fast-travel prediction path and its closing ring, seam-wrapped. */
 export function drawPrediction(gfx: Phaser.GameObjects.Graphics, pts: PredDot[], closed: boolean, t: number, view: Phaser.Geom.Rectangle): void {
     const n = pts.length;
     // KERBAL RULE: a path that lives entirely in ONE SOI renders in that
@@ -1007,6 +1036,7 @@ export function drawPrediction(gfx: Phaser.GameObjects.Graphics, pts: PredDot[],
     void t;
 }
 
+/** The animation clock in seconds (the render helpers' shared t). */
 function t0(): number {
     return performance.now() / 1000;
 }

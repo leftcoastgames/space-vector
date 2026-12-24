@@ -1,13 +1,8 @@
-// Solar System hub — input. Desktop: platinumbelt's keyboard model (WASD
-// RCS, Q/E rotate, SHIFT main engine, SPACE fire, R ping, T match speed,
-// ESC menu, arrows+Enter navigate the fast-travel menu). Touch: the shared
-// contract pad (sv-embed v3) — analog joystick + ROT L/ROT R + ENG/FIRE/
-// MATCH/PING in the GENESIS grid; the hub consumes svPad state only
-// (data-sv-keys="off" — no synthetic keys here, the fast-travel menu arrows
-// stay keyboard-only). A tap (short, still) on the canvas targets whatever
-// it lands on. Only modal surfaces (the station panel, the game overlay)
-// lock flight input — the fast-travel menu deliberately does not.
-
+/**
+ * input — the hub's flight + menu input (desktop keyboard and the shared pad).
+ * Produces: HubInput — the per-frame poll() (RCS/rotate/main frame plus the fire/ping/match/tap edges and the fast-travel menu edges) and the modal input lock.
+ * Consumes: keyboard input, the svPad state slice, canvas pointer taps, Phaser's capture list.
+ */
 import type { InputFrame } from './system.js';
 
 type KeyRecord = Record<string, Phaser.Input.Keyboard.Key>;
@@ -23,6 +18,7 @@ const TAP_MS = 250;
 const TAP_PX = 9;
 const CAPTURE = 'W,A,S,D,Q,E,SHIFT,SPACE,R,T,ESC';
 
+/** The flight input aggregator: keyboard + pad, edge latches, taps and the menu navigation. */
 export class HubInput {
     keys: KeyRecord | null = null;
     coarse: boolean;
@@ -79,6 +75,7 @@ export class HubInput {
 
     /** While a modal surface owns input, drop Phaser's preventDefault
      * captures so text fields (the station callsign) receive every letter. */
+    /** Drops Phaser's captures while a modal owns input, so text fields receive every letter. */
     setInputLocked(locked: boolean): void {
         this.inputLocked = locked;
         if (locked) {
@@ -90,6 +87,7 @@ export class HubInput {
 
     /** Consume one frame of input plus the fire / ping / match / tap edges
      * and the fast-travel menu navigation edges (up / down / ok). */
+    /** Consume one frame of input plus the fire / ping / match / tap edges and the fast-travel menu navigation edges. */
     poll(): {
         frame: InputFrame;
         fire: boolean;
