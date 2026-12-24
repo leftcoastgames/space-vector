@@ -1,5 +1,9 @@
-// PeriLune - Road / Terrain Module (world space)
-// Column heightmap ring buffer. Sand slumps to its repose angle; glass holds
+/**
+ * road — the terrain (world space): a column heightmap ring buffer.
+ * Produces: Road — procedural generation (ramps, craters), blast carving/vitrification, tire milling, sand slump and the rendering.
+ * Consumes: the camera scroll and canvas bounds, Phaser Graphics, the ramp zone RNG.
+ */
+// Sand slumps to its repose angle; glass holds
 // steep faces. Blasts vitrify what they touch, shockwaves only scatter sand.
 import type { PeriluneScene } from './perilune.js';
 
@@ -78,7 +82,7 @@ export class Road {
         return i;
     }
 
-    // Valid = generated and not yet overwritten by the ring
+    /** True when the column is generated and not yet overwritten by the ring. */
     valid(wx: number): boolean {
         return wx < this.genX && wx > this.genX - CAP;
     }
@@ -94,16 +98,14 @@ export class Road {
         }
     }
 
+    /** The 700px zone hash at x: its random value and the offset inside the zone. */
     zoneInfo(x: number): ZoneInfo {
         let zone = Math.floor(x / 700);
         let h1 = Math.sin(zone * 127.1 + this.seed) * 43758.5453;
         return { fz: h1 - Math.floor(h1), zx: x - zone * 700 };
     }
 
-    // Ramp decision is stateful: zones generate strictly left-to-right in
-    // ensure(), so lastRampZone enforces a minimum spacing between ramps —
-    // 5 zones (3500 px) apart, and never before zone 4 (2800 px): ramps are
-    // rare bonus jumps, and the game start is always ramp-free.
+    /** The stateful ramp-zone verdict: >=5-zone spacing, never before zone 4. */
     isRampZone(zone: number): boolean {
         // present: has(zone) was just checked, and every miss below stores a verdict before returning
         if (this.zoneRamp.has(zone)) return this.zoneRamp.get(zone)!;
@@ -114,8 +116,7 @@ export class Road {
         return ok;
     }
 
-    // Resolves which ramp (if any) covers world column x: a ramp's span may
-    // reach into the following zone; >=5-zone spacing keeps candidates unique.
+    /** The ramp (if any) covering world column x; its span may reach into the next zone. */
     rampCovering(x: number): RampCovering | null {
         let zone = Math.floor(x / 700);
         for (let R = zone; R >= zone - 1; R--) {
@@ -126,17 +127,13 @@ export class Road {
         return null;
     }
 
-    // Ramp geometry: two power curves, one zone of concave rise + half a
-    // zone of convex trailing edge. No kicker, no blend, no smoothstep —
-    // just clean math the player can read at speed.
+    /** Ramp geometry: crest height plus the rise/face/span columns (two power curves). */
     rampGeom(z: ZoneInfo): RampGeom {
         let H = 150 + z.fz * 40;           // crest: 150..164 px above base
         return { H, rise: 700, face: 350, span: 1050 };
     }
 
-    // Ramp height at local column zx (0..1050). Leading edge: H·t^1.8 over
-    // 700 cols (concave, launches). Trailing edge: H·(1−t)^1.8 over 350 cols
-    // (convex, eases down).
+    /** Ramp height at local column zx: concave launch face, convex trailing edge. */
     rampHeight(zx: number, H: number): number {
         if (zx < 700) {
             let t = zx / 700;
@@ -187,6 +184,7 @@ export class Road {
         return Phaser.Math.Clamp(base, this.viewH * 0.55, this.viewH - 10);
     }
 
+    /** The interpolated surface y at world x. */
     surfaceY(wx: number): number {
         let x0 = Math.floor(wx);
         let f = wx - x0;
@@ -195,10 +193,7 @@ export class Road {
         return a + (b - a) * f;
     }
 
-    // Seat a rock: dig the heightmap down to the rock's buried bottom contour
-    // across its footprint — the sand it occludes on spawn is replaced by
-    // rock. Sand columns only; glass refuses. The slump CA then relaxes the
-    // notch shoulders naturally over the following seconds.
+    /** Seats a rock: digs the heightmap to the rock's buried contour (sand columns only). */
     embedRock(wx: number, cy: number, r: number): void {
         const k0 = Math.floor(wx - r) - this.originCol;
         const k1 = Math.floor(wx + r) - this.originCol;
@@ -212,6 +207,7 @@ export class Road {
         }
     }
 
+    /** The slope angle at world x (sampled ±6px). */
     slopeAt(wx: number): number {
         let d = 6;
         let y0 = this.surfaceY(wx - d);
@@ -219,8 +215,7 @@ export class Road {
         return Math.atan2(y1 - y0, 2 * d);
     }
 
-    // Find a suitably flat window ahead of fromX to drop the lander over:
-    // low variance, gentle slope, no glass. Falls back to fromX.
+    /** Finds a flat, glass-free, ramp-clear window ahead of fromX to drop the lander over. */
     findFlatSpot(fromX: number, w: number = 150): number {
         let x0 = Math.max(fromX, this.genX - 2048 + w + 10);
         for (let x = x0; x < fromX + 2200; x += 10) {
@@ -244,11 +239,7 @@ export class Road {
         return x0;
     }
 
-    // One blast = one bowl. Every column inside the radius is pushed to the
-    // blast circle's bottom regardless of material — glass protects against
-    // slump, never against a fresh blast. Material is set by blast type on
-    // every carved column, so the fused-glass span always matches the carve.
-    // vitrify=false (rock-shatter seats) exposes fresh sand instead.
+    /** One blast = one bowl: pushes columns to the blast circle's bottom, vitrifying (or exposing sand). */
     carve(cx: number, cy: number, r: number, vitrify: boolean): void {
         let x0 = Math.floor(cx - r), x1 = Math.ceil(cx + r);
         for (let x = x0; x <= x1; x++) {
@@ -270,10 +261,7 @@ export class Road {
         }
     }
 
-    // Tires grind regolith: lower the surface under a wheel by px. Sand only
-    // — glass shrugs off tires. Center column takes the full bite, neighbors
-    // half of it, so furrows stay smooth enough for surfaceY. Returns the px
-    // actually destroyed (drives the mote/hiss accounting).
+    /** Tires grind regolith: lowers the surface under a wheel; returns the px destroyed. */
     mill(wx: number, px: number): number {
         let cx = Math.floor(wx);
         if (!this.valid(cx) || this.mat[this.idx(cx)] === 1) return 0;
@@ -291,7 +279,7 @@ export class Road {
         return milled;
     }
 
-    // Trailing edge is pre-vitrified: the 350-col convex drop exceeds repose
+    /** Column material: sand, except the pre-vitrified ramp trailing edge. */
     genMat(x: number): number {
         let covering = this.rampCovering(x);
         if (covering) {
@@ -300,10 +288,7 @@ export class Road {
         return 0;
     }
 
-    // Slump: sand flows downhill at the repose angle — but only between two
-    // SAND columns. Glass is immovable CA state: it never flows, and it can
-    // never accrete, so ramp faces and blast rims hold their exact shape
-    // forever (a glass wall beside lower ground does NOT grow a pillar).
+    /** Slump: sand flows downhill at the repose angle; glass never flows or accretes. */
     slump(camX: number, W: number): void {
         this.flowClock += 0.35;
         if (this.flowClock < 1) return;
@@ -320,11 +305,13 @@ export class Road {
         }
     }
 
+    /** Generates columns ahead of the view and runs the slump pass. */
     update(camX: number, W: number): void {
         this.ensure(camX + W + 420);
         this.slump(camX, W);
     }
 
+    /** Draws the regolith body, the surface line and the vitrified glass bands. */
     render(camX: number, W: number, H: number): void {
         let g = this.gfx;
         g.clear();

@@ -1,6 +1,8 @@
-// Globals the page and the game share. The shared bridge (gameLoaded,
-// showFatalError, svPad) is declared once in ../shared/sv-core.ts; this file
-// only declares what is unique to PeriLune's page.
+/**
+ * page — the PeriLune page's window-bridge declarations.
+ * Produces: the Window additions unique to PeriLune's page (progress, the HUD callback, touch driving, the dev hook, the volume setters).
+ * Consumes: the shared bridge declared once in ../shared/sv-core.ts, the running scene.
+ */
 import type { PeriluneScene } from './perilune.js';
 
 declare global {

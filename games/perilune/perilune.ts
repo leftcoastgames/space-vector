@@ -1,4 +1,8 @@
-// PeriLune - Core Scene
+/**
+ * perilune — the core scene: the endless moon-runner.
+ * Produces: PeriluneScene — waves, the capture/rescue loop, weapon fire (missiles/cannon), damage and scoring, plus the svGame handle.
+ * Consumes: Road, Flock, Lander/Escort, the enemy cast, missiles/effects/sound, the sv-core helpers, pointer/keyboard/pad input.
+ */
 // Endless moon-runner: boid flocks overhead, lock-on missiles on cooldown,
 // a road that remembers every explosion. Final score = combat + max distance.
 
@@ -83,11 +87,13 @@ type Music = Phaser.Sound.NoAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.S
 /** READY = title screen, DYING = waiting for the respawn timer, CAPTURED = rover abducted. */
 type GameState = 'READY' | 'PLAYING' | 'DYING' | 'CAPTURED' | 'GAMEOVER';
 
+/** Wraps addKeys(): exactly one Key per name in the string (the declaration only says `object`). */
 function addKeys(keyboard: Phaser.Input.Keyboard.KeyboardPlugin, keys: string): Record<string, Phaser.Input.Keyboard.Key> {
     // addKeys() builds exactly one Key per name in the string; the declaration only says `object`
     return keyboard.addKeys(keys) as Record<string, Phaser.Input.Keyboard.Key>;
 }
 
+/** The PeriLune scene: the runner loop, the wave/capture state machine and every subsystem's owner. */
 export class PeriluneScene extends Phaser.Scene {
     // Canvas size (the module constants W / H), the scene clock in seconds and the HUD refresh timer.
     declare W: number;
@@ -188,6 +194,7 @@ export class PeriluneScene extends Phaser.Scene {
         super('perilune');
     }
 
+    /** Registers the loader errors (the optional music plays silent on failure, everything else is fatal). */
     preload(): void {
         this.load.on('loaderror', (file: Phaser.Loader.File): void => {
             // the music is lazy (loadMusic) and OPTIONAL: a failed track must
@@ -202,6 +209,7 @@ export class PeriluneScene extends Phaser.Scene {
         // on the first start gesture (loadMusic)
     }
 
+    /** Builds the world, emitters, input handlers, texts and audio wiring; nothing is preloaded (zero-asset discipline). */
     create(_data: object = {}): void {
         try {
             this.W = W;
@@ -432,12 +440,14 @@ export class PeriluneScene extends Phaser.Scene {
         }
     }
 
+    /** Hides the OS cursor while the custom crosshair is live. */
     setMouse(present: boolean): void {
         if (this.hasMouse === present) return;
         this.hasMouse = present;
         if (this.game.canvas) this.game.canvas.style.cursor = present ? 'none' : 'default';
     }
 
+    /** Leaves the title screen: resume audio, lazily fetch the music, open wave 1. */
     startGame(): void {
         if (this.gameState !== 'READY') return;
         this.gameState = 'PLAYING';
@@ -459,6 +469,7 @@ export class PeriluneScene extends Phaser.Scene {
      * preload held the loading screen until ~2 MB landed — the audit's
      * biggest single win).
      */
+    /** Fetches the looped music on the first start gesture (Opus first, MP3 fallback); a late/failed load plays silent. */
     private loadMusic(): void {
         if (this.musicRequested || this.music) return;
         this.musicRequested = true;
@@ -475,6 +486,7 @@ export class PeriluneScene extends Phaser.Scene {
         this.load.start();
     }
 
+    /** Builds the wave's flock and its spawn queue, and resets the wave clocks. */
     startWave(n: number): void {
         this.wave = n;
         this.showWaveText('WAVE ' + n);
@@ -487,11 +499,13 @@ export class PeriluneScene extends Phaser.Scene {
         this.waveClearPending = false;
     }
 
+    /** Shows the wave banner for 1.5s. */
     showWaveText(str: string): void {
         this.waveText.setText(str).setVisible(true).setAlpha(1);
         this.time.delayedCall(1500, () => this.waveText.setVisible(false));
     }
 
+    /** Spawns squads from the queue, pays the wave-clear bonus and orders stationed birds to dive. */
     waveLogic(dt: number): void {
         if (this.spawnQueue.length > 0) {
             this.squadTimer -= dt;
@@ -527,6 +541,7 @@ export class PeriluneScene extends Phaser.Scene {
         }
     }
 
+    /** Benched captor scheduler (the UFO waits while the drones own the sky). */
     captorLogic(dt: number): void {
         if (!ENEMIES_ENABLED || !CAPTOR_ENABLED) return;
         if (this.captor && this.captor.dead) this.captor = null;
@@ -541,6 +556,7 @@ export class PeriluneScene extends Phaser.Scene {
         }
     }
 
+    /** The frame's drive intent: arrows / WASD / the touch drag gesture. */
     getInput(): DriveInput {
         // the tap-and-drag gesture (pointermove below) drives too — the
         // shared-pad commit dropped these two ORs and touch driving went dead
@@ -552,10 +568,12 @@ export class PeriluneScene extends Phaser.Scene {
         };
     }
 
+    /** The floor missiles may not fire below (surface-relative), per screen x. */
     shotFloorY(sx: number): number {
         return this.road.surfaceY(this.camX + sx) - SHOT_FLOOR_H;
     }
 
+    /** Fires the autocannon: aims the gun at the reticle and launches a shell from the live muzzle. */
     fireCannon(sx: number, sy: number): void {
         if (this.gameState !== 'PLAYING' || this.cannonCd > 0 || !this.lander) return;
         // Shot solver: drive the gun toward the reticle (clamped to barrel
@@ -572,6 +590,7 @@ export class PeriluneScene extends Phaser.Scene {
 
     // A shell has buried itself in a rock: arm the fuse; when it pops the
     // rock detonates — terrain chunk, omnidirectional dust, boom, shake
+    /** Arms a shell buried in a rock: when the fuse pops, the rock detonates. */
     embedShellBlast(rock: Rock, x: number, y: number): void {
         this.pendingBlasts.push({ rock, x, y, t: 0.42, done: false });
     }
@@ -579,6 +598,7 @@ export class PeriluneScene extends Phaser.Scene {
     // Unified fuzzy lock: nearest enemy within LOCK_RADIUS of the cursor
     // (floor-gated), rock on its tighter radius, spot fallback. Used by
     // fireMissile AND the shot-solver preview so what you see is what fires.
+    /** The unified fuzzy lock: nearest enemy/rock within LOCK_RADIUS, spot fallback — the same answer the preview shows. */
     pickMissileTarget(sx: number, sy: number): MissileTarget {
         let target: MissileTarget | null = null, best: number = LOCK_RADIUS;
         if (this.flock) {
@@ -607,6 +627,7 @@ export class PeriluneScene extends Phaser.Scene {
         return target || { type: 'spot', sx: sx, sy: sy };
     }
 
+    /** Launches a lock-on missile from the pod onto a free cooldown tube. */
     fireMissile(sx: number, sy: number): void {
         if (this.gameState !== 'PLAYING' || !this.lander) return;
         let idx = -1;
@@ -631,6 +652,7 @@ export class PeriluneScene extends Phaser.Scene {
     }
 
 
+    /** Spawns an explosion: carves the road bowl, booms, and damages a nearby lander unless told not to. */
     spawnExplosion(wx: number, wy: number, opts: ExplosionOpts = {}): void {
         let blastR = opts.blastR || BLAST_R;
         this.explosions.push(new Explosion(this, wx, wy, blastR, !!opts.direct));
@@ -644,6 +666,7 @@ export class PeriluneScene extends Phaser.Scene {
         }
     }
 
+    /** Kills a bird: score, maybe debris (shockwave kills shed more), sparks, explosive divebombers detonate. */
     killBird(bird: Bird, opts: KillOpts = {}): void {
         if (bird.dead) return;
         bird.dead = true;
@@ -659,6 +682,7 @@ export class PeriluneScene extends Phaser.Scene {
     }
 
     // Loitering munitions: keep 1-3 in the sky depending on the wave
+    /** Keeps 1-3 loitering munitions in the sky depending on the wave. */
     droneLogic(dt: number): void {
         if (!ENEMIES_ENABLED) return;
         const want = this.wave < 2 ? 0 : Math.min(3, 1 + Math.floor((this.wave - 1) / 2));
@@ -672,6 +696,7 @@ export class PeriluneScene extends Phaser.Scene {
         }
     }
 
+    /** Kills a drone: score (direct pays full), sparks, and a blast unless it was a clean ram. */
     killDrone(drone: Drone, opts: KillOpts = {}): void {
         if (drone.dead) return;
         drone.dead = true;
@@ -682,6 +707,7 @@ export class PeriluneScene extends Phaser.Scene {
         this.spawnExplosion(drone.wx, drone.wy, { blastR: 52 });
     }
 
+    /** One damage event: a wheel flies off (or the hull cracks), invuln blink, rate-limited by the hit log. */
     damageLander(reason: string): void {
         let lander = this.lander;
         if (!lander || lander.dead || lander.invuln > 0 || this.gameState !== 'PLAYING') return;
@@ -706,6 +732,7 @@ export class PeriluneScene extends Phaser.Scene {
 
     // Flip reward (called the moment a full rotation completes mid-air): put
     // a lost wheel back, or bank points when the set is complete.
+    /** Flip reward: restores a lost wheel (healing the hull) or banks points when the set is complete. */
     onFlip(_dir: number): void {
         let lander = this.lander;
         if (!lander || lander.dead || this.gameState !== 'PLAYING') return;
@@ -726,6 +753,7 @@ export class PeriluneScene extends Phaser.Scene {
         }
     }
 
+    /** Wrecks the rover: wheels fly, the convoy promotes the escort, or the DYING timer starts. */
     wreckLander(_reason: string): void {
         if (this.gameState !== 'PLAYING') return;
         let l = this.lander;
@@ -760,6 +788,7 @@ export class PeriluneScene extends Phaser.Scene {
         this.time.delayedCall(1800, () => this.respawn());
     }
 
+    /** Drops a fresh rover on a flat spot ahead (or ends the run). */
     respawn(): void {
         if (this.lives <= 0) { this.gameOver(); return; }
         let wx = this.road.findFlatSpot(this.camX + W * 0.25);
@@ -767,6 +796,7 @@ export class PeriluneScene extends Phaser.Scene {
         this.gameState = 'PLAYING';
     }
 
+    /** The tractor beam wins: the rover is carried off; a replacement drops after the delay. */
     beginCapture(captor: Captor): void {
         if (this.gameState !== 'PLAYING' || !this.lander) return;
         this.gameState = 'CAPTURED';
@@ -789,11 +819,13 @@ export class PeriluneScene extends Phaser.Scene {
         });
     }
 
+    /** The captive is freed: it falls back to the ground as the rescue ghost. */
     beginRescue(screenX: number, screenY: number): void {
         this.rescueFall = { sx: screenX, sy: screenY, vy: -40 };
         this.floatText('CAPTIVE FREED!', screenX, screenY + 30, '#00ffcc', 20);
     }
 
+    /** Lands the freed captive: it becomes the escort of a doubled convoy. */
     updateRescueFall(dt: number): void {
         // The only caller (update()) calls this under `if (this.rescueFall)`, and nothing runs in between.
         let rf = this.rescueFall!;
@@ -813,6 +845,7 @@ export class PeriluneScene extends Phaser.Scene {
         }
     }
 
+    /** Game over: final score = combat + max distance; the best is saved once. */
     gameOver(): void {
         this.gameState = 'GAMEOVER';
         this.soundManager.stopAll();
@@ -834,16 +867,19 @@ export class PeriluneScene extends Phaser.Scene {
     distanceM(): number { return Math.floor(this.maxWX / PX_PER_M); }
     addScore(n: number): void { this.score += n; }
 
+    /** Spawns a rising, fading float text. */
     floatText(str: string, sx: number, sy: number, color: string, size?: number): void {
         FloatText.show(this, str, sx, sy, color, size);
     }
 
     dustAt(wx: number, wy: number, n: number): void { this.dustEmitter.explode(n, wx - this.camX, wy); }
+    /** One spark of the given color at a world point. */
     sparkAt(wx: number, wy: number, color: number): void {
         let e = color === 0x00ffff ? this.cyanSpark : this.orangeSpark;
         e.emitParticleAt(wx - this.camX, wy);
     }
 
+    /** Draws the crosshair (orange below the shot floor) and the true-ballistics aim-dot solver with lock brackets. */
     drawCursor(): void {
         this.uiG.clear();
         if ((!this.hasMouse && !this.touchAim) || this.gameState !== 'PLAYING') return;
@@ -911,6 +947,7 @@ export class PeriluneScene extends Phaser.Scene {
         }
     }
 
+    /** The frame tick: pad input, camera scroll, the lander, world updates, then the full render pass and the HUD. */
     override update(time: number, delta: number): void {
         let dt = Math.min(delta / 1000, 0.05);
         this.t = time / 1000;

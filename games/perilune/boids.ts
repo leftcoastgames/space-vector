@@ -1,4 +1,8 @@
-// PeriLune - Boids Flock Module (screen space)
+/**
+ * boids — the bird flock (screen space).
+ * Produces: Flock — the V-formation slots, the swaying anchor, terrain-driven compression and the per-bird updates.
+ * Consumes: the Bird enemies, the scene's road surface and canvas bounds.
+ */
 // Birds seek formation slots with real acceleration and drag, so the classic
 // Galaga "breathing" emerges for free: overshoot out (exhale), overshoot in
 // (inhale). The whole formation anchor also sways slowly.
@@ -65,6 +69,7 @@ export class Flock {
         return { x: Math.sin(t * 0.45) * 16, y: Math.sin(t * 0.3 + 2) * 7 };
     }
 
+    /** The live screen position of bird i's slot (sway + packing). */
     slotFor(i: number, t: number): Pt {
         let s = this.slots[i % this.slots.length];
         let a = this.anchor(t);
@@ -76,10 +81,12 @@ export class Flock {
         };
     }
 
+    /** Spawns a Bird into a formation slot (side picks the approach). */
     addBird(slotIndex: number, side: number): void {
         this.birds.push(new Bird(this.scene, this, slotIndex, side));
     }
 
+    /** Advances the birds and compresses the formation to clear the terrain crest. */
     update(dt: number, t: number): void {
         // Minimum ground clearance: find the highest visible terrain; if the
         // sky can't fit the formation's natural depth, compress the boids'
@@ -106,6 +113,7 @@ export class Flock {
         return this.birds.filter(b => b.state === 'station');
     }
 
+    /** Draws every bird. */
     render(g: Phaser.GameObjects.Graphics, t: number): void {
         for (let b of this.birds) b.render(g, t);
     }
