@@ -1,6 +1,8 @@
-// Globals unique to the Phix page (the shared bridge — gameLoaded,
-// showFatalError, svPad — is declared once in ../shared/sv-core.ts, which
-// every game folder symlinks in as sv-core.ts).
+/**
+ * page — the Phix page's window-bridge declarations.
+ * Produces: the Window interface additions unique to the Phix page (progress and HUD callbacks).
+ * Consumes: the shared bridge declared once in ../shared/sv-core.ts.
+ */
 interface Window {
     /** Width of the loading bar in percent (claimed-area progress). */
     updateProgress(pct: number): void;

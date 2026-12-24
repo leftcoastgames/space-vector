@@ -1,4 +1,8 @@
-// Sound Module - Web Audio API direct buffer writing
+/**
+ * sound — the procedural audio for Phix.
+ * Produces: SoundManager — buffer-synthesized SFX, the reactive rumble bed and the single-voice priority system.
+ * Consumes: the scene's Web Audio context (via sv-core), the pause-menu volume knob.
+ */
 import type { PhixScene } from './phix.js';
 import { soundContext, resumeContext } from './sv-core.js';
 
@@ -12,11 +16,7 @@ interface Beep {
     freq: number;
 }
 
-/**
- * Synthesizes every effect straight into AudioBuffers and plays them through a
- * single voice: a lower-priority sound never interrupts a higher one playing.
- * When initialization fails the manager stays in place, mute (`disabled`).
- */
+/** Synthesizes every effect into AudioBuffers played through one voice: lower priority never interrupts higher; init failure leaves the manager mute. */
 export class SoundManager {
     declare scene: PhixScene;
     /** True when initialization failed; every playback method becomes a no-op. */
@@ -27,6 +27,7 @@ export class SoundManager {
     declare masterGain: GainNode;
     /** The pause-menu VOLUME knob (sv-embed v7): scales the master gain. */
     private userVol = 1;
+    /** Scales the master gain from the pause-menu knob (0..1). */
     setVolume(v: number): void {
         this.userVol = Math.min(1, Math.max(0, v));
         if (this.masterGain) this.masterGain.gain.value = 0.8 * this.userVol;
@@ -172,6 +173,7 @@ export class SoundManager {
         this.subBassGain.gain.value = 0.3 + norm * 0.5;
     }
 
+    /** Stops and disconnects the rumble bed (source, LFO and sub-bass). */
     stopRumble(): void {
         if (this.disabled || !this.rumbleSource) return;
         try { this.rumbleSource.stop(); } catch(e){}
@@ -222,6 +224,7 @@ export class SoundManager {
         src.start();
     }
 
+    /** The territory-capture jingle. */
     playCapture(): void {
         this.playSFX(this.captureBuffer, "capture");
     }
@@ -257,18 +260,22 @@ export class SoundManager {
         };
     }
 
+    /** The player-spawn sound at game start. */
     playStartSound(): void {
         this.playSFX(this.startBuffer, "playerSpawn");
     }
 
+    /** The filtered low spawn thud for a new enemy. */
     playEnemySpawnSound(): void {
         this.playSFX(this.enemySpawnBuffer, "enemySpawn", true);
     }
 
+    /** The falling death sweep. */
     playDeathSound(): void {
         this.playSFX(this.deathBuffer, "death");
     }
 
+    /** Kills every voice and returns the channel to the rumble state. */
     stopAll(): void {
         if (this.disabled) return;
         this.hardStopCurrent();
@@ -276,6 +283,7 @@ export class SoundManager {
         this.currentSound = "rumble";
     }
 
+    /** Synthesizes the capture jingle: five square-wave beeps with envelopes. */
     generateCaptureBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let buffer = this.ctx.createBuffer(1, sr, sr);
@@ -308,6 +316,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** Synthesizes the stage-clear arpeggio (two passes of four notes). */
     generateClearBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let buffer = this.ctx.createBuffer(1, sr, sr);
@@ -330,6 +339,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** Synthesizes the rising start sweep. */
     generateStartBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let buffer = this.ctx.createBuffer(1, sr, sr);
@@ -346,6 +356,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** Synthesizes the low rumbling enemy-spawn thud. */
     generateEnemySpawnBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let buffer = this.ctx.createBuffer(1, sr, sr);
@@ -363,6 +374,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** Synthesizes the 1.5s falling death sweep. */
     generateDeathBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let buffer = this.ctx.createBuffer(1, sr * 1.5, sr);
