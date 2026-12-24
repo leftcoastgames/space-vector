@@ -21,6 +21,8 @@ declare global {
         gameLoaded: boolean;
         /** Replaces the page's loading state with the fatal message. */
         showFatalError(message: string): void;
+        /** The shared live-region announcer (sv-embed): state transitions for screen readers. */
+        svAnnounce?(message: string, assertive?: boolean): void;
         /** Private AudioContexts the hub's pause must suspend (embed §11.1). */
         svAudioContexts?: AudioContext[];
         /** The legacy Safari constructor name (not in lib.dom). */

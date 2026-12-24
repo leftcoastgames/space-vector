@@ -59,6 +59,33 @@
 (function () {
     'use strict';
 
+    // ---- svAnnounce: the shared live-region contract (a11y #27) -----------
+    // Every scene and the hub report state transitions through this one
+    // door: a polite channel (retriggered by clear-then-set) and an
+    // assertive channel for fatal-adjacent events. The regions are created
+    // lazily, visually hidden, and independent of the pad state — the
+    // announcer works on the hub and in hosted frames alike.
+    function svAnnouncer(assertive) {
+        var id = assertive ? 'sv-announcer-assertive' : 'sv-announcer';
+        var el = document.getElementById(id);
+        if (!el) {
+            el = document.createElement('div');
+            el.id = id;
+            if (assertive) el.setAttribute('role', 'alert');
+            else el.setAttribute('aria-live', 'polite');
+            el.style.cssText = 'position:absolute;width:1px;height:1px;margin:-1px;' +
+                'overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;padding:0;';
+            document.body.appendChild(el);
+        }
+        return el;
+    }
+    window.svAnnounce = function (msg, assertive) {
+        if (!msg || !document.body) return;
+        var el = svAnnouncer(assertive);
+        el.textContent = '';
+        window.setTimeout(function () { el.textContent = String(msg); }, 30);
+    };
+
     var embed = false;
     try {
         embed = window.parent !== window && window.parent.location.origin === location.origin;
