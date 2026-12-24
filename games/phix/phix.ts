@@ -1,4 +1,8 @@
-// Phix Core Module
+/**
+ * phix — the core scene: Qix-style territory claiming.
+ * Produces: the PhixScene (grid, trail drawing, capture reveal, lives/levels) plus the Phaser game boot and the svGame handle.
+ * Consumes: TerritoryManager, SoundManager, the enemies (Spark/Phix/Fuse), Shockwave, the sv-core helpers, keyboard/pad input.
+ */
 import { TerritoryManager } from './territory.js';
 import { SoundManager } from './sound.js';
 import { Spark, Phix, Fuse } from './enemies.js';
@@ -95,12 +99,14 @@ class PhixScene extends Phaser.Scene {
         super('phix');
     }
 
+    /** Registers the asset-load error handler (any failure raises the fatal overlay). */
     preload(): void {
         this.load.on('loaderror', (file: Phaser.Loader.File): void => {
             assetError(file);
         });
     }
 
+    /** Builds the grid, graphics layers, player, enemies, sound and the menu texts; SceneData carries level/score/lives across restarts. */
     create(data: SceneData = {}): void {
         try {
             let g = this.add.graphics();
@@ -247,6 +253,7 @@ class PhixScene extends Phaser.Scene {
         this.soundManager.playEnemySpawnSound();
     }
 
+    /** Mirrors score/high score/lives/level to the page HUD via the window bridge. */
     updateUI(): void {
         if (window.updateStats) window.updateStats(this.score, this.highScore, this.lives, this.level);
     }
@@ -278,6 +285,7 @@ class PhixScene extends Phaser.Scene {
         if (onComplete) this.time.delayedCall(1000, onComplete);
     }
 
+    /** Hides the player and bursts its particles outward at the death spot. */
     playDeathAnimation(): void {
         this.player.setVisible(false);
         this.playerEmitter.stop();
@@ -369,6 +377,7 @@ class PhixScene extends Phaser.Scene {
         this.hitstopTimer = 1000;
     }
 
+    /** Flips to LEVELCLEAR: stops the enemies and shows the STAGE CLEAR / NEXT LEVEL texts. */
     triggerStageClear(): void {
         if (this.gameState !== 'PLAYING') return;
         this.gameState = 'LEVELCLEAR';
@@ -416,6 +425,7 @@ class PhixScene extends Phaser.Scene {
         this.soundManager.playEnemySpawnSound();
     }
 
+    /** The frame tick: menu confirms, capture reveal, then movement, trail drawing and enemy updates. */
     override update(time: number, delta: number): void {
         // confirm path (docs §12): the pad's START button synthesizes SPACE —
         // one confirm for keyboard, pad and gamepad on every screen
@@ -657,6 +667,7 @@ class PhixScene extends Phaser.Scene {
         }
     }
 
+    /** Advances the roaming Phix and the sparks one frame. */
     updateEnemies(time: number, dt: number): void {
         for (let p of this.phixes) p.update(time, dt, this);
         for (let spark of this.sparks) spark.update(dt, this);

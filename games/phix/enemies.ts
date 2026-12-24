@@ -1,4 +1,8 @@
-// Enemies Module
+/**
+ * enemies — the hazards that hunt the trail.
+ * Produces: Spark, Phix and Fuse — the three enemy bodies with their movement and kill logic.
+ * Consumes: the scene's grid and trail state, the particle emitters, PhixSwarm.
+ */
 import { PhixSwarm } from './effects.js';
 import type { PhixScene } from './phix.js';
 
@@ -8,6 +12,7 @@ interface Dir {
     y: number;
 }
 
+/** A grid-walking spark that kills on contact and prefers going straight. */
 export class Spark {
     declare scene: PhixScene;
     declare grid: Uint8Array;
@@ -93,6 +98,7 @@ export class Spark {
     }
 }
 
+/** The pulsing ball with a particle swarm that bounces off walls and kills on overlap. */
 export class Phix {
     declare scene: PhixScene;
     declare grid: Uint8Array;
@@ -175,12 +181,14 @@ export class Phix {
         return false;
     }
 
+    /** Tears down the swarm graphics and the body rectangle. */
     destroy(): void {
         this.swarm.graphics.destroy();
         this.rect.destroy();
     }
 }
 
+/** A fuse head that chases the player along the freshly drawn trail. */
 export class Fuse {
     declare scene: PhixScene;
     declare color: number;
@@ -236,6 +244,7 @@ export class Fuse {
         this.emitter.setPosition(this.x, this.y);
     }
 
+    /** Tears down the emitter and the fuse rectangle. */
     destroy(): void {
         this.emitter.destroy();
         this.rect.destroy();

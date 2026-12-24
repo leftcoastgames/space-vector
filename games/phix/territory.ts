@@ -1,4 +1,8 @@
-// Territory Manager Module
+/**
+ * territory — the capture resolver for completed trails.
+ * Produces: TerritoryManager — flood-fill region detection, smallest-region capture, the cell state transitions.
+ * Consumes: the grid Uint8Array (0 open / 1 wall / 2 trail / 3 captured) and the live Phix list.
+ */
 import type { Phix } from './enemies.js';
 
 /** What a completed trail captures: the sealed-off cells and any Phix inside them. */

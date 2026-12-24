@@ -1,4 +1,8 @@
-// Effects Module
+/**
+ * effects — the visual dressing around the core loop.
+ * Produces: PhixSwarm (the particle cloud trailing a Phix) and Shockwave (the expanding ring + burst).
+ * Consumes: the Phaser scene's graphics, tweens and particle emitters.
+ */
 
 /** One point of the cloud that trails a Phix. */
 interface SwarmParticle {
@@ -8,6 +12,7 @@ interface SwarmParticle {
     vy: number;
 }
 
+/** The particle cloud that trails a Phix, kept inside its pulsing circle. */
 export class PhixSwarm {
     declare scene: Phaser.Scene;
     declare graphics: Phaser.GameObjects.Graphics;
@@ -88,6 +93,7 @@ export class PhixSwarm {
     }
 }
 
+/** A one-shot impact: an expanding ring tween plus an additive particle burst. */
 export class Shockwave {
     declare graphics: Phaser.GameObjects.Graphics;
 
