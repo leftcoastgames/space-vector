@@ -487,6 +487,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.spawnTimer = 0.8;
         this.waveText.setText('WAVE ' + this.level).setVisible(true);
         this.time.delayedCall(1500, () => this.waveText.setVisible(false));
+        window.svAnnounce?.(`Wave ${this.level} — enemies inbound.`);   // a11y #27
     }
 
     /** Pays the building/ammo bonuses and shows the wave-clear text. */
@@ -501,6 +502,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.refreshHUD();
         this.bonusText.setText('WAVE ' + this.level + ' CLEAR\nBUILDING BONUS +' + buildingBonus + '\nMISSILE BONUS +' + missileBonus).setVisible(true);
         this.soundManager.playLevelClear();
+        window.svAnnounce?.(`Wave ${this.level} clear. Building bonus ${buildingBonus}, missile bonus ${missileBonus}.`);   // a11y #27
         this.time.delayedCall(2600, () => this.nextWave());
     }
 
@@ -537,6 +539,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.gameOverText.setVisible(true);
         this.promptText.setText('CLICK OR TAP TO RESTART').setVisible(true);
         this.soundManager.playGameOver();
+        window.svAnnounce?.(`Game over — final score ${this.score}.`);   // a11y #27
     }
 
     /** Persists the score when it beats the stored best. */
