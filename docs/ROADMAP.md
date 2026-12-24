@@ -31,9 +31,9 @@ standardized map) → feature issues (the atoms) → a feature branch
   open, sequenced after the open wave — the announcer contract is the
   substrate they build on
 
-- the arcade sits in the inactive lane; the design bible is
-  `docs/space-vector-design-doc.md`, the tiles-unlock checklist lives
-  in the README ("Live, unlisted" games)
+- the design bible (`docs/space-vector-design-doc.md`) describes the
+  future unified game — a separate product with its own version line;
+  the tiles-unlock checklist lives in the README ("Live, unlisted" games)
 - offer the TS skin of the map generator back to standards/tools
   upstream (the repo-local mapper is the working reference)
 
