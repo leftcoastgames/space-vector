@@ -490,6 +490,7 @@ export class PeriluneScene extends Phaser.Scene {
     startWave(n: number): void {
         this.wave = n;
         this.showWaveText('WAVE ' + n);
+        window.svAnnounce?.(`Wave ${n}.`);   // a11y #27
         let size = Math.min(20, 2 + n);
         this.flock = new Flock(this, size);
         this.spawnQueue = [];
@@ -759,6 +760,7 @@ export class PeriluneScene extends Phaser.Scene {
         let l = this.lander;
         this.lives--;
         this.soundManager.playDeath();
+        window.svAnnounce?.('Rover wrecked.');   // a11y #27
         this.cameras.main.shake(150, 0.006);
         if (l) {
             for (let i = 0; i < 4; i++) {
@@ -780,6 +782,7 @@ export class PeriluneScene extends Phaser.Scene {
             this.escort = null;
             this.cooldowns = [this.cooldowns[0]];
             this.floatText('REAR LANDER PROMOTED', this.lander.screenX(), this.lander.wy - 105, '#00ffcc', 14);
+            window.svAnnounce?.('Rear lander promoted.');   // a11y #27
             return;
         }
 
@@ -804,6 +807,7 @@ export class PeriluneScene extends Phaser.Scene {
         let l = this.lander;
         this.soundManager.playCapture();
         this.floatText('CAPTURED!', l.screenX(), l.wy - 105, '#ff4444', 26);
+        window.svAnnounce?.('Captured.');   // a11y #27
         this.captureGhost = { wx: l.wx, wy: l.wy };
         this.lander = null;
         captor.captive = { hp: 3 };
@@ -823,6 +827,7 @@ export class PeriluneScene extends Phaser.Scene {
     beginRescue(screenX: number, screenY: number): void {
         this.rescueFall = { sx: screenX, sy: screenY, vy: -40 };
         this.floatText('CAPTIVE FREED!', screenX, screenY + 30, '#00ffcc', 20);
+        window.svAnnounce?.('Captive freed.');   // a11y #27
     }
 
     /** Lands the freed captive: it becomes the escort of a doubled convoy. */
@@ -840,6 +845,7 @@ export class PeriluneScene extends Phaser.Scene {
                 this.escort = new Escort(this, this.lander);
                 this.cooldowns = [this.cooldowns[0], 0];
                 this.floatText('DOUBLE LANDER!', rf.sx, groundY - 150, '#00ffcc', 24);
+                window.svAnnounce?.('Double lander — escort joined.');   // a11y #27
                 this.soundManager.playChain();
             }
         }
@@ -861,6 +867,7 @@ export class PeriluneScene extends Phaser.Scene {
         this.finalText.setText('FINAL SCORE ' + final + '  =  ' + this.score + ' + ' + dist + 'm')
             .setVisible(true);
         this.promptText.setText('CLICK OR TAP TO RESTART').setVisible(true);
+        window.svAnnounce?.(`Game over — final score ${final}: ${this.score} plus ${dist} metres.`);   // a11y #27
         window.updateStats(final, this.hi, Math.max(0, this.lives), Math.max(1, this.wave), dist);
     }
 
