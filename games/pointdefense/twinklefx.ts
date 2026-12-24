@@ -1,4 +1,8 @@
-// Point Defense - Twinkle Effects Module
+/**
+ * twinklefx — the living backdrop.
+ * Produces: TwinkleFX — twinkling stars, lit windows, ground traffic and the blinking target markers.
+ * Consumes: the sv-core twinkle envelope, the scene's buildings and explosions.
+ */
 import { twinkle } from './sv-core.js';
 import type { Building, PlayerMissile, PointDefenseScene } from './pointdefense.js';
 const W = 800;
@@ -42,6 +46,7 @@ interface Marker {
     tp: Twinkle;
 }
 
+/** Random twinkle params in the given alpha range. */
 function mkTwinkle(min: number, max: number): Twinkle {
     return {
         phase: Math.random() * Math.PI * 2,
@@ -51,6 +56,7 @@ function mkTwinkle(min: number, max: number): Twinkle {
     };
 }
 
+/** The animated scenery layer: sky, windows, traffic, markers. */
 export class TwinkleFX {
     declare scene: PointDefenseScene;
     declare stars: Star[];
@@ -80,10 +86,12 @@ export class TwinkleFX {
         this.trafficTimer = 0.4 + Math.random();
     }
 
+    /** The sv-core twinkle read for one element's params. */
     twinkle(t: number, p: Twinkle): number {
         return twinkle(t, p.phase, p.speed, p.min, p.max);
     }
 
+    /** Seeds the sky with count twinkling stars. */
     createStars(count: number): void {
         this.stars = [];
         let colors = [0xffffff, 0xffffff, 0xffffff, 0xaaffff, 0xffffcc];
@@ -98,10 +106,12 @@ export class TwinkleFX {
         }
     }
 
+    /** Adopts the buildings whose windows it will light. */
     createWindows(buildings: Building[]): void {
         this.buildings = buildings;
     }
 
+    /** Spawns one vehicle driving between two random building gaps. */
     spawnTraffic(): void {
         let spots = this.scene.buildings.filter(b => b.alive).map(b => b.x);
         spots.push(0, 1);
@@ -124,10 +134,12 @@ export class TwinkleFX {
         });
     }
 
+    /** Marks a missile's target with a blinking cross until it lands. */
     spawnTargetMarker(x: number, y: number, missile: PlayerMissile): void {
         this.markers.push({ x: x, y: y, missile: missile, tp: mkTwinkle(0.5, 1.0) });
     }
 
+    /** Redraws stars, windows, traffic and markers; ages traffic and prunes markers. */
     update(time: number, dt: number): void {
         let t = time / 1000;
 

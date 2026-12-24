@@ -1,14 +1,14 @@
-// Sound Module - Web Audio API direct buffer writing, single-channel arcade priority system
+/**
+ * sound — the procedural audio for Point Defense.
+ * Produces: SoundManager — buffer-synthesized SFX through the single-voice priority system.
+ * Consumes: the scene's Web Audio context (via sv-core), the pause-menu volume knob, the scene's shutdown event.
+ */
 import { soundContext, resumeContext } from './sv-core.js';
 
 /** Channels of the single-voice priority system. */
 type SoundName = 'launch' | 'explosion' | 'batteryHit' | 'cityHit' | 'victory' | 'gameover' | 'click';
 
-/**
- * Synthesizes every effect straight into AudioBuffers and plays them through a
- * single voice: a lower-priority sound never interrupts a higher one playing.
- * When initialization fails the manager stays in place, mute (`disabled`).
- */
+/** Synthesizes every effect into AudioBuffers played through one voice: lower priority never interrupts higher; init failure leaves the manager mute. */
 export class SoundManager {
     declare scene: Phaser.Scene;
     /** True when initialization failed; every playback method becomes a no-op. */
@@ -20,6 +20,7 @@ export class SoundManager {
     declare masterGain: GainNode | null;
     /** The pause-menu VOLUME knob (sv-embed v7): scales the master gain. */
     private userVol = 1;
+    /** Scales the master gain from the pause-menu knob (0..1). */
     setVolume(v: number): void {
         this.userVol = Math.min(1, Math.max(0, v));
         if (this.masterGain) this.masterGain.gain.value = 0.7 * this.userVol;
@@ -77,10 +78,12 @@ export class SoundManager {
         }
     }
 
+    /** Resumes a context the browser suspended; safe on a disabled manager. */
     resume(): void {
         if (!this.disabled) resumeContext(this.ctx);
     }
 
+    /** Cuts the current one-shot without handing back to anything. */
     hardStopCurrent(): void {
         if (this.activeSFX) {
             this.activeSFX.onended = null;
@@ -91,6 +94,7 @@ export class SoundManager {
         this.currentSound = null;
     }
 
+    /** Plays a one-shot if `name` outranks the channel playing, debounced 80ms. */
     playSFX(buffer: AudioBuffer, name: SoundName, rate = 1): void {
         if (this.disabled) return;
         if (this.currentSound && this.priorities[name] < this.priorities[this.currentSound]) return;
@@ -121,41 +125,48 @@ export class SoundManager {
         src.start();
     }
 
+    /** The missile launch whistle, slightly randomized. */
     playLaunch(): void {
         this.playSFX(this.launchBuffer, "launch", 1 + (Math.random() * 0.1 - 0.05));
     }
 
+    /** The explosion crack-thump, slightly randomized. */
     playExplosion(): void {
         this.playSFX(this.explosionBuffer, "explosion", 1 + (Math.random() * 0.25 - 0.125));
     }
 
+    /** The battery-impact boom (the city hit pitched down). */
     playBatteryHit(): void {
         this.playSFX(this.cityHitBuffer, "batteryHit", 0.7);
     }
 
+    /** The city-impact detonation. */
     playCityHit(): void {
         this.playSFX(this.cityHitBuffer, "cityHit", 1);
     }
 
+    /** The wave-clear fanfare. */
     playLevelClear(): void {
         this.playSFX(this.clearBuffer, "victory");
     }
 
+    /** The game-over descent. */
     playGameOver(): void {
         this.playSFX(this.gameOverBuffer, "gameover");
     }
 
+    /** The UI click blip. */
     playClick(): void {
         this.playSFX(this.clickBuffer, "click", 1);
     }
 
+    /** Cuts whatever is playing. */
     stopAll(): void {
         if (this.disabled) return;
         this.hardStopCurrent();
     }
 
-    // Scene shutdown: drop the gain node so a scene.restart() can never leak
-    // connected gains.
+    /** Scene shutdown: drop the gain node so a restart can never leak connected gains. */
     destroy(): void {
         this.stopAll();
         if (this.masterGain) {
@@ -164,6 +175,7 @@ export class SoundManager {
         }
     }
 
+    /** Synthesizes the descending launch whistle over a noise body. */
     generateLaunchBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 0.35;
@@ -183,6 +195,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** Synthesizes the explosion: snap, rumble body and sub thump. */
     generateExplosionBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 0.7;
@@ -202,6 +215,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** Synthesizes the detonation: falling tone, square crack and sub boom. */
     generateCityHitBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 1.3;
@@ -222,6 +236,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** Synthesizes the wave-clear fanfare (eight ascending notes). */
     generateClearBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let n = sr;
@@ -241,6 +256,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** Synthesizes the game-over descent (four falling notes). */
     generateGameOverBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 2.0;
@@ -261,6 +277,7 @@ export class SoundManager {
         return buffer;
     }
 
+    /** Synthesizes the 50ms UI click. */
     generateClickBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 0.05;

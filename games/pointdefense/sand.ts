@@ -1,4 +1,8 @@
-// Point Defense - Cellular Automata Module
+/**
+ * sand — the cellular-automata terrain.
+ * Produces: Sand — the destructible pixel grid (sand/fire/fuel/smoke states), trail-to-sand conversion, the mountains and dirty-rect repainting.
+ * Consumes: a canvas texture on the scene, the battery/building footprints, the tick-rate constants.
+ */
 import type { Battery, Rect } from './pointdefense.js';
 export const MOUNTAIN_H = 52;
 export const MOUNTAIN_HALF_W = 52;
@@ -36,6 +40,7 @@ interface DirtyRect {
     active: boolean;
 }
 
+/** The destructible pixel world: a Uint8Array grid painted into a canvas texture. */
 export class Sand {
     declare scene: Phaser.Scene;
     declare w: number;
@@ -67,11 +72,13 @@ export class Sand {
         this.dirty = { x0: this.w, y0: this.h, x1: 0, y1: 0, active: false };
     }
 
+    /** The cell value at (x, y); BORDER outside the grid. */
     get(x: number, y: number): number {
         x |= 0; y |= 0;
         if (x < 0 || x >= this.w || y < 0 || y >= this.h) return BORDER;
         return this.grid[y * this.w + x];
     }
+    /** Writes a cell value and grows the dirty rect. */
     set(x: number, y: number, v: number): void {
         x |= 0; y |= 0;
         if (x < 0 || x >= this.w || y < 0 || y >= this.h) return;
@@ -84,6 +91,7 @@ export class Sand {
         if (y > this.dirty.y1) this.dirty.y1 = y;
         this.dirty.active = true;
     }
+    /** Grows the dirty rect to include (x, y). */
     _mark(x: number, y: number): void {
         if (x < this.dirty.x0) this.dirty.x0 = x;
         if (x > this.dirty.x1) this.dirty.x1 = x;
@@ -91,11 +99,13 @@ export class Sand {
         if (y > this.dirty.y1) this.dirty.y1 = y;
         this.dirty.active = true;
     }
+    /** True where missiles and bodies collide: SAND or BORDER. */
     isSolid(x: number, y: number): boolean {
         let v = this.get(x, y);
         return v === SAND || v === BORDER;
     }
 
+    /** Clears the grid and stamps the battery mountains and the structure footprints. */
     buildWorld(batteries: Battery[], buildings: Rect[]): void {
         this.grid.fill(EMPTY);
         this.dirty = { x0: 0, y0: 0, x1: this.w, y1: this.h, active: true };
@@ -107,6 +117,7 @@ export class Sand {
         this.repaint();
     }
 
+    /** Stamps the triangular sand mountain under a battery. */
     heapMountain(cx: number): void {
         for (let k = 0; k < MOUNTAIN_H; k++) {
             let hw = Math.max(1, Math.round(MOUNTAIN_HALF_W * (k + 1) / MOUNTAIN_H));
@@ -115,6 +126,7 @@ export class Sand {
         }
     }
 
+    /** Fills a rectangle of cells with a value. */
     fillRect(rect: Rect, v: number): void {
         for (let y = rect.y; y < rect.y + rect.h; y++)
             for (let x = rect.x; x < rect.x + rect.w; x++) this.set(x, y, v);
@@ -123,6 +135,7 @@ export class Sand {
     clearRect(rect: Rect): void { this.fillRect(rect, EMPTY); }
     setBatteryBorder(b: Battery): void { this.fillRect(b.rect, BORDER); }
 
+    /** Counts the sand gathered in a battery's footprint, then re-stamps its border. */
     countAndStampBorder(b: Battery): number {
         let count = 0;
         for (let y = b.rect.y; y < b.rect.y + b.rect.h; y++) {
@@ -135,6 +148,7 @@ export class Sand {
         return count;
     }
 
+    /** Stacks n sand grains in a column above a battery. */
     heapColumn(cx: number, n: number, rect: Rect): void {
         if (n <= 0) return;
         let halfW = Math.floor(rect.w / 2);
@@ -152,6 +166,7 @@ export class Sand {
         }
     }
 
+    /** Counts the SAND cells in the mountain area of a battery. */
     countSandInBatteryFootprint(b: Battery): number {
         let count = 0;
         for (let y = this.h - MOUNTAIN_H; y < this.h; y++) {
@@ -162,6 +177,7 @@ export class Sand {
         return count;
     }
 
+    /** Drops `amount` sand back onto a battery's mountain. */
     restoreSandForBattery(b: Battery, amount: number): void {
         if (amount <= 0) return;
         let placed = 0;
@@ -184,6 +200,7 @@ export class Sand {
         }
     }
 
+    /** The y of the first solid cell in a column (the grid height when empty). */
     surfaceY(x: number): number {
         x |= 0;
         if (x < 0 || x >= this.w) return this.h;
@@ -194,6 +211,7 @@ export class Sand {
         return this.h;
     }
 
+    /** Stamps ORANGE grains along a segment. */
     spawnTrailSand(x0: number, y0: number, x1: number, y1: number): void {
         let dx = x1 - x0, dy = y1 - y0;
         let n = Math.max(1, Math.ceil(Math.hypot(dx, dy)));
@@ -204,6 +222,7 @@ export class Sand {
         }
     }
 
+    /** Stamps ORANGE grains along a segment every `pitch` pixels. */
     spawnDottedSand(x0: number, y0: number, x1: number, y1: number, pitch: number): void {
         let dx = x1 - x0, dy = y1 - y0;
         let n = Math.floor(Math.hypot(dx, dy)) || 1;
@@ -214,6 +233,7 @@ export class Sand {
         }
     }
 
+    /** Lays a flight's trail into the grid: recorded trail, dotted leg or straight line. */
     convertTrailToSand(e: TrailSource): void {
         if (e.trail && e.trail.length > 1) {
             for (let i = 1; i < e.trail.length; i++) {
@@ -228,6 +248,7 @@ export class Sand {
         }
     }
 
+    /** Clears every burnable cell in a blast circle and marks the dirty rect. */
     carveCircle(cx: number, cy: number, r: number): void {
         let x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(this.w - 1, Math.ceil(cx + r));
         let y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(this.h - 1, Math.ceil(cy + r));
@@ -253,6 +274,7 @@ export class Sand {
         }
     }
 
+    /** Accumulates time and runs the automata at TICK_RATE, then repaints. */
     update(_time: number, dt: number): void {
         this.acc += dt;
         let steps = 0;
@@ -264,6 +286,7 @@ export class Sand {
         if (steps > 0 || this.dirty.active) this.repaint();
     }
 
+    /** One automata pass: falling sand and the fire/fuel/smoke rules, bottom-up with an alternating sweep direction. */
     tick(): void {
         let g = this.grid, w = this.w, h = this.h;
         for (let y = h - 1; y >= 0; y--) {
@@ -429,6 +452,7 @@ export class Sand {
         this.tickCount++;
     }
 
+    /** Repaints the dirty rect into the canvas texture and resets the rect. */
     repaint(): void {
         if (!this.dirty.active) return;
         let data = this.img.data, g = this.grid, w = this.w, h = this.h;

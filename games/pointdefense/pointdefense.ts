@@ -1,4 +1,8 @@
-// Point Defense - Core Scene
+/**
+ * pointdefense — the core scene: Missile Command with destructible terrain.
+ * Produces: PointDefenseScene (waves, batteries, scoring, combos), Building and PlayerMissile bodies, the Phaser game boot and the svGame handle.
+ * Consumes: the enemy spawn picker, Sand, SoundManager, TwinkleFX, TargetPrediction, the sv-core helpers, pointer/pad input.
+ */
 import { spawnRandomEnemy } from './enemies.js';
 import { SoundManager } from './sound.js';
 import { TwinkleFX } from './twinklefx.js';
@@ -108,11 +112,13 @@ const POINTS_PER_KILL = 25;
 // CA Constants
 const BORDER = 4, RED = 5, FUEL = 8;
 
+/** Smoothstep clamp of v into [0, 1]. */
 function smooth01(v: number): number {
     let t = Math.min(1, Math.max(0, v));
     return t * t * (3 - 2 * t);
 }
 
+/** True when a circle hits an axis-aligned rect. */
 function circleRectHit(cx: number, cy: number, r: number, rect: Rect): boolean {
     let nx = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
     let ny = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
@@ -144,10 +150,12 @@ class Building {
         this.redraw();
     }
 
+    /** The building's box as a Rect. */
     get rect(): Rect {
         return { x: this.x, y: this.y, w: this.w, h: this.h };
     }
 
+    /** Seeds the lit/unlit window grid across the facade. */
     generateWindows(): void {
         this.windows = [];
         let pitch = 4, size = 2, margin = 1;
@@ -173,6 +181,7 @@ class Building {
         }
     }
 
+    /** Redraws the solid block; destroyed buildings leave the CA to draw the ruin. */
     redraw(): void {
         this.gfx.clear();
         if (!this.alive) return; // Let the CA handle the visuals for destroyed buildings
@@ -180,6 +189,7 @@ class Building {
         this.gfx.fillRect(this.x, this.y, this.w, this.h);
     }
 
+    /** Destroys the building: converts its cells to burning fuel. */
     hit(_explosion: Explosion): void {
         if (!this.alive) return;
         this.alive = false;
@@ -201,6 +211,7 @@ class Building {
         this.scene.soundManager.playCityHit();
     }
 
+    /** Per-frame collapse logic (removed — buildings burn, they do not crumble). */
     update(_dt: number): void {
         // Collapse logic fully removed
     }
@@ -236,6 +247,7 @@ class PlayerMissile {
         this.dead = false;
     }
 
+    /** Flies one frame; detonates on arrival or on hitting solid terrain. */
     update(dt: number): void {
         this.traveled += this.speed * dt;
         if (this.traveled >= this.total) { this.detonate(); return; }
@@ -244,6 +256,7 @@ class PlayerMissile {
         if (this.scene.sand.isSolid(this.x, this.y)) this.detonate();
     }
 
+    /** Lays the flight trail into the sand and spawns the player blast. */
     detonate(): void {
         if (this.dead) return;
         this.dead = true;
@@ -299,12 +312,14 @@ class PointDefenseScene extends Phaser.Scene {
         super('pointdefense');
     }
 
+    /** Registers the asset-load error handler (any failure raises the fatal overlay). */
     preload(): void {
         this.load.on('loaderror', (file: Phaser.Loader.File): void => {
             assetError(file);
         });
     }
 
+    /** Builds the city, batteries, terrain, effects, input and menus; SceneData carries level/score across restarts. */
     create(data: SceneData = {}): void {
         try {
             this.level = data.level || 1;
@@ -401,12 +416,14 @@ class PointDefenseScene extends Phaser.Scene {
         }
     }
 
+    /** Hides the OS cursor while the custom crosshair is live. */
     setMousePresent(present: boolean): void {
         if (this.hasMouse === present) return;
         this.hasMouse = present;
         if (this.game.canvas) this.game.canvas.style.cursor = present ? 'none' : 'default';
     }
 
+    /** Builds one launcher at bx with its art and full ammo. */
     makeBattery(bx: number): Battery {
         let g = this.add.graphics().setDepth(2);
         // startSand is not in the literal: create() adds it to every battery right after buildWorld()
@@ -422,6 +439,7 @@ class PointDefenseScene extends Phaser.Scene {
         return b;
     }
 
+    /** Draws the battery block, ammo pips or the rubble. */
     drawBatteryArt(b: Battery): void {
         let g = b.gfx;
         g.clear();
@@ -447,12 +465,14 @@ class PointDefenseScene extends Phaser.Scene {
     spawnInterval(): number { return Math.max(0.5, 1.5 - (this.level - 1) * 0.1); }
     maxConcurrentEnemies(): number { return Math.min(8, 4 + Math.floor((this.level - 1) / 2)); }
 
+    /** Routes a click: start, restart or fire at (x, y). */
     onPointerDown(x: number, y: number): void {
         if (this.gameState === 'READY') { this.startGame(); return; }
         if (this.gameState === 'GAMEOVER') { this.scene.restart({ level: 1, score: 0 }); return; }
         if (this.gameState === 'PLAYING') this.fireAt(x, y);
     }
 
+    /** Hides the title and begins the first wave. */
     startGame(): void {
         this.titleText.setVisible(false);
         this.promptText.setVisible(false);
@@ -460,6 +480,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.beginWave();
     }
 
+    /** Opens a wave: the enemy budget, the spawn timer and the banner. */
     beginWave(): void {
         this.gameState = 'PLAYING';
         this.pendingEnemies = Phaser.Math.Clamp(this.level, 10, 30);
@@ -468,6 +489,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.time.delayedCall(1500, () => this.waveText.setVisible(false));
     }
 
+    /** Pays the building/ammo bonuses and shows the wave-clear text. */
     triggerWaveClear(): void {
         this.gameState = 'LEVELCLEAR';
         let buildingsAlive = this.buildings.filter(b => b.alive).length;
@@ -482,6 +504,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.time.delayedCall(2600, () => this.nextWave());
     }
 
+    /** Finalizes combos, refits the batteries and opens the next wave. */
     nextWave(): void {
         // pending combo chains finalize at the wave they were earned in, then
         // the map clears: a leftover entry must never finalize against the
@@ -503,6 +526,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.beginWave();
     }
 
+    /** Flips to GAMEOVER: the one high-score checkpoint of the run. */
     triggerGameOver(): void {
         this.gameState = 'GAMEOVER';
         // the ONLY high-score checkpoint (docs §11): once per run, at game
@@ -515,6 +539,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.soundManager.playGameOver();
     }
 
+    /** Persists the score when it beats the stored best. */
     saveHighScore(): void {
         if (this.score > this.highScore) {
             this.highScore = this.score;
@@ -522,6 +547,7 @@ class PointDefenseScene extends Phaser.Scene {
         }
     }
 
+    /** Fires from the safest battery, refusing shots that would blast the battery itself. */
     fireAt(x: number, y: number): void {
         let tx = Phaser.Math.Clamp(x, 10, W - 10);
         let ty = Phaser.Math.Clamp(y, 20, SHOT_FLOOR_Y);
@@ -551,23 +577,27 @@ class PointDefenseScene extends Phaser.Scene {
         this.soundManager.playLaunch();
     }
 
+    /** Floats a SAFETY STOP note above a refused shot. */
     showSafetyStopText(x: number, y: number): void {
         let t = this.add.text(x, y - 20, 'SAFETY STOP', { fontFamily: 'Courier New', fontSize: '14px', color: '#ffff00' }).setOrigin(0.5).setDepth(70);
         this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration: 800, ease: 'Quad.out', onComplete: () => t.destroy() });
     }
 
+    /** Spawns one weighted-random enemy against the wave budget. */
     spawnEnemy(): void {
         this.pendingEnemies--;
         let e = spawnRandomEnemy(this, this.level);
         if (e) this.enemies.push(e);
     }
 
+    /** Lays an enemy's trail into the sand and detonates it on the ground. */
     enemyImpact(e: Enemy): void {
         this.sand.convertTrailToSand(e);
         this.spawnExplosion(e.x, e.y, 'ground', null);
         this.soundManager.playExplosion();
     }
 
+    /** Kills a battery: clears its footprint and redraws it as rubble. */
     destroyBattery(b: Battery): void {
         b.alive = false;
         b.missiles = 0;
@@ -576,6 +606,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.soundManager.playBatteryHit();
     }
 
+    /** Scores a kill (direct hits double), chains combos and detonates the wreck. */
     killEnemy(e: Enemy, srcExplosion: Explosion | null, srcMissile?: PlayerMissile): void {
         if (e.dead) return;
         e.dead = true;
@@ -595,6 +626,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.refreshHUD();
     }
 
+    /** Pays combo bonuses for missiles whose blasts have all ended. */
     finalizeCombos(): void {
         if (this.combos.size === 0) return;
         let done: ComboEntry[] = [];
@@ -614,17 +646,20 @@ class PointDefenseScene extends Phaser.Scene {
         }
     }
 
+    /** Floats the combo label above the last kill. */
     showComboText(n: number, x: number, y: number): void {
         let label = n === 2 ? 'DOUBLE x2' : n === 3 ? 'TRIPLE x3' : 'COMBO x' + n;
         let t = this.add.text(x, y, label, { fontFamily: 'Courier New', fontSize: '18px', color: '#ffff66' }).setOrigin(0.5).setDepth(70);
         this.tweens.add({ targets: t, y: y - 34, alpha: 0, duration: 900, ease: 'Quad.out', onComplete: () => t.destroy() });
     }
 
+    /** Floats the DIRECT HIT label above a body kill. */
     showDirectHitText(x: number, y: number): void {
         let t = this.add.text(x, y, 'DIRECT HIT x2', { fontFamily: 'Courier New', fontSize: '18px', color: '#ffff66' }).setOrigin(0.5).setDepth(70);
         this.tweens.add({ targets: t, y: y - 34, alpha: 0, duration: 900, ease: 'Quad.out', onComplete: () => t.destroy() });
     }
 
+    /** Registers an explosion of the given blast type, credited to a missile when known. */
     spawnExplosion(x: number, y: number, type: BlastType, owner: PlayerMissile | null): Explosion {
         let cfg = BLAST[type];
         let ex: Explosion = {
@@ -640,6 +675,7 @@ class PointDefenseScene extends Phaser.Scene {
         return ex;
     }
 
+    /** The frame tick: pad input, cursor/scenery updates, spawning, flight, detonations, damage and the wave/game-over checks. */
     override update(time: number, delta: number): void {
         let dt = Math.min(delta / 1000, 0.05);
         // shared pad (docs §12): START/confirm, FIRE at the crosshair, and the
@@ -738,6 +774,7 @@ class PointDefenseScene extends Phaser.Scene {
         }
     }
 
+    /** Draws the floor light show and the crosshair. */
     drawCursor(time: number, dt: number): void {
         this.uiG.clear();
         let fy = this.shotFloorY;
@@ -779,6 +816,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.uiG.fillRect(x - 1, y - 1, 2, 2);
     }
 
+    /** Draws the missile trails and the enemy trails/heads. */
     renderTrails(time: number): void {
         this.trailG.clear();
         this.trailG.lineStyle(2, COLOR.trail, 0.9);
@@ -819,6 +857,7 @@ class PointDefenseScene extends Phaser.Scene {
         }
     }
 
+    /** Draws the blast circles and the shockwave rings. */
     renderExplosions(time: number): void {
         this.explG.clear();
         let flicker = Math.floor(time / 40) % 2 === 0;
@@ -839,6 +878,7 @@ class PointDefenseScene extends Phaser.Scene {
         }
     }
 
+    /** Mirrors score/high/level/buildings to the page HUD. */
     refreshHUD(): void {
         if (window.updateStats) {
             window.updateStats(this.score, this.highScore, this.level, this.buildings.filter(b => b.alive).length);
