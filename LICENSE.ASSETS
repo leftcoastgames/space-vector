@@ -11,7 +11,7 @@ Full text: https://creativecommons.org/licenses/by-sa/4.0/legalcode
 
 | Asset | Author | License | Location |
 |:---|:---|:---|:---|
-| "Lunar Joyride (8-Bit), v0.8" | FoxSynergy (opengameart.org) | CC-BY 3.0 | `games/perilune/lunar-joyride.mp3` (+ Opus re-encode) |
+| "Lunar Joyride (8-Bit), v0.8" | FoxSynergy (opengameart.org) | CC-BY 3.0 | `games/perilune/lunar-joyride.mp3` + `games/perilune/lunar-joyride.ogg` (the Opus re-encode, shipped for size) |
 
 ## Engine & libraries
 
