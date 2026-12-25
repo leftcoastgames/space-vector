@@ -1,3 +1,8 @@
+/**
+ * solvertest — the solver-vs-gameplay regression (the devkit copy).
+ * Produces: the verdict that the solver's prediction matches the real bullet pipeline.
+ * Consumes: the real platinumbelt bodies and bullet pipeline, headless.
+ */
 // Solver-vs-gameplay regression test (node tools/solvertest.mjs).
 // A handmade rock with a known-strength fault drifts on the aim line: the
 // solver's prediction (embed point + split verdict) must match what actually
@@ -33,6 +38,7 @@ const tex = {
         };
     }
 };
+/** A minimal scene stub the real sim modules accept. */
 function makeScene() {
     return {
         W: 800,
@@ -45,6 +51,7 @@ function makeScene() {
 }
 
 // round rock (R28) with one known fault through the middle
+/** A 60x60 rock with the requested fault strength. */
 function makeRock(scene, strength) {
     const body = new RigidBody(scene, 60, 60, 400, 320);
     for (let gy = 0; gy < 60; gy++)

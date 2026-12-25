@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * simtrace — the behavior-identity + sim-cost harness.
+ * Produces: a per-60-frame world-state hash list any optimization pass must reproduce exactly (--expect baseline) plus per-system ms/frame.
+ * Consumes: the real platinumbelt sim modules, a seeded PRNG and a scripted input program; headless.
+ */
 // Behavior-identity + sim-cost harness (node tools/simtrace.mjs).
 // Runs the real sim modules headlessly with a seeded PRNG and a scripted
 // input program, hashing world state every 60 frames. Any optimization pass

@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * perilunegun — the regression probe for PeriLune's shooting (docs §3, the 4:3 move).
+ * Produces: the verdict that a level cannon shot and a special behave identically across boots.
+ * Consumes: the real game standalone via playwright chromium.
+ */
 // perilunegun — regression probe for Perilune's shooting (docs §3, 4:3 move).
 // Boots the real game standalone, STARTs it, fires a level cannon shot and a
 // tube missile straight ahead: each projectile must stay alive >= 15 frames

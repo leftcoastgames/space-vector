@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * build — compile every game and stage deploy/, the exact mirror of the server web root that deploy.sh and release_ship.mjs ship.
+ * Produces: deploy/<remote>/ per the games table — tsc output, cache-busted script/import URLs (?v=<sha256>), module preloads, schema.org LD, the staged nginx confs.
+ * Consumes: tools/games.mjs (the ONE table), each game's tsconfig + page.html fragment, the phaser4.min.js copies (the build fails on drift).
+ */
 // build.mjs — compile the games and stage deploy/, the folder deploy.sh ships.
 //
 // deploy/<remote>/ is an exact mirror of server:~/opt/web/<remote>/ (see
@@ -80,6 +84,7 @@ const isBuildInput = (f) => f.endsWith('.ts') || f === 'tsconfig.json' || f === 
 // asset header the origins now send (?v= URLs answer immutable — see the
 // nginx confs): the URL change guarantees freshness even where a cache
 // ignores the header. Idempotent — an existing ?v= is stripped before rehash.
+/** Cache-busts every script src in a rendered index.html (?v=<sha256>). */
 function bustScripts(outDir) {
     const htmlPath = join(outDir, 'index.html');
     if (!existsSync(htmlPath)) return 0;
@@ -105,6 +110,7 @@ function bustScripts(outDir) {
 // serial waterfall on top of the Phaser download (the audit's 5.2 s mobile
 // home). Runs BEFORE bustImports/bustScripts so the hrefs carry the FINAL
 // hashes. Idempotent.
+/** Adds modulepreload links for the entry's import graph to index.html. */
 function injectModulePreload(outDir) {
     const htmlPath = join(outDir, 'index.html');
     if (!existsSync(htmlPath)) return 0;
@@ -135,6 +141,7 @@ function injectModulePreload(outDir) {
 // generated from the ONE table, so the crawlable game list can never drift
 // from the deploy table. Numero (bj21) lives only on the server, but it is a
 // live, listed game — it belongs in the list too.
+/** Stamps the schema.org VideoGame LD (from the ONE table) into index.html. */
 function stampGamesLD(outDir) {
     const htmlPath = join(outDir, 'index.html');
     if (!existsSync(htmlPath)) return;
@@ -159,6 +166,7 @@ function stampGamesLD(outDir) {
 // is the sha256 of the bytes actually shipped. Idempotent — existing ?v= is
 // stripped before rehash. Cycle-guarded: a cyclic edge falls back to the
 // pre-rewrite hash (no cycles exist in this codebase).
+/** Cache-busts the static import specifiers inside the staged JS modules. */
 function bustImports(outDir) {
     const js = readdirSync(outDir).filter((f) => f.endsWith('.js'));
     const jsSet = new Set(js);

@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * perf — the potato simulator for Platinum Belt.
+ * Produces: deterministic heavy-scene frame timings from the real game in headless Chromium.
+ * Consumes: deploy/platinumbelt via playwright chromium and a scripted drive.
+ */
 // Browser perf harness — the "potato simulator" for Platinum Belt.
 // Loads the real game in headless Chromium, drives a deterministic heavy
 // session (continuous aim wiggle = solver churn, sustained fire, pings,

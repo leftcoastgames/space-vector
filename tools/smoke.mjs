@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * smoke — the headless browser smoke test.
+ * Produces: a scripted play session per game (real Chromium, window.gameLoaded, scripted inputs) with each asserted outcome.
+ * Consumes: deploy/ (npm run build first) via its own server, playwright chromium.
+ */
 // Headless browser smoke test for the SPACE_VECTOR arcade.
 // Serves deploy/ — the staged build (run `npm run build` first; with --no-serve,
 // point your own server at deploy/). For each game: load it in headless
@@ -47,6 +51,7 @@ for (let i = 2; i < process.argv.length; i++) {
 }
 
 // deterministic PRNG so every run plays the same scripted session
+/** A seeded LCG PRNG — the deterministic input driver. */
 function makeRng(seed) {
     let s = seed >>> 0;
     return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);

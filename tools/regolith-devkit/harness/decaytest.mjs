@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * decaytest — T1 acceptance for the boil-off clock (Sortie M3d).
+ * Produces: the material boil-off verdicts under the user ruling 3d model (supersedes Table 3's unrevealed row).
+ * Consumes: the real regolith decay module, headless.
+ */
 // decaytest — T1 acceptance for the boil-off clock (Sortie M3d).
 // The model (user ruling 3d, supersedes Table 3's "unrevealed" row): materials
 // are TOTALLY INERT while buried -- the ping reveals, nothing more; the clock
@@ -65,6 +69,7 @@ const sceneStub = {
 };
 
 let failed = 0;
+/** Records a PASS/FAIL line and counts the failures. */
 function check(name, cond, detail = '') {
     console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
     if (!cond) failed++;

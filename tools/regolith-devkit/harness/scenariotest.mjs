@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * scenariotest — the T2 browser scenario suite for the windowed strip (Sortie M1b..M1e).
+ * Produces: the milestone-gate verdicts — real browser scenarios over the windowed strip before a milestone lands.
+ * Consumes: deploy/regolith via playwright chromium.
+ */
 // scenariotest — the T2 browser scenario suite for the windowed strip
 // (Sortie M1b..M1e), the MILESTONE-GATE tier: run before landing a milestone,
 // not per-commit. Real input flight, real persistence, real reissue, and the
@@ -58,12 +62,14 @@ const context = await browser.newContext({ viewport: { width: 900, height: 900 }
 
 const results = {};
 let failed = 0;
+/** Records a PASS/FAIL line and counts the failures. */
 function check(name, ok, detail = '') {
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
     if (!ok) failed++;
 }
 
 // fresh page per scenario (fresh run.js state); wires error capture
+/** Opens one game page in the suite's browser context, collecting page errors. */
 async function openGame(errors) {
     const page = await context.newPage();
     // cache OFF per page: python http.server's heuristic caching has served
@@ -81,6 +87,7 @@ async function openGame(errors) {
 }
 
 // the standard traverse: pitch right ~45deg, climb-right burn (~800+ px)
+/** Traverses the strip: holds E to drive, then settles. */
 async function traverse(page) {
     await page.keyboard.down('E');
     await page.waitForTimeout(1050);

@@ -1,3 +1,8 @@
+/**
+ * fragtest — the deterministic fragmentation regression.
+ * Produces: the dumbbell verdict — an explosion on the neck separates two lobe bodies and erodes the neck to dust.
+ * Consumes: the real platinumbelt modules (erodeThin, checkFragmentation), headless.
+ */
 // Deterministic fragmentation test (node tools/fragtest.mjs).
 // A dumbbell asteroid (two lobes joined by a thin neck) takes an explosion
 // centered on the neck: asserts the body separates into two lobe bodies and

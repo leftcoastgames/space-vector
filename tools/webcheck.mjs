@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * webcheck — the web-audit regression gate.
+ * Produces: per-page audit verdicts over deploy/ served production-shaped — the hub at /hub/, games at their hubPaths — in desktop and throttled-mobile profiles.
+ * Consumes: tools/hub-devkit/serve.mjs, playwright chromium, and the budgets from the 2026-12 audits.
+ */
 // webcheck — the web-audit regression gate (docs/audit_20261210.md,
 // docs/web_audit_fix_plan.md). Serves deploy/ exactly like production
 // (tools/hub-devkit/serve.mjs: hub at /hub/, games at their hubPaths) and

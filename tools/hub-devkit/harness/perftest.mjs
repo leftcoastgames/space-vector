@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * perftest — the potato profile: 4 renderer/CPU passes × 9 scenes against the hub.
+ * Produces: per-scene RAF interval stats, CPU profiles (self-time by category), and the pass/fail budget report.
+ * Consumes: deploy/hub via playwright chromium with CDP CPU throttling + profiling.
+ */
 // perftest — the potato profile: 4 renderer/CPU passes x 9 scenes against the
 // hub (deploy/hub). Per scene it records:
 //   - real rAF frame cadence, sampled by an in-page recorder (fps + interval
@@ -93,6 +97,7 @@ const JS_PHASES = ['sim', 'pred', 'stars', 'belt', 'sun', 'planets', 'labels', '
 const pct = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : 0);
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
 
+/** RAF deltas inside [w0, w1) as per-interval stats. */
 function intervalStats(raf, w0, w1) {
     const ivs = [];
     for (let i = 1; i < raf.length; i++) {
@@ -113,10 +118,12 @@ function intervalStats(raf, w0, w1) {
 }
 
 // ------------------------------------------------------- cpu profiles ---
+/** Strips the scheme + host from a URL for compact report rows. */
 function shortUrl(url) {
     return url ? url.replace(/^https?:\/\/[^/]+\//, '') : '';
 }
 
+/** Buckets a CPU-profile node: GC, script, layout, paint, idle. */
 function categoryOf(cf) {
     const fn = cf.functionName || '(anonymous)';
     if (fn === '(garbage collector)') return 'GC';
@@ -131,6 +138,7 @@ function categoryOf(cf) {
     return url ? 'other' : 'browser';
 }
 
+/** Aggregates a CPU profile into self-time per category, top-N. */
 function summarizeProfile(profile, topN) {
     const byId = new Map(profile.nodes.map((n) => [n.id, n]));
     const self = new Map();     // node id -> self microseconds
@@ -167,6 +175,7 @@ function summarizeProfile(profile, topN) {
 }
 
 // ------------------------------------------------------------ harness ---
+/** Boots the hub page (with an optional ghost count) and waits for solarBooted. */
 async function boot(page, ghosts) {
     await page.goto(`http://127.0.0.1:${port}/hub/?ghosts=${ghosts}`, { waitUntil: 'load', timeout: 30000 });
     await page.waitForFunction(() => window.solarBooted === true, null, { timeout: 30000 });
@@ -182,6 +191,7 @@ async function boot(page, ghosts) {
     });
 }
 
+/** Teleports the ship via solarDebug to a scripted position/velocity. */
 async function setScene(page, scene) {
     const mk = (x, y, vx, vy) => page.evaluate(([px, py, pvx, pvy]) => {
         const s = window.solarDebug.ship();
@@ -357,6 +367,7 @@ writeFileSync(join(OUTDIR, 'perftest.json'), JSON.stringify(results, null, 2));
 writeFileSync(join(OUTDIR, 'perfreport.md'), buildReport(results));
 
 // -------------------------------------------------------------- report ---
+/** Assembles the report lines from one pass's results. */
 function buildReport(r) {
     const L = [];
     const meta = r.meta;

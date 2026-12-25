@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * drilltest — T1 acceptance for the drill & siphon (Sortie M3e).
+ * Produces: the extraction-phase verdicts, as maths over state driven headless through the REAL drill.
+ * Consumes: the real regolith drill module with Phaser stubbed.
+ */
 // drilltest — T1 acceptance for the drill & siphon (Sortie M3e).
 // The extraction phase as maths on a state, driven headless over the REAL
 // terrain class: offset-scaled throughput, mass conservation claim <-> hold,
@@ -66,6 +70,7 @@ const sceneStub = {
 };
 
 let failed = 0;
+/** Records a PASS/FAIL line and counts the failures. */
 function check(name, cond, detail = '') {
     console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
     if (!cond) failed++;
@@ -113,6 +118,7 @@ check('1  siphon rate: exact at anchors, midpoint, 0.9 tail, outside', rateOk,
         e.drained === undefined && drill.deployT > 0,
         `deployT ${drill.deployT.toFixed(2)}s, drained ${e.drained === undefined ? 'nothing' : e.drained}`);
 }
+/** Builds (once) and caches the baseline terrain the drill tests mine. */
 function terrain0() {
     if (!globalThis.__dT) {
         const t = new Regolith(sceneStub);
