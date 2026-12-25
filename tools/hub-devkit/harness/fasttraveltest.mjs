@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * fasttraveltest — the fast-travel cadence as an executable spec (docs/solar_system.md §8).
+ * Produces: the autopilot verdicts from the spawn orbit — burn/flip/brake discipline, hold and go-around behavior, arrival accuracy.
+ * Consumes: the compiled hub pure module (system.js) driven headlessly with a scripted cadence.
+ */
 // fasttraveltest — the fast-travel cadence as an executable spec
 // (docs/solar_system.md section 8). Spawns at the hub spawn orbit and runs
 // the compiled pure sim (deploy/hub/system.js) — stepShip + autopilotStep,
@@ -73,6 +77,7 @@ let allPass = true;
  * Fly one fast-travel leg with full instrumentation. Metrics come back;
  * the caller applies the asserts.
  */
+/** Flies one fast-travel engagement against a target, recording every frame and RCS/main frame. */
 function fly(target, ship, t0, { dtFn = null, maxSim = MAX_SIM, virtual = null } = {}) {
     flyCount++;
     const ap = { targetId: target.id, active: true, phase: 'burn', eta: 0, hdg: null, tPhase: 0, hold: false, goAround: false, virtual };
@@ -187,6 +192,7 @@ function arrival(target, ship, t) {
  * <= 2 brake ignitions; odd-start recoveries (a crossing start discovered at
  * the floor) may pulse more while wrapping out — the invariants that matter
  * are the thrusters-only arrival and the single commit. */
+/** True when the run needed no RCS burns/flips/brakes and no wasted main frames. */
 function disciplined(r, maxBrakeIgns = 2) {
     return (r.rcsFrames.burn || 0) + (r.rcsFrames.flip || 0) + (r.rcsFrames.brake || 0) === 0
         && (r.mainFrames.flip || 0) + (r.mainFrames.zero || 0) + (r.mainFrames.circularize || 0) === 0

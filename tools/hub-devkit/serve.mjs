@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * serve — the dev static server mirroring the live nginx layout.
+ * Produces: the hub at / and each game at its hubPath, so the overlay iframe src is identical in dev and live.
+ * Consumes: deploy/hub/system.js (the route table's one source of truth) and deploy/.
+ */
 // serve.mjs — dev static server for the hub + the game overlay routes.
 // Mirrors the live nginx layout (docs §11): the hub at /, each game at its
 // hubPath (/lunp/ /cola/ /pdef/ /phix/) so the overlay iframe src is
@@ -19,6 +23,7 @@ const SYS_FILE = join(ROOT, 'hub', 'system.js');
 let ROUTES = await loadRoutes(ROOT);
 let ROUTES_MTIME = 0;
 try { ROUTES_MTIME = (await stat(SYS_FILE)).mtimeMs; } catch { /* not staged */ }
+/** The route table, rebuilt whenever the staged hub build's mtime moves. */
 async function routes() {
     try {
         const { mtimeMs } = await stat(SYS_FILE);

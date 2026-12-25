@@ -1,3 +1,8 @@
+/**
+ * seamtest — the screen-seam collision regression (the devkit copy).
+ * Produces: the verdict that a mote crossing the seam collides with an opposite-edge asteroid.
+ * Consumes: the real platinumbelt sim modules, headless.
+ */
 // Deterministic seam-collision regression test (node tools/seamtest.mjs).
 // A PGM mote launched across the screen seam must collide with an asteroid
 // parked on the opposite edge — the exact arrangement that used to phase

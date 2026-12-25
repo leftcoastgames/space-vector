@@ -1,3 +1,8 @@
+/**
+ * games — the ONE table of the arcade's games and where each one ships.
+ * Produces: the GAMES rows (dir/remote/container/url/entry) and the helpers every consumer reads — deploy.sh, serve.sh, build.mjs, release_ship.mjs, the devserver's route aliases.
+ * Consumes: nothing (pure data + lookups); a new game is ONE row here.
+ */
 // games.mjs — the one table of the arcade's games and where each one ships.
 // deploy.sh and serve.sh read it (`--tsv`), so a new game is ONE row here.
 //
@@ -47,6 +52,7 @@ export const HUB_URL = 'https://dunaway.io/';
 /** The server folder name (and deploy/ subfolder) for a game's source dir
  *  — the hub's BODIES carry the short dir ('pointdefense'), the table the
  *  games/-prefixed one; both forms resolve. */
+/** The deploy folder for a game's source dir — the hub's short dirs ('pointdefense') and the table's games/-prefixed ones both resolve. */
 export function remoteOf(game) {
     const g = GAMES.find((x) => x.dir === game || x.dir === `games/${game}`);
     if (!g) throw new Error(`games: unknown game dir: ${game}`);

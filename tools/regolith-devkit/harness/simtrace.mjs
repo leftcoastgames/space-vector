@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * simtrace — the behavior-identity + sim-cost trace for Regolith (the Sortie upgrade's T1 net).
+ * Produces: the per-60-frame world-state hash list any change must reproduce, plus per-system ms/frame.
+ * Consumes: the real regolith sim modules (lander.js rigid body + terrain.js heightmap), headless.
+ */
 // Behavior-identity + sim-cost trace for Regolith — the Sortie upgrade's T1 net.
 // Runs the REAL sim modules headlessly (lander.js rigid body + terrain.js heightmap
 // CA incl. DustField) with a seeded Math.random and a scripted input program,
@@ -88,6 +92,7 @@ const PROGRAM = [
     [840, 901, { rot: -1, thrust: 0, rcsX: 0, rcsY: 0 }], // twist on the skids
 ];
 let frame = 0;
+/** The scripted input program's input for frame f (the latest program entry wins). */
 function inputAt(f) {
     for (let i = PROGRAM.length - 1; i >= 0; i--) {
         const [a, b, inp] = PROGRAM[i];
@@ -124,15 +129,18 @@ lander.noBurn = true;   // identity-baseline flag: fuel frozen at the reference 
 sceneStub.lander = lander;
 
 // ----- digest: quantized live state -> FNV-1a over a byte stream -----
+/** FNV-1a over the byte array — the world-state hash. */
 function fnv1a(bytes) {
     let h = 0x811c9dc5;
     for (const b of bytes) { h ^= b & 255; h = Math.imul(h, 16777619) >>> 0; }
     return (h >>> 0).toString(16).padStart(8, '0');
 }
+/** Appends a little-endian u32 to the byte array. */
 function putU32(bytes, v) {
     v = v | 0;
     bytes.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255);
 }
+/** The trace digest over every recorded frame hash. */
 function digest() {
     const b = [];
     const q = (v) => Math.round(v * 1000);   // 1e-3 quantization: kills float format noise

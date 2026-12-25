@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * standardizetest — the site-wide control-interface regression (docs §12 v6).
+ * Produces: the verdict that every game displays and plays identically in every configuration — standalone/hosted × pad on/off × desktop/portrait/landscape.
+ * Consumes: deploy/ via its own devserver, playwright chromium — a fresh browser per case.
+ */
 // standardizetest — the site-wide control-interface regression (docs §12 v6).
 // EVERY game must display and play identically in EVERY configuration:
 //   standalone or hub-hosted × pad on/off × desktop / touch-portrait /

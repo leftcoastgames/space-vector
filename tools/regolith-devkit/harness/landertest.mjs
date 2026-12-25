@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * landertest — T1 acceptance for the probe retrofit's fuel-mass physics (Sortie M2d/M2e).
+ * Produces: the fuel-mass physics verdicts driving the REAL lander headlessly (Phaser stubbed, seeded RNG).
+ * Consumes: the real regolith lander module and a scripted input program.
+ */
 // landertest — T1 acceptance for the probe retrofit's fuel-mass physics
 // (Sortie M2d/M2e). Drives the REAL lander headlessly (Phaser stubbed, seeded
 // Math.random, flat-floor terrain stub) through scripted burn sessions and
@@ -55,6 +59,7 @@ const terrainStub = {
     setPlume() {}, clearPlume() {}, jetOriginY: null,
 };
 
+/** Builds the real lander over a stub scene with the scripted input fn. */
 function makeLander(inputs, terrain = terrainStub) {
     const sceneStub = {
         level: 1, terrain, lander: null,
@@ -73,6 +78,7 @@ const mdotMain = SHIPS.RL1.mainThrustN / (SHIPS.RL1.mainIspS * G0);
 const mdotRcs = SHIPS.RL1.rcsThrustN / (SHIPS.RL1.rcsIspS * G0);
 
 // mirror the lander's spool recurrence (exponential lerp toward target)
+/** Spools the throttle toward the target over the given frames (engine lag). */
 function spoolSeries(frames, throttle) {
     let spool = 0;
     const out = [];
@@ -87,6 +93,7 @@ function spoolSeries(frames, throttle) {
 }
 
 let failed = 0;
+/** Records a PASS/FAIL line and counts the failures. */
 function check(name, ok, detail = '') {
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
     if (!ok) failed++;
@@ -204,6 +211,7 @@ function check(name, ok, detail = '') {
 // static hold. These are the playtest regressions for that rework (the old
 // model slid forever on slopes and sank through the pads).
 const REST_FLOOR = 1080;
+/** Flat terrain at the rest floor with an optional slope. */
 function restTerrain(tanTheta = 0) {
     const T = { base: REST_FLOOR, tan: tanTheta };
     T.surfaceYAt = (x) => T.base + T.tan * (x - 714);
@@ -214,6 +222,7 @@ function restTerrain(tanTheta = 0) {
     return T;
 }
 // run frames until the probe rests (|vy| < 1 for 0.5 s) or timeout
+/** Runs the lander until calm (or maxS seconds) and returns the last state. */
 function settleRun(L, maxS = 8) {
     let calm = 0, t = 0;
     for (; t < maxS; t += DT) {
@@ -223,6 +232,7 @@ function settleRun(L, maxS = 8) {
     }
     return t;
 }
+/** Drops a probe of the given mass onto the terrain at x — the minimal settle experiment. */
 function dropProbe(massKind, T = restTerrain(0), x = 714) {
     const L = makeLander(() => ({ rot: 0, thrust: 0, rcsX: 0, rcsY: 0, jet: false }), T);
     if (massKind === 'empty') { L.fuelKg = 0; L.cargoKg = 0; }

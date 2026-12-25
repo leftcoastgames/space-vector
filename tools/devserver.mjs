@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * devserver — the zero-dependency dev static server for deploy/.
+ * Produces: local URLs matching production (deploy/ served with Cache-Control: no-store so rapid edit/reload never mixes old and new code) plus the repo-root dev portal at /.
+ * Consumes: tools/routes.mjs (the hubPath alias table, hot-reloaded on the hub build's mtime) and deploy/ (run npm run build first).
+ */
 // Zero-dependency dev static server for the SPACE_VECTOR arcade.
 // Serves deploy/ — the staged build (tools/build.mjs), an exact mirror of the
 // game folders on server:~/opt/web/ — so local URLs match production, and
@@ -31,6 +35,7 @@ if (!existsSync(ROOT)) {
 let ROUTES = await loadRoutes(ROOT);
 let ROUTES_MTIME = 0;
 try { ROUTES_MTIME = (await stat(join(ROOT, 'hub', 'system.js'))).mtimeMs; } catch { /* not staged */ }
+/** The route table, rebuilt whenever the staged hub build's mtime moves. */
 async function routes() {
     try {
         const { mtimeMs } = await stat(join(ROOT, 'hub', 'system.js'));

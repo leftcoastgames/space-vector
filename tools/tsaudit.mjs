@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * tsaudit — the strict-annotation audit layered on top of tsc.
+ * Produces: the verdict that every function carries an explicit return type, no `any` is used, and every assertion (!/as) is justified by a trailing reason.
+ * Consumes: games/<name>/*.ts + shared/*.ts sources through a hand-rolled tokenizer (not the compiler).
+ */
 // Strict-annotation audit for the TypeScript sources of the six games.
 //
 // `tsc` enforces the compiler side (strict, noImplicitAny, strictNullChecks,
@@ -70,6 +74,7 @@ const STATEMENT_HEADS = new Set(['if', 'while', 'for', 'with']);
  * regex literals become single tokens with no text, so nothing inside them
  * can look like code. Openers get `.close`, closers get `.open` (token index).
  */
+/** Hand-rolled tokenizer: code tokens, comment runs, and the open-bracket ( [ { ${ nesting. */
 function tokenize(src) {
     const T = [];
     const comments = [];
@@ -212,6 +217,7 @@ const MEMBER_POS = new Set([
     'protected', 'readonly', 'override', 'abstract', 'declare'
 ]);
 
+/** Audits one source file: per-function return types, any-use, and assertion justifications. */
 function auditFile(src, rel) {
     const { T, comments } = tokenize(src);
     const lines = src.split('\n');

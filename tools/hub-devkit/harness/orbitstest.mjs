@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * orbitstest — the hub's world model as an executable spec (docs/solar_system.md §4, §6, §20).
+ * Produces: verdicts over the compiled pure module — orbital geometry, periods, and the spawn/ghost placements.
+ * Consumes: the compiled pure module (deploy/hub/system.js) directly.
+ */
 // orbitstest — the hub's world model as an executable spec
 // (docs/solar_system.md sections 4, 6, 20). Imports the compiled pure module
 // (deploy/hub/system.js) — the exact code the browser runs.

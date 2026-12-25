@@ -61,9 +61,8 @@ fi
 CF_API_TOKEN="$(config_get_opt space-vector cfApiToken)"
 CF_ZONE_ID="$(config_get_opt space-vector cfZoneId)"
 
-# The ritual's front door — the library owns announce (git rev + dirty
-# truth) and the gitleaks precheck; this wrapper runs each once per run.
 ANNOUNCED=""
+# Announce once per run: the git rev + dirty truth, then the gitleaks precheck.
 deploy_announce() {
   if [ -n "$ANNOUNCED" ]; then return 0; fi
   ANNOUNCED=1
@@ -84,10 +83,7 @@ fi
 
 DRY_RUN=""   # empty = real deploy; "1" = --dry-run (empty keeps ${DRY_RUN:+...} honest)
 
-# Cloudflare purge (optional): when the deploy config carries cfApiToken +
-# cfZoneId, purge the zone's cache after a deploy so the edge's short-lived
-# HTML copy (s-maxage=60, see the nginx confs) goes live instantly. The
-# library owns the purge; this wrapper keeps the dry-run guard.
+# Purge the edge cache after a deploy (no-op without secrets or on --dry-run): the library owns cf_purge; this wrapper keeps the dry-run guard.
 purge_edge() {
     if [ -n "$DRY_RUN" ]; then return 0; fi
     if [ -z "${CF_API_TOKEN:-}" ] || [ -z "${CF_ZONE_ID:-}" ]; then return 0; fi
@@ -107,6 +103,7 @@ fi
 # deploy/ is 100% derived: stage it fresh so what ships is built from the
 # current sources. --no-build trusts the existing staging instead.
 BUILD_DONE=""
+# Build once per run (stages deploy/), unless --no-build trusts the existing staging.
 ensure_built() {
   if [ -n "$BUILD_DONE" ]; then return 0; fi
   BUILD_DONE=1
@@ -118,6 +115,7 @@ ensure_built() {
   (cd "$LOCAL_ROOT" && npm run build --silent)
 }
 
+# Announce, ensure built, rsync deploy/<remote>/ + game-nginx, restart or reload the container, then verify the cache tiers.
 deploy_game() {
   local dir="$1" remote="$2" container="$3" url="$4"
   deploy_announce
@@ -129,10 +127,7 @@ deploy_game() {
   echo "==> deploy/${remote} -> ${HOST}:${REMOTE_WEB}/${remote}/"
   rsync -av --delete ${DRY_RUN:+--dry-run} --exclude '.*' \
     "${LOCAL_ROOT}/deploy/${remote}/" "${HOST}:${REMOTE_WEB}/${remote}/"
-  # The shared game-container nginx conf (tools/nginx/game-container.conf ->
-  # deploy/game-nginx/default.conf): the Cache-Control no-cache header,
-  # mirroring what hub-nginx does for hub-web. Every <game>-web container
-  # mounts it read-only at /etc/nginx/conf.d.
+# The shared game-container nginx conf rides the build: every <game>-web container mounts it read-only at /etc/nginx/conf.d.
   if [ ! -d "${LOCAL_ROOT}/deploy/game-nginx" ]; then
     echo "ERROR: no staged conf: ${LOCAL_ROOT}/deploy/game-nginx — run npm run build." >&2
     exit 1
@@ -144,10 +139,7 @@ deploy_game() {
     echo "    (dry run) container ${container} left untouched"
     return
   fi
-  # Container lifecycle. The conf.d mount is a DIRECTORY bind mount, so a conf
-  # change goes live with a cheap nginx -s reload. Containers created before
-  # game-nginx existed have no mount at all — recreate them once (the html
-  # mount is unchanged, so the same files keep serving).
+# Container lifecycle: the conf.d mount is a directory bind mount, so a conf change is a cheap nginx -s reload; pre-game-nginx containers get recreated once.
   if ssh "$HOST" "docker inspect '${container}' >/dev/null 2>&1"; then
     if ssh "$HOST" "docker inspect '${container}' --format '{{range .Mounts}}{{println .Source .Destination}}{{end}}'" \
         | grep -q 'game-nginx /etc/nginx/conf.d'; then
@@ -170,17 +162,13 @@ deploy_game() {
     echo "    ERROR: ${container} is up but has no index.html — check the rsync output above." >&2
     exit 1
   fi
-  # header check: wget -S prints the response headers; the grep pattern uses a
-  # dot for the space after the colon so it needs no quoting inside sh -c.
-  # HTML answers the HTML tier: per-request browser revalidation + a 60 s edge
+# Header check 1 (the HTML tier): per-request revalidation + a 60 s edge TTL via wget -S — the grep's dot covers the space after the colon so it needs no quoting inside sh -c.
   # TTL (s-maxage) — not the old blanket no-cache (see game-container.conf).
   if ! ssh "$HOST" "docker exec '${container}' sh -c 'wget -S -q -O /dev/null http://127.0.0.1/ 2>&1 | grep -qi cache-control:.*max-age=0'"; then
     echo "    ERROR: ${container} is not serving the HTML cache tier (max-age=0 + s-maxage) — check game-nginx/default.conf." >&2
     exit 1
   fi
-  # header check 2: a VERSIONED asset (?v=<content hash>) must answer
-  # immutable — the one-year browser cache the build's cache-busting earns
-  # (the build fails on phaser-copy drift, so the hash is always honest)
+# Header check 2: a versioned asset (?v=<content hash>) must answer immutable — the one-year cache the build's cache-busting earns.
   if ! ssh "$HOST" "docker exec '${container}' sh -c 'wget -S -q -O /dev/null \"http://127.0.0.1/phaser4.min.js?v=check\" 2>&1 | grep -qi cache-control:.*immutable'"; then
     echo "    ERROR: ${container} does not answer immutable for ?v= assets — check game-nginx/default.conf." >&2
     exit 1
@@ -193,6 +181,7 @@ deploy_game() {
   purge_edge
 }
 
+# Publish the landing page (site/) and force-recreate its single-file-mount container.
 deploy_site() {
   deploy_announce
   ensure_built
@@ -204,9 +193,7 @@ deploy_site() {
     echo "    (dry run) would run: docker compose up -d --force-recreate site (over ssh)"
     return
   fi
-  # index.html is a SINGLE-FILE bind mount: rsync replaces the file (new
-  # inode) and the container keeps pinning the old one — nginx -s reload
-  # cannot help. The container must be force-recreated to re-mount.
+# index.html is a single-file bind mount: rsync replaces the inode, so the container must be force-recreated to re-mount it.
   ssh "$HOST" "cd ~/opt/web && docker compose up -d --force-recreate site"
   echo "    recreated; live at ${SITE_URL}"
   local code
@@ -215,10 +202,7 @@ deploy_site() {
   purge_edge
 }
 
-# The SOLAR SYSTEM hub: dunaway.io/ + /list/ (the plain site — the fallback)
-# + the game routes reverse-proxied same-origin for the overlay iframes
-# (hub/nginx.conf is the server block; hub-web mounts three things read-only:
-# the hub files, the conf.d dir, and the site as /srv/list).
+# Publish the hub (deploy/hub + hub-nginx), reload or create hub-web, and smoke /, /list/, and two proxied game routes.
 deploy_hub() {
   deploy_announce
   ensure_built
@@ -257,6 +241,7 @@ deploy_hub() {
   purge_edge
 }
 
+# Print the deployment map from the games table.
 print_map() {
   printf '%-14s %-18s %-20s %s\n' 'SOURCE DIR' 'DEPLOY/' 'CONTAINER' 'URL'
   for spec in "${GAMES[@]}"; do
@@ -268,6 +253,7 @@ print_map() {
   printf '%-14s %-18s %-20s %s\n' '' '' '' "$SITE_URL/list/ (the plain site, served by hub-web)"
 }
 
+# Print the usage text.
 usage() {
   cat <<EOF
 Deploy macros for the SPACE_VECTOR arcade -> home lab (ssh alias: server).

@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * outlinetest — the outline regression test.
+ * Produces: pinned verdicts for computeContours() (boundary chains close into proper cycles, nesting invariants) and for every drawn outline.
+ * Consumes: the real platinumbelt outline modules, headless.
+ */
 // Outline regression test (node tools/outlinetest.mjs).
 // Two layers are pinned:
 //

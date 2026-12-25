@@ -1,3 +1,8 @@
+/**
+ * release_ship — mirror the staged build into the live web root.
+ * Produces: /srv/web (the runner's compose bind mount of ~/opt/web) made an exact mirror of deploy/ — the copy IS the deploy; --dry-run previews the rsync.
+ * Consumes: deploy/ (npm run build first) and the web-root bind mount; deploy.sh stays the manual override/rollback path.
+ */
 // release_ship.mjs — mirror the staged build into the live web root.
 //
 // The release half of the deploy ritual (issue #23, ruled 2026-12-19):

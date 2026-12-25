@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * pingtest — T1 acceptance for the radar (Sortie M3c, §4.2).
+ * Produces: verdicts over regolith/radar.js — the ping state machine's transitions.
+ * Consumes: the real regolith radar module, headless.
+ */
 // pingtest — T1 acceptance for the radar (Sortie M3c, §4.2).
 // Exercises regolith/radar.js — the ping state machine:
 //
@@ -20,6 +24,7 @@ const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..', '..', '..');
 
 let failed = 0;
+/** Records a PASS/FAIL line and counts the failures. */
 function check(name, cond, detail = '') {
     console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
     if (!cond) failed++;

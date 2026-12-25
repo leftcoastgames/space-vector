@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * ogshots — render each game (and the hub) at 1200x630 into the committed og.png files.
+ * Produces: deploy/<dir>/og.png — the og:image target of every rendered page — regenerated whenever a game's look changes.
+ * Consumes: tools/games.mjs (the ONE table) and playwright chromium against a devserver.
+ */
 // ogshots.mjs — renders each game (and the hub) at 1200x630 and saves the
 // committed og.png the pages' og:image tags point at (tools/page.mjs +
 // hub/index.html). Regenerate whenever a game's look changes:
