@@ -148,8 +148,9 @@
   .hub-row.soon .hub-name::after { content: " — COMING SOON"; color: #7a9bbd; font-size: 11px; }
   .hub-name { color: #c9d1d9; }
   #menu-actions { display: flex; gap: 8px; margin-top: 14px; }
-  #menu-fast, #menu-close { flex: 1; background: #0a141e; color: #7a9bbd; border: 1px solid #1c2c3c;
-             font-family: inherit; font-size: 13px; letter-spacing: 1px; padding: 10px; border-radius: 6px; cursor: pointer; }
+  #menu-fast, #menu-close, #menu-source { flex: 1; background: #0a141e; color: #7a9bbd; border: 1px solid #1c2c3c;
+             font-family: inherit; font-size: 13px; letter-spacing: 1px; padding: 10px; border-radius: 6px; cursor: pointer;
+             text-decoration: none; text-align: center; }
   #menu-fast.ready { color: #00ffcc; border-color: #00ffcc; }
   #menu-fast.ready:hover { background: #00ffcc; color: #050a10; }
   /* hub flight pad — the CONTRACT pad (sv-embed.js v3): same GENESIS grid,
@@ -191,7 +192,7 @@
      (build.mjs adds the modulepreload links for the whole graph) -->
 <script type="module" src="hub.js"></script>
 </head>
-<body data-sv-game="hub" data-sv-keys="off" data-sv-buttons="rotl:ROTL:Q,rotr:ROTR:E,eng:ENG:SHIFT,fire:FIRE:SPACE,match:SYNC:T,ping:PING:R">
+<body data-sv-game="hub" data-sv-keys="off" data-sv-buttons="rotl:ROTL:Q,rotr:ROTR:E,eng:ENG:SHIFT,fire:FIRE:SPACE,match:SYNC:T,ping:PING:R" data-sv-source="https://github.com/leftcoastgames/space-vector/tree/main/games/hub">
 <main>
 <h1 class="sv-vh">Left Coast Games — Solar System</h1>
 <div id="hub-boot" aria-hidden="true">
@@ -240,6 +241,7 @@
   <div id="menu-items"></div>
   <div id="menu-actions">
     <button id="menu-fast">FAST TRAVEL</button>
+    <a id="menu-source" href="https://github.com/leftcoastgames" target="_blank" rel="noopener" aria-label="Source code on GitHub — opens in a new tab">SOURCE</a>
     <button id="menu-close">CLOSE</button>
   </div>
 </nav>
