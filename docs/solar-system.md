@@ -398,6 +398,13 @@ shifted the whole pad band into place after paint (game pages measured CLS
 dialog and the ESC menu close with `visibility: hidden` so they leave the
 a11y tree and tab order.
 
+**v7.2 (2026-12-24, the source loop, #22)**: the pause menu gains a **SRC** row when
+the page declares `data-sv-source` — the game's source URL on GitHub (`tools/page.mjs`
+renders the repo-tree link per game; the hub declares its own). It opens in a new tab
+(`target="_blank" rel="noopener"`, spoken aria-label) and keeps the ≤4-character button
+law — the title carries the words. The repo's homepage links back to the arcade: the
+player → code → profile loop runs both ways.
+
 | Clause | Game declares | sv-embed.js provides |
 |---|---|---|
 | Layout | `data-sv-root data-sv-aspect="4/3"`, HUD rows `data-sv-hud` | the whole arcade is **4:3**: the root is sized to the largest 4:3 box inside the **safe area** (1% of the window per side) — converging on real overflow, re-fitting on body resize and twice after first paint (the observer watches `document.body`; `documentElement` never changes and `document.body` is null at head time — both bit us). v6 standard: TWO contract sets — the FRAME set (`#sv-title`, `#sv-status`, the page's `#sv-frame-extra` slot, `#sv-fs`, `#sv-pad-toggle`) and the GAME set (every `data-sv-hud` row) — placed **identically on every page, standalone or hosted**: pad OFF = the **letterbox** (SYSTEM top row, GAME bottom row, the game fills what is left, the widget overlaying its bottom-right corner); pad ON = SYSTEM in the **left** column/band-half above the joystick, GAME in the **right** column/band-half above the widget + tip + buttons. Phaser's refresh always follows a fresh `getParentBounds()` (plus next-frame and +120 ms re-fits) — a pad toggle can never leave a stale canvas. **Every game must expose `window.svGame`** or the re-fit silently skips it (regolith + hivestrike shipped without it — standardizetest caught them) |

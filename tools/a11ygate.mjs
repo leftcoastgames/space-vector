@@ -43,6 +43,7 @@ const TARGETS = [
 
 // ---- serve deploy/ (the production-shaped server the devkit uses) ----------
 const server = spawn(process.execPath, [join(TOOLDIR, 'hub-devkit', 'serve.mjs'), DEPLOY, String(PORT)], { stdio: 'ignore' });
+process.on('exit', () => server.kill());   // CI-safe: no orphaned server on a failure exit (a stale one serves stale routes)
 const BASE = `http://127.0.0.1:${PORT}`;
 let up = false;
 for (let i = 0; i < 50 && !up; i++) {
@@ -84,12 +85,14 @@ for (const tgt of TARGETS) {
                     fatalAlert: !!document.querySelector('#fatal[role="alert"]'),
                     liveRegion: !!document.querySelector('[aria-live]'),
                     hubButtons: document.querySelectorAll('#hub-menu button').length,
+                    source: (() => { const a = document.querySelector('#sv-pause-source'); return !!a && (a.getAttribute('href') || '').startsWith('https://github.com/leftcoastgames/space-vector'); })(),
                 };
             });
             if (!invars.announce) findings.push(`${tgt.id}: svAnnounce contract missing`);
             if (!invars.canvasNamed) findings.push(`${tgt.id}: game canvas unnamed`);
             if (!invars.fatalAlert) findings.push(`${tgt.id}: fatal panel has no role=alert`);
             if (!invars.liveRegion) findings.push(`${tgt.id}: no aria-live region`);
+            if (!invars.source) findings.push(`${tgt.id}: pause menu carries no source link`);
             if (tgt.id === 'hub' && invars.hubButtons === 0) findings.push('hub: fast-travel menu rows are not buttons');
         }
         await page.addScriptTag({ path: AXE });

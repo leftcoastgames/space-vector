@@ -1,9 +1,9 @@
 /**
- * sv-embed.js — the Solar System game embed contract, v7.1 (docs/solar-system.md §11.1).
+ * sv-embed.js — the Solar System game embed contract, v7.2 (docs/solar-system.md §11.1).
  * Produces: the page-declared geometry/pad/HUD layout, the pause + settings menu, the audio registry, system buttons and mode handling — identical standalone and hub-hosted.
  * Consumes: the page's data-sv-* markup declarations, postMessage from the hub, and localStorage for the persisted knobs.
  */
-// sv-embed.js — the Solar System game embed contract, v7.1 (docs/solar_system.md §11.1).
+// sv-embed.js — the Solar System game embed contract, v7.2 (docs/solar-system.md §11.1).
 // Stamped verbatim into every game deploy AND the hub by tools/build.mjs (the
 // copies must stay byte-identical); a page includes it from <head>:
 //   <script src="sv-embed.js"></script>
@@ -644,6 +644,19 @@
         });
         pbtns.appendChild(backBtn);
         pbtns.appendChild(quitBtn);
+        var src = document.body.dataset.svSource;
+        if (src) {
+            var srcBtn = document.createElement('a');
+            srcBtn.className = 'sv-sbtn';
+            srcBtn.id = 'sv-pause-source';
+            srcBtn.href = src;
+            srcBtn.target = '_blank';
+            srcBtn.rel = 'noopener';
+            srcBtn.setAttribute('aria-label', 'Source code — opens in a new tab');
+            srcBtn.textContent = 'SRC';
+            srcBtn.title = 'the game\'s source code on GitHub (opens in a new tab)';
+            pbtns.appendChild(srcBtn);
+        }
         pbox.appendChild(pbtns);
         pause.appendChild(pbox);
 
@@ -1081,7 +1094,7 @@
         ' background: #00ffcc; border-radius: 2px; transform-origin: 1.5px 20px; }' +
         '.sv-pausebtns { display: flex; gap: 10px; }' +
         '#sv-pause-quit:hover { color: #ff6b6b; border-color: #ff6b6b; }' +
-        '.sv-sbtn { background: #111; color: #00ffcc; border: 1px solid #2a4a66; border-radius: 8px;' +
+        '.sv-sbtn { background: #111; color: #00ffcc; border: 1px solid #2a4a66; border-radius: 8px; text-decoration: none;' +
         ' font-family: inherit; font-size: 12px; letter-spacing: 1px; padding: 12px 6px; white-space: nowrap;' +
         ' overflow: hidden; text-overflow: ellipsis; text-decoration: none; user-select: none; -webkit-user-select: none;' +
         ' touch-action: manipulation; cursor: pointer; }' +
