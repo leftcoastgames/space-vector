@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * stratatest — T1 acceptance for the deterministic rock (Sortie M1a).
+ * Produces: ten verdicts over regolith/strata.js per docs/Regolith_Sortie_Test_Plan.md §6 — determinism and distribution checks.
+ * Consumes: the real regolith strata module, headless.
+ */
 // stratatest — T1 acceptance for the deterministic rock (Sortie M1a).
 // Ten checks over regolith/strata.js, per docs/Regolith_Sortie_Test_Plan.md §6:
 //   1 purity canary        Math.random replaced by a thrower during ALL strata
@@ -51,8 +55,11 @@ const { h32, valueNoise1D, sampleColumn, surfaceHeightAt, generatePage, geologyA
 // ---- stats helpers ----
 const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
 const std = (a) => { const m = mean(a); return Math.sqrt(mean(a.map((v) => (v - m) * (v - m)))); };
+/** The absolute height deltas between consecutive strata rows. */
 function steps(hs) { const d = []; for (let i = 1; i < hs.length; i++) d.push(Math.abs(hs[i] - hs[i - 1])); return d; }
+/** The p-percentile of a sorted list. */
 function percentile(sorted, p) { return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]; }
+/** An FNV-1a digest over the page's rock layout. */
 function pageDigest(p) {
     let h = 0x811c9dc5;
     const byte = (b) => { h ^= b & 255; h = Math.imul(h, 16777619) >>> 0; };
@@ -64,6 +71,7 @@ function pageDigest(p) {
 }
 
 let failed = 0;
+/** Records a PASS/FAIL line and counts the failures. */
 function check(name, cond, detail = '') {
     console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
     if (!cond) failed++;

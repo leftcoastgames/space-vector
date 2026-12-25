@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * embedtest — the Solar System game embed contract as an executable spec (docs §11.1, §12).
+ * Produces: per-game verdicts that the hub's overlay iframe satisfies the same contract — geometry, pad, HUD mirror, chrome-free frame.
+ * Consumes: deploy/ served production-shaped, playwright chromium against the hub overlay.
+ */
 // embedtest — the Solar System game embed contract, v5 (docs §11.1, §12).
 // Every game must satisfy the same contract in the hub's overlay iframe:
 //   boots → posts sv:ready {game}; layout: data-sv-root is the largest 4:3

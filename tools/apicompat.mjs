@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * apicompat — the Phaser API compatibility scanner.
+ * Produces: a scan of every game's Phaser API usage against the target bundle (names survive minification) with v4 removals flagged — exit 1 on any hit.
+ * Consumes: games/<name>/*.ts and the target Phaser bundle text; zero dependencies.
+ */
 // API compatibility scanner for the SPACE_VECTOR arcade.
 // Scans every game's sources for Phaser API usage and checks each call
 // against a target Phaser bundle (method/property names survive minification).
@@ -84,6 +88,7 @@ for (const game of games) {
     }
 }
 
+/** Records one API hit under its key. */
 function push(map, key, loc) { if (!map.has(key)) map.set(key, []); map.get(key).push(loc); }
 
 console.log(`== apicompat :: bundle=${bundle} (detected version ${bundleVer}) ==`);
@@ -110,6 +115,7 @@ if (failures === 0) console.log('RESULT: PASS — every API the games use exists
 else console.log(`RESULT: FAIL — ${failures} problem(s)`);
 process.exit(failures ? 1 : 0);
 
+/** True when the bundle text mentions the dotted name. */
 function bundleHas(name) {
     return new RegExp(`\\b${name.replace(/[.$]/g, '\\$&')}\\b`).test(bundleText);
 }

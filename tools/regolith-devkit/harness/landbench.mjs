@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * landbench — the landing-reliability benchmark (M3h-1).
+ * Produces: crash/slide/tip rates over 100 scripted descents onto the real strip, per class × mass.
+ * Consumes: the real regolith lander and terrain modules, headless.
+ */
 // landbench — the landing-reliability benchmark (M3h-1).
 // 100 scripted descents onto the REAL strip (open-sand sites across +-10k px,
 // analytic slope faces 10/20/25 deg) at three mass loads, two approach
@@ -58,6 +62,7 @@ terrain.buildStrip(world, LEVELS[1].spawn.x);
 
 // ---------------- terrain classes ----------------
 // analytic faces (controllable slope) + real-strata open sand
+/** A ramp terrain at tan(theta) rising from the strip's far end. */
 function rampTerrain(tanTheta) {
     const h = (x) => 1080 + tanTheta * (x - 714);
     return {
@@ -75,6 +80,7 @@ for (let x = 1400; x <= 19000 && sandSites.length < 25; x += 40) {
 }
 
 // ---------------- landing run ----------------
+/** Lands one descent: runs the real lander and returns the outcome record. */
 function landing({ terrain: T, x, vy0 = 0, vx0 = 0, massKg }) {
     const crashCount = bench.crashes;
     const scene = {
@@ -130,6 +136,7 @@ const runs = [];
 const masses = [SHIPS.RL1.dryMassKg, SHIPS.RL1.dryMassKg + SHIPS.RL1.fuelCapacityKg,
     SHIPS.RL1.dryMassKg + SHIPS.RL1.fuelCapacityKg + SHIPS.RL1.holdCapacityKg];
 const massName = ['600', '1200', '1550'];
+/** Runs one class × profile × mass combination and tags the outcome record. */
 function runOne(cls, T, x, profile, mi) {
     const r = landing({ terrain: T, x, vx0: profile === 'slide' ? 25 : 0, massKg: masses[mi] });
     r.cls = cls; r.profile = profile; r.mass = massName[mi]; r.x = Math.round(x);

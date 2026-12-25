@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * seamtest — T1 acceptance for the windowed terrain (Sortie M1b).
+ * Produces: the seam verdicts driving the REAL windowed Regolith class headlessly (Phaser stubbed, seeded RNG).
+ * Consumes: the real regolith terrain module.
+ */
 // seamtest — T1 acceptance for the windowed terrain (Sortie M1b).
 // Drives the REAL windowed Regolith class headlessly (Phaser stubbed, seeded
 // Math.random) through build + long travel + edits, asserting the invariants
@@ -73,6 +77,7 @@ const sceneStub = {
 };
 
 let failed = 0;
+/** Records a PASS/FAIL line and counts the failures. */
 function check(name, cond, detail = '') {
     console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
     if (!cond) failed++;

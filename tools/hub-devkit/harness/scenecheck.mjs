@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * scenecheck — the headless visual + interaction probe for the hub scene.
+ * Produces: hover/place/holdKey-driven verdicts over the real hub page's scene behavior.
+ * Consumes: the hub page via playwright chromium against a static server.
+ */
 // scenecheck — headless visual + interaction probe for the hub scene.
 // Boots the real page under a static server, then:
 //   S1 boots and reports the debug state
@@ -60,6 +64,7 @@ const ok = (name, cond, detail = '') => {
 
 // hover lock: hold position/velocity against the local gravity well (the
 // probe's version of a pilot station-keeping on the thrusters)
+/** Hovers the ship at a body: matching position and tangential velocity. */
 async function hoverAt(body, offR, dvTangent) {
     const t = Date.now() / 1000;
     const p = bodyPos(body, t);
@@ -79,6 +84,7 @@ async function hoverAt(body, offR, dvTangent) {
 // place + forget: no lock, let the flight code run free from here. The
 // offset may be placed at an absolute angle (deg) — S7 uses it to probe the
 // anti-moon side of planet 3 so the moon's SOI can't grab the probe.
+/** Places the ship near a body at an approach angle (the docking setup). */
 async function placeNear(body, offR, dvTangent, angleDeg = 0) {
     const t = Date.now() / 1000;
     const p = bodyPos(body, t);
@@ -94,6 +100,7 @@ async function placeNear(body, offR, dvTangent, angleDeg = 0) {
 }
 
 // a real keypress: held long enough to span at least one hub frame
+/** Holds a key down for ms, then releases it. */
 async function holdKey(key, ms = 150) {
     await page.keyboard.down(key);
     await page.waitForTimeout(ms);

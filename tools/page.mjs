@@ -1,3 +1,8 @@
+/**
+ * page — renders each game's entry page from ONE shared shell plus the game's own fragment (<game>/page.html).
+ * Produces: deploy/<remote>/index.html — the shell's load ramp/watchdog/fatal panel/HUD bridge around the fragment's markup, styles and scripts, plus the SEO block.
+ * Consumes: tools/games.mjs (dir/entry/url) and the game's page.html fragment (title, data-sv-game, HUD rows, pad buttons).
+ */
 // page.mjs — renders each game's entry page from ONE shared shell plus the
 // game's own fragment (<game>/page.html).
 //
@@ -100,6 +105,7 @@ const SHELL_JS = `  window.gameLoaded = false;
   })();
 `;
 
+/** Throws the page-build error for a fragment that violates the shell contract. */
 function fail(game, why) {
     throw new Error(`page: ${game}: ${why}`);
 }
@@ -145,6 +151,7 @@ function parseFragment(game, fragment) {
  * `description` per game) plus the game's own <title>. og.png is a committed
  * 1200x630 screenshot (tools/ogshots.mjs regenerates it).
  */
+/** The SEO/metadata block rendered from the ONE table: description, canonical, og/twitter cards, favicon touches, schema.org VideoGame LD. */
 function headMeta(game, title) {
     const url = `${game.url}/`;
     const desc = game.description ?? `${title} — a free browser arcade game from Left Coast Games.`;
@@ -181,6 +188,7 @@ function headMeta(game, title) {
  * `game` is the games.mjs entry ({ dir, entry }), `fragment` the raw text of
  * <game>/page.html.
  */
+/** Renders deploy/<remote>/index.html: the shared shell around the game's fragment. */
 export function renderPage(game, fragment) {
     const f = parseFragment(game.dir, fragment);
     const scripts = f.scripts.map(s => `<script>\n${s}\n</script>`).join('\n');

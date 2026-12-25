@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * projectmap — the project map generator for the games/<name>/ monorepo.
  * Produces: docs/PROJECT_MAP.md — every source module's 3-line doc header and its documented functions, classes and methods, plus the comment-law verdict (strict: any violation writes nothing and exits 1).
@@ -173,6 +172,7 @@ function renderMap(mods) {
     return out.join('\n');
 }
 
+/** The entry: audit mode writes nothing and exits 1 on any violation; generator mode rewrites docs/PROJECT_MAP.md. */
 function main() {
     const checkMode = process.argv.includes('--check');
     const results = listModules().map((rel) => parseFile(join(ROOT, rel), rel));

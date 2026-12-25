@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * rendprofile — the render-side profiler for Platinum Belt.
+ * Produces: per-phase frame-gap stats at CPU throttle rates, with the renderer type and loaf state hooked.
+ * Consumes: deploy/platinumbelt via playwright chromium + CDP emulation.
+ */
 // Render-side profiler for Platinum Belt (node tools/rendprofile.mjs).
 //
 // Where tools/perf.mjs answers "how do frames look under throttle", this tool
@@ -210,6 +214,7 @@ let traceReport = null;
 // Attach the renderer timing hook (the per-frame JS split itself comes from
 // the rAF wrapper). Best-effort: if the renderer method is missing, render
 // attribution falls back to LoAF.
+/** Installs the in-page hooks: renderer type, RAF frame timing, loaf detection. */
 async function attachHooks() {
     hooks = await page.evaluate(() => {
         const out = { renderHooked: false, rendererType: null, loaf: !window.__loafUnsupported };
@@ -234,6 +239,7 @@ async function attachHooks() {
 // Deterministic heavy flight, identical input script to perf.mjs: aim wiggle
 // (solver churn), sustained fire, pings, thrust bursts. GAMEOVER-aware: on
 // death, restart like a player (SPACE) so long soaks keep flying.
+/** Drives a scripted flight for the given seconds, sampling frame gaps and phase labels. */
 async function runFlight(box, seconds) {
     const end = Date.now() + seconds * 1000;
     let nextPing = Date.now() + 3500;
@@ -326,6 +332,7 @@ const mkStats = arr => {
 // Frame-stat + section-attribution summary for one phase. PLAYING rows are
 // the in-flight target; the section averages come from the loop rows when
 // hooked, else the summary omits them.
+/** Reduces one phase's frame gaps into the rate-normalized stats. */
 function summarize(phase, rate) {
     const playingGaps = phase.frames.filter(f => f[1] === 'PLAYING').map(f => f[0]);
     const stats = mkStats(playingGaps);
@@ -339,6 +346,7 @@ function summarize(phase, rate) {
     return { rate, stats, sections, worst, loaf: phase.loaf.length, gfx: phase.gfx, vitals: phase.vitals, loopAlive: phase.loopAlive, accums: phase.accums };
 }
 
+/** Prints one phase's summary block. */
 function printSummary(s, name) {
     const p = s.stats;
     console.log(`\n== ${name} @ ${s.rate}x ==`);
@@ -359,6 +367,7 @@ function printSummary(s, name) {
 // Fresh game state: reload (init script + hooks re-attach), start the run.
 // Every phase starts here so a mid-flight crash (or an uncaught exception
 // killing the loop) can't bleed into the next phase's numbers.
+/** Resets CPU throttling and reloads the game for a fresh phase. */
 async function freshGame() {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     await page.reload({ waitUntil: 'load', timeout: 30000 });
@@ -384,6 +393,7 @@ async function freshGame() {
 }
 
 // One measurement phase: fresh game, throttle, fly, flush
+/** Runs one named phase: throttle to rate, run the flight, summarize. */
 async function phase(name, rate, seconds, box, shot) {
     await freshGame();
     if (rate !== 1) {

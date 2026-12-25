@@ -1,3 +1,8 @@
+/**
+ * routes — the dev route table shared by every local server (devserver.mjs via serve.sh, and hub-devkit/serve.mjs).
+ * Produces: the hubPath -> deploy-folder aliases (/lunp/ /cola/ /pdef/ /phix/ ...) read from the staged hub build, so the overlay iframe src is identical dev and live.
+ * Consumes: deploy/hub/system.js (BODIES[].hubPath -> dir) and tools/games.mjs remoteOf (perilune ships as lunarpatrol).
+ */
 // routes.mjs — the dev route table shared by every local server
 // (tools/devserver.mjs via serve.sh, and hub-devkit/serve.mjs). The hub's
 // overlay opens games at their hubPath (/lunp/ /cola/ /pdef/ /phix/ —

@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * depositest — T1 acceptance for the claims system (Sortie M3b).
+ * Produces: verdicts over regolith/deposits.js — the pure claim generation across the 3a band.
+ * Consumes: the real regolith deposits module, headless.
+ */
 // depositest — T1 acceptance for the claims system (Sortie M3b).
 // Exercises regolith/deposits.js — the pure generation over the 3a band
 // lattice, the world-spec overrides, and the run-state merge:
@@ -22,6 +26,7 @@ const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..', '..', '..');
 
 let failed = 0;
+/** Records a PASS/FAIL line and counts the failures. */
 function check(name, cond, detail = '') {
     console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
     if (!cond) failed++;

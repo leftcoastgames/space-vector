@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * voicetest — names and ship colors as an executable spec (docs/solar_system.md §15).
+ * Produces: contrast verdicts for every name/color pair over the compiled pure module.
+ * Consumes: the compiled pure module (deploy/hub/system.js).
+ */
 // voicetest — names and ship colors as an executable spec
 // (docs/solar_system.md section 15). Runs against the compiled pure module.
 //
@@ -47,6 +51,7 @@ for (let i = 0; i < 200; i++) {
 ok('V2 200 unique draws', dup === null, dup ? `dup ${dup}` : 'no dupes');
 
 // WCAG relative luminance contrast against the hub background #050a10
+/** Relative luminance of a hex color (WCAG). */
 function lum(hex) {
     const c = [1, 3, 5].map((i) => {
         let v = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -54,6 +59,7 @@ function lum(hex) {
     });
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
+/** The WCAG contrast ratio between two hex colors. */
 function contrast(a, b) {
     const l1 = lum(a), l2 = lum(b);
     return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);

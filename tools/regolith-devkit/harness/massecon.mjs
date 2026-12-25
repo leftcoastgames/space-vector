@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * massecon — the fuel-mass economy as an executable spec (Sortie Step 0.3, docs/Regolith_Sortie_Test_Plan.md §3, §5).
+ * Produces: climb/hover/cargo verdicts over the real mass economics, per world and ship.
+ * Consumes: the real regolith lander physics, headless.
+ */
 // massecon — the fuel-mass economy as an executable spec (Step 0.3 of the
 // Sortie testable path, docs/Regolith_Sortie_Test_Plan.md §3, §5).
 //
@@ -63,6 +67,7 @@ const accelPx = (thrustN, massKg) => (thrustN / massKg) * UNITS.PX_PER_M; // px/
 
 // Climb sim: full throttle from rest at touchdown altitude, no gravity losses
 // beyond the constant field. Returns reach + margins. dt = 1/60.
+/** Simulates a vertical climb with the given fuel and cargo, integrating at 60 Hz. */
 function climbSim(fuelKg, cargoKg, world = WORLD_MOON, ship = SHIP_LAUNCH) {
     const dt = 1 / 60;
     const burn = mdot(ship.mainThrustN, ship.mainIspS);
@@ -87,6 +92,7 @@ function climbSim(fuelKg, cargoKg, world = WORLD_MOON, ship = SHIP_LAUNCH) {
 }
 
 // Max cargo that still banks, for a given fuel load (binary search on reach).
+/** The largest cargo that still reaches orbit with the given fuel. */
 function maxCargo(fuelKg, world = WORLD_MOON, ship = SHIP_LAUNCH) {
     const hold = ship.holdCapacityKg;
     if (!climbSim(fuelKg, 0, world, ship).reached) return 0;
@@ -100,6 +106,7 @@ function maxCargo(fuelKg, world = WORLD_MOON, ship = SHIP_LAUNCH) {
 }
 
 // Hover endurance at a given fuel load (throttle = g/a, constant mass approx).
+/** The hover supply the ship burns at the given fuel load. */
 function hoverS(fuelKg, ship = SHIP_LAUNCH, world = WORLD_MOON) {
     const mass = ship.dryMassKg + fuelKg;
     const throttle = world.gravMs / accelMs(ship.mainThrustN, mass);

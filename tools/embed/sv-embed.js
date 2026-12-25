@@ -1,3 +1,8 @@
+/**
+ * sv-embed.js — the Solar System game embed contract, v7.1 (docs/solar-system.md §11.1).
+ * Produces: the page-declared geometry/pad/HUD layout, the pause + settings menu, the audio registry, system buttons and mode handling — identical standalone and hub-hosted.
+ * Consumes: the page's data-sv-* markup declarations, postMessage from the hub, and localStorage for the persisted knobs.
+ */
 // sv-embed.js — the Solar System game embed contract, v7.1 (docs/solar_system.md §11.1).
 // Stamped verbatim into every game deploy AND the hub by tools/build.mjs (the
 // copies must stay byte-identical); a page includes it from <head>:

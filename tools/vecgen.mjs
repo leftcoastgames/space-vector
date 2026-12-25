@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * vecgen — BTR-80A line-art SVGs -> deploy/lunarpatrol/bodyshape.js (the compiled perilune/bodyshape.ts output; the typed copy is the source of truth).
+ * Produces: normalized point arrays (hull, arches, details, lines, wheels, turret) for Phaser Graphics fillPoints/lineBetween, plus the parse/model/simplify stage reports.
+ * Consumes: the master SVGs (FILES.body/turret/wheels); pure Node, zero dependencies.
+ */
 // vecgen.mjs — BTR-80A line-art SVGs -> deploy/lunarpatrol/bodyshape.js
 // (the compiled output of perilune/bodyshape.ts, whose typed copy is the
 // source of truth; the build's next run produces the identical file)
@@ -82,6 +86,7 @@ for (const [k, f] of Object.entries(FILES)) {
 const NUMRE = /[+-]?(?:\d*\.\d+|\d+\.?)(?:[eE][+-]?\d+)?/;
 const isNum = (t) => t !== undefined && NUMRE.test(t);
 
+/** Tokenizes an SVG path's data string into normalized point loops. */
 function parsePathData(d, tag) {
     const tok = d.match(/[MmLlHhVvCcSsQqTtZz]|[+-]?(?:\d*\.\d+|\d+\.?)(?:[eE][+-]?\d+)?/g) || [];
     const loops = [];
@@ -175,6 +180,7 @@ function parsePathData(d, tag) {
 }
 
 // ---------- svg element walker ----------
+/** One attribute value out of a tag's attribute text. */
 function attrVal(attrs, name) {
     const m = attrs.match(new RegExp('\\b' + name + '\\s*=\\s*"([^"]*)"'));
     return m ? m[1] : null;
@@ -182,6 +188,7 @@ function attrVal(attrs, name) {
 
 // document-order walk of <path>/<circle> leaves, tracking the innermost group
 // id; also collects <g> data-cx/cy/r attributes (wheel groups carry them).
+/** Walks the SVG, collecting per-id elements and the wheel groups' data. */
 function walkElements(text) {
     const els = [];
     const gdata = {};
@@ -223,6 +230,7 @@ function walkElements(text) {
 }
 
 // ---------- geometry ----------
+/** Closes, dedupes and validates parsed loops; drops degenerates with a warning. */
 function cleanLoops(raw, tag) {
     const out = [];
     let unclosed = 0, degenerate = 0;
@@ -242,6 +250,7 @@ function cleanLoops(raw, tag) {
     return out;
 }
 // for stroke lines: open 2-point paths are valid, keep them, warn less
+/** The open-path variant: keeps valid 2-point stroke lines, warns less. */
 function cleanOpenLoops(raw) {
     const out = [];
     for (const lp of raw) {
@@ -271,6 +280,7 @@ const bboxOf = (pts) => {
     return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
 };
 const fmt = (n) => (Math.round(n * 100) / 100).toString();
+/** A regular n-gon's points (wheels and round shapes). */
 function ngon(cx, cy, r, segs) {
     const pts = [];
     for (let i = 0; i < segs; i++) {
@@ -279,6 +289,7 @@ function ngon(cx, cy, r, segs) {
     }
     return { pts, closed: true };
 }
+/** The polyline's total length. */
 function polyLen(pts) {
     let L = 0;
     for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
@@ -287,6 +298,7 @@ function polyLen(pts) {
 }
 
 // ---------- loaders (id-driven) ----------
+/** Extracts the hull, arches, details and line layers by element id. */
 function loadBody(text) {
     const { els } = walkElements(text);
     const model = { hull: [], arches: [], details: [], lines: [] };
@@ -322,6 +334,7 @@ function loadBody(text) {
     return model;
 }
 
+/** Extracts the turret model: body, details, lines, pivot and ring. */
 function loadTurret(text) {
     const { els } = walkElements(text);
     const model = { body: [], details: [], lines: [], pivot: null, ring: null };
@@ -353,6 +366,7 @@ function loadTurret(text) {
     return model;
 }
 
+/** Extracts the wheel groups (the <g data-cx/cy/r> sets). */
 function loadWheels(text) {
     const { els, gdata } = walkElements(text);
     const groups = {};
@@ -374,6 +388,7 @@ function loadWheels(text) {
     return out;
 }
 
+/** Loads body + turret + wheels from the FILES SVGs into one model. */
 function loadAll() {
     const body = loadBody(readFileSync(FILES.body, 'utf8'));
     const turret = loadTurret(readFileSync(FILES.turret, 'utf8'));
@@ -394,6 +409,7 @@ function loadAll() {
 }
 
 // ---------- ASCII preview ----------
+/** Renders the model as an ASCII preview grid for the stage reports. */
 function rasterAscii(model, cols) {
     const hull = model.body.hull[0];
     const hullBB = bboxOf(hull.pts);
@@ -470,6 +486,7 @@ function rasterAscii(model, cols) {
 }
 
 // ---------- stage 1: parse report ----------
+/** Prints the stage-1 parse report (counts, bounds, warnings). */
 function stage1(model) {
     console.log('== vecgen stage 1 :: parse ==');
     const hull = model.body.hull[0];
@@ -492,6 +509,7 @@ function stage1(model) {
 }
 
 // ---------- stage 2: model report + ASCII checkpoint ----------
+/** Prints the stage-2 model report with the ASCII checkpoint. */
 function stage2(model) {
     console.log('== vecgen stage 2 :: model ==');
     const hull = model.body.hull[0];
@@ -536,6 +554,7 @@ function stage2(model) {
 }
 
 // ---------- simplification ----------
+/** Douglas-Peucker point reduction for open polylines. */
 function dp(pts, eps) {
     if (pts.length <= 2) return pts.slice();
     const keep = new Uint8Array(pts.length);
@@ -560,6 +579,7 @@ function dp(pts, eps) {
     return o;
 }
 // closed-loop DP: split at the two horizontally extreme points, DP each half
+/** Closed-loop DP: splits at the two extreme points, reduces each half. */
 function simplifyLoop(pts, eps) {
     let i0 = 0;
     for (let i = 1; i < pts.length; i++) if (pts[i].x < pts[i0].x) i0 = i;
@@ -576,6 +596,7 @@ function simplifyLoop(pts, eps) {
 }
 
 
+/** Simplifies every model loop to the sprite-pixel tolerance. */
 function simplifyAll(model) {
     const hull = model.body.hull[0];
     const scale = bboxOf(hull.pts).w / width;    // art px per sprite px
@@ -663,6 +684,7 @@ function simplifyAll(model) {
 }
 
 // ---------- stage 4: normalize + emit ----------
+/** Emits one export const array of point loops. */
 function emitLoops(name, loops, tags) {
     let t = `export const ${name} = [\n`;
     loops.forEach((pts, i) => {
@@ -672,6 +694,7 @@ function emitLoops(name, loops, tags) {
     });
     return t + '];\n';
 }
+/** Emits one export const array of tagged (closed-flag) loops. */
 function emitTagged(name, entries, withClosed) {
     let t = `export const ${name} = [\n`;
     for (const e of entries) {
@@ -684,6 +707,7 @@ function emitTagged(name, entries, withClosed) {
     return t + '];\n';
 }
 
+/** Mirrors, normalizes and writes the final bodyshape.js output. */
 function normalizeEmit(model, sim) {
     // mirror in art space first (about the hull bbox center x)
     const ab = bboxOf(model.body.hull[0].pts);

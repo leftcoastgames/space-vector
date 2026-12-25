@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * a11ygate — the accessibility gate (#11): axe-core over every deployed page.
  * Produces: an axe verdict per page (hub, list, the six games), the Tier-1/2 announce invariants (canvas named, the svAnnounce contract, a live region, a fatal alert) and a strict pass/fail — zero serious/critical violations, no viewport zoom lock, every page booted.

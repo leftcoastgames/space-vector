@@ -1,4 +1,8 @@
-#!/usr/bin/env node
+/**
+ * pgmleaktest — the PGM-leak regression test.
+ * Produces: the invariants that keep the stuck-ORE counter and ghost-rock bug dead, driven through the real modules.
+ * Consumes: the real platinumbelt sim modules (bodies/bullets/physics) with Phaser and rendering stubbed; headless.
+ */
 // PGM-leak regression test (node tools/pgmleaktest.mjs).
 // Reproduces the bug chain behind the stuck ORE counter and the ghost rocks,
 // then asserts the invariants that keep it dead. Drives the real modules
@@ -67,6 +71,7 @@ const tex = {
         };
     }
 };
+/** A minimal scene stub (800px world, empty bodies/gravel/bullets) that the real sim modules accept. */
 function makeScene() {
     const scene = {
         W: 800,
@@ -88,6 +93,7 @@ function makeScene() {
 
 // static round rock (R28 disc) with a buried 3x2 platinum vein on the ship's
 // aim line, ~8 cells behind the near face
+/** A 60x60 vein rock at (x, y) — the ore body the leak scenario erodes. */
 function makeVeinRock(scene, x, y) {
     const body = new RigidBody(scene, 60, 60, x, y);
     for (let gy = 0; gy < 60; gy++)
@@ -109,6 +115,7 @@ function makeVeinRock(scene, x, y) {
     return { body, vein };
 }
 
+/** Counts undestroyed PGM motes — the leak verdict asserts the count lands back at zero. */
 function countLivePgms(scene) {
     let live = 0;
     for (const b of scene.bodies) {
