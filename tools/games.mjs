@@ -49,6 +49,9 @@ export const GAMES = [
 /** Where a standalone game's QUIT (pause menu) returns to — the hub front door. */
 export const HUB_URL = 'https://dunaway.io/';
 
+/** Where every game's source lives — the pause menus and the hub link it (the GitHub loop, #22). */
+export const REPO_URL = 'https://github.com/leftcoastgames/space-vector';
+
 /** The server folder name (and deploy/ subfolder) for a game's source dir
  *  — the hub's BODIES carry the short dir ('pointdefense'), the table the
  *  games/-prefixed one; both forms resolve. */

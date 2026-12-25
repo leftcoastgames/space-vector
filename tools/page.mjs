@@ -24,7 +24,7 @@
 // The shell appends the loading overlay, the #fatal[data-sv-fatal] panel, the
 // shared inline script and the module entry tag. The build rejects a fragment
 // that still hand-rolls any of those.
-import { HUB_URL } from './games.mjs';
+import { HUB_URL, REPO_URL } from './games.mjs';
 
 const SHELL_CSS = `  html, body { margin: 0; padding: 0; height: 100%; background: var(--sv-bg, #050a10);
                overflow: hidden; font-family: 'Courier New', Courier, monospace; }
@@ -208,7 +208,7 @@ ${f.styles ? `<style>\n${f.styles}\n</style>\n` : ''}<script src="sv-embed.js"><
      (build.mjs adds the modulepreload links for the whole graph) -->
 <script type="module" src="${game.entry}"></script>
 </head>
-<body ${f.attrs} data-sv-pauseable data-sv-home="${HUB_URL}">
+<body ${f.attrs} data-sv-pauseable data-sv-home="${HUB_URL}" data-sv-source="${REPO_URL}/tree/main/${game.dir}">
 <main>
 <h1 class="sv-vh">${f.title} — Left Coast Games</h1>
 ${f.markup}
