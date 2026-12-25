@@ -1,10 +1,16 @@
 # space-vector
 
-Status: shipped · the live arcade — v1.0.0 declares the hub–game contract stable
-
 Development home for the free web arcade — and the future unified
 SPACE_VECTOR, a single game built from these arcade cabinets
 (see `docs/space-vector-design-doc.md` for the design bible).
+
+**Play:** <https://dunaway.io> — the SOLAR SYSTEM hub links every cabinet.
+
+![The SOLAR SYSTEM hub, where every cabinet is one dock away](docs/assets/hero.png)
+
+[![Documentation Status](https://readthedocs.org/projects/space-vector/badge/?version=latest)](https://space-vector.readthedocs.io/en/latest/)
+
+Status: shipped · the live arcade — v1.0.0 declares the hub–game contract stable
 
 ## The games
 
@@ -22,6 +28,19 @@ SPACE_VECTOR, a single game built from these arcade cabinets
 "Live, unlisted" = deployed at its public URL but not on the landing page yet.
 Tiles are added one at a time as games get code-locked: uncomment its cell in
 `site/index.html`, then `./deploy.sh site`.
+
+## Screens
+
+The hub and the cabinets with public builds (Hive Strike and Regolith are
+code-locked and have no public captures yet):
+
+| The hub | Phix | Point Defense |
+|:---|:---|:---|
+| ![The hub](docs/assets/screens/hub.png) | ![Phix](docs/assets/screens/phix.png) | ![Point Defense](docs/assets/screens/pointdefense.png) |
+
+| PeriLune | Platinum Belt | Numero |
+|:---|:---|:---|
+| ![PeriLune](docs/assets/screens/perilune.png) | ![Platinum Belt](docs/assets/screens/platinumbelt.png) | ![Numero](docs/assets/screens/numero.png) |
 
 ## Quick start
 
