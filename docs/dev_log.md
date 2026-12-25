@@ -2,6 +2,32 @@
 
 Append-only. Dated entries: what changed and why — evidence, not law.
 
+## 2026-12-24 — v1.1.0, the gates complete + the source loop (#44)
+
+- **Every gate family is ON.** credits (#13 — the ledger names the Opus
+  re-encode beside the MP3; the vendored attribution checker refreshed
+  from standards) and tests (#15 — stdtest rides the tools package,
+  pb:simtrace runs after the build) join map/comments/a11y. The manifest
+  reads five `on`s; the stubs are gone.
+- **The CI-safety fixes the stubs were hiding**: the hub's short-dir
+  route aliases 404ed every non-phix game on local servers (remoteOf
+  now takes both dir shapes — the hub overlay works again), the
+  standardization harness wedged its GPU process across sequential
+  boots (a fresh browser + context per case), a killed run orphaned the
+  devserver (exit hooks in stdtest and a11ygate), and boot failures now
+  dump the fatal text instead of a bare timeout.
+- **The universal comment-law audit (#25)**: 157 findings across 50
+  tracked scripts cleared — every module wears the 3-line header, every
+  function its one-liner, deploy.sh's prose runs collapsed. Enforcement
+  stays with the conformance job.
+- **The source loop (#22)**: the embed contract v7.2 — `data-sv-source`
+  puts a SRC row in every pause menu (rendered pages via the ONE table,
+  the hub via its own declaration), the hub's ESC menu links the
+  profile, and the repo homepage points back at the arcade. a11ygate
+  asserts the row on every page.
+- **Tag**: v1.1.0 on main; release.yml gates, builds, ships, purges and
+  verifies.
+
 ## 2026-12-24 — v1.0.0, the arcade's contract release (#38)
 
 - **The declaration:** the arcade is this repo's product — `class:

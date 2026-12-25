@@ -20,10 +20,17 @@ standardized map) → feature issues (the atoms) → a feature branch
       loading, every canvas is named, the hub menu/dialog are AT-real,
       the `svAnnounce` live-region contract is wired through all seven
       scenes, and the a11y gate asserts the invariants
+- [x] v1.0.0 (#38): the arcade declared — the hub–game contract is
+      stable; the unified game is a separate product with its own line
+- [x] v1.1.0 (#44): every gate family on — credits (#13), tests (#15),
+      the universal comment-law audit (#25), the source loop (#22)
 
 ## Next
 
-- [ ] the tests gate (#15): hand-roll or re-scope the stub
+- [ ] the README/docs-site pass (#19/#21): the hero law (play link up
+      top, the capture under docs/assets/), the NUMERO row's facts, the
+      docs site (.readthedocs.yaml + mkdocs.yml) — which also settles
+      the advisory readthedocs PR check
 
 ## Later
 
