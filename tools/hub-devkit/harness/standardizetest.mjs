@@ -233,10 +233,13 @@ for (const v of VIEWPORTS) {
                     ok(std.barsFixed, `${label}: bars are the standard 96px`, `dims=${JSON.stringify(std.dims)}`);
                 }
                 // button standard: ≤4 characters everywhere; system buttons are
-                // the gamepad button's twin (same cell metrics) while the pad is on
+                // the gamepad button's twin (same cell metrics) while the pad is
+                // on. #hub-about is exempt: ABOUT is the user's authored word
+                // (the authorship law) and the cap is a compactness rule, not a
+                // law on the user's vocabulary.
                 const btn = await page.evaluate(() => {
                     const all = [...document.querySelectorAll('.sv-tbtn, .sv-sbtn')];
-                    const long = all.filter((b) => (b.textContent || '').trim().length > 4)
+                    const long = all.filter((b) => (b.textContent || '').trim().length > 4 && b.id !== 'hub-about')
                         .map((b) => (b.dataset.id || b.id || b.textContent) + ':' + (b.textContent || '').trim());
                     const pad0 = [...document.querySelectorAll('#sv-btns .sv-tbtn')].find((b) => b.offsetHeight > 0);
                     const sys0 = [...document.querySelectorAll('#sv-sysbtns :is(button, a)')].find((b) => b.offsetHeight > 0);
@@ -360,11 +363,12 @@ for (const v of VIEWPORTS) {
                     if (padOn) ok(hubRows.soiRows >= 2 && hubRows.soiH >= 24, `${label}: SOI name and speed on separate rows`, `rows=${hubRows.soiRows} h=${hubRows.soiH}`);
                     else ok(hubRows.soiRows >= 2 && hubRows.soiH < 22, `${label}: SOI pieces flow inline in the letterbox`, `rows=${hubRows.soiRows} h=${hubRows.soiH}`);
                 }
-                // hub-side: labels ≤4, system cells == pad cells, the SYSTEM
+                // hub-side: labels ≤4 (#hub-about exempt: the user's authored
+                // word), system cells == pad cells, the SYSTEM
                 // rows are plain (no chips), title hidden, RUNNING said once
                 const hub = await page.evaluate(() => {
                     const all = [...document.querySelectorAll('.sv-tbtn, .sv-sbtn')];
-                    const long = all.filter((b) => (b.textContent || '').trim().length > 4)
+                    const long = all.filter((b) => (b.textContent || '').trim().length > 4 && b.id !== 'hub-about')
                         .map((b) => (b.dataset.id || b.id || b.textContent) + ':' + (b.textContent || '').trim());
                     const pad0 = [...document.querySelectorAll('#sv-btns .sv-tbtn')].find((b) => b.offsetHeight > 0);
                     const sys0 = [...document.querySelectorAll('#sv-sysbtns :is(button, a)')].find((b) => b.offsetHeight > 0);
