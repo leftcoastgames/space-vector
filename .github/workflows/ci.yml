@@ -11,7 +11,7 @@ on:
 jobs:
   check:
     name: check
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'self-hosted' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -30,9 +30,15 @@ jobs:
 
   secrets:
     uses: leftcoastgames/standards/.github/workflows/secrets-scan.yml@main
+    with:
+      runner: ${{ github.event_name == 'push' && 'self-hosted' || 'ubuntu-latest' }}
+
 
   standards:
     uses: leftcoastgames/standards/.github/workflows/standards-check.yml@main
+    with:
+      runner: ${{ github.event_name == 'push' && 'self-hosted' || 'ubuntu-latest' }}
+
 
   flow:
     uses: leftcoastgames/standards/.github/workflows/flow-check.yml@main
