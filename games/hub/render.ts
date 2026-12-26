@@ -3,7 +3,7 @@
  * Produces: the color/lerp helpers, the rocky/gas geometry generators, the station and body draw passes, the baked sprites, the DOM minimap, the ship's hull/plumes and the trajectory prediction.
  * Consumes: system's BODIES/state (positions, palettes, the ship pose), Phaser Graphics/Images, the customization state.
  */
-// Solar System hub — rendering. Deterministic vector generators (rocky and
+// Solar System hub: rendering. Deterministic vector generators (rocky and
 // gas-giant planets seeded per body), the sun, orbit paths, the ship, ghost
 // ships with trails, gravity wells, the ping sweep and scale-free labels.
 // Zero assets: everything is Graphics primitives, same seed → same planet
@@ -37,7 +37,7 @@ function darken(rgb: number, keep: number): number {
 
 // ------------------------------------------------------ ping shimmer ---
 // Platinum Belt's ping vocabulary: the ring sweeps, and whatever it passes
-// gets its OWN LINES lit — bright at the hit, decaying over PING_FLASH, with
+// gets its OWN LINES lit: bright at the hit, decaying over PING_FLASH, with
 // a fast flutter on top (the shimmer). Strokes lerp toward the body's accent
 // and gain a hair of width; fills stay put, so it reads as the object's
 // lines lighting up, not a wash over the sprite. drawBody sets
@@ -183,7 +183,7 @@ function drawRocky(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy:
     // bright accent stays reserved for rims and highlights
     const base = darken(colorNum(b.colors[0]), 0.42);
     const accent = colorNum(b.colors[1]);
-    // limb: noise-displaced silhouette — ±1.5% now, so the body reads as a
+    // limb: noise-displaced silhouette: ±1.5% now, so the body reads as a
     // true circle with texture instead of a lumpy blob (docs §10)
     const pts: Phaser.Types.Math.Vector2Like[] = [];
     for (let i = 0; i < 36; i++) {
@@ -201,7 +201,7 @@ function drawRocky(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy:
         gfx.fillEllipse(px, py, m.rx * 2 * b.r, m.ry * 2 * b.r);
     }
     // craters: dark floor + bright accent rim on the sun-facing side; drawn
-    // fully on the disc (draw-time clamp — the seeded data is untouched)
+    // fully on the disc (draw-time clamp: the seeded data is untouched)
     const sunAng = Math.atan2(-cy, -cx);   // toward the sun at the origin
     for (const c of g.craters) {
         const cd = Math.min(c.d, 0.94 - c.r);
@@ -234,7 +234,7 @@ function drawRocky(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy:
 function drawGas(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number, g: GasGeom): void {
     const r = b.r;
     // base disc: a full circle even where no band reaches (poles of a short
-    // band run) — the old generator drew translucent slivers over bare space
+    // band run): the old generator drew translucent slivers over bare space
     gfx.fillStyle(lerpColor(b.colors[0], b.colors[1], 0.3), 1);
     gfx.fillCircle(cx, cy, r);
     const SAMPLES = 48;
@@ -297,7 +297,7 @@ function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
     const dark = darken(colorNum(b.colors[0]), 0.3);
     const r = b.r;
     // TIDAL LOCK: `rot` is the station's lock angle (live: theta0 + omega*t +
-    // 1.5pi; bake: 0) — one face (the dock eye) stays pointed at the parent
+    // 1.5pi; bake: 0): one face (the dock eye) stays pointed at the parent
     // planet, exactly like a real station keeping its orientation relative
     // to its orbit.
     const at = (lx: number, ly: number): { x: number; y: number } => ({
@@ -419,7 +419,7 @@ function drawCustomStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
         const p = at(gx * r, gy * r);
         gfx.fillCircle(p.x, p.y, 1.5);
     }
-    // the dock eye: on the hex core's top vertex — attached
+    // the dock eye: on the hex core's top vertex: attached
     const eye = at(0, -0.34 * r);
     gfx.fillStyle(accent, 1);
     gfx.fillCircle(eye.x, eye.y, r * 0.1);
@@ -473,7 +473,7 @@ function drawNumeroStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: num
 /** Draws a station by body (custom or NUMERO), with its beacon pulse. */
 function drawStation(gfx: Phaser.GameObjects.Graphics, b: BodyDef, cx: number, cy: number, t: number): void {
     // the lock angle: theta0 + omega*t, plus the custom art's fixed 1.5 pi
-    // face offset (numero's art has none — its row points radially)
+    // face offset (numero's art has none: its row points radially)
     const rot = b.theta0 + b.omega * t + (b.id === 'numero' ? 0 : Math.PI * 1.5);
     if (b.id === 'numero') drawNumeroStation(gfx, b, cx, cy, rot);
     else drawCustomStation(gfx, b, cx, cy, rot);
@@ -535,7 +535,7 @@ export function bakeBody(scene: Phaser.Scene, b: BodyDef, key: string): BodyArt 
 }
 
 /** Draw one body at its UTC position; returns that position. The belt is a
- * place, not a drawable body — its rocks render separately (drawBelt).
+ * place, not a drawable body: its rocks render separately (drawBelt).
  * `flash` is ping-shimmer seconds (PING_FLASH at the hit, decaying to 0) —
  * the body draws through the Graphics path so its own lines shimmer. */
 /** The per-frame body pass: sprite placement plus the SOI/label overlays; returns the body's screen position. */
@@ -784,12 +784,12 @@ export function drawStarfield(
 
 // --------------------------------------------------------- baked belt ---
 // The belt drew ~260 jagged polygons + 500 alpha-pulsing motes as
-// tessellated Graphics commands every frame (plan §4.2.4) — now shape
+// tessellated Graphics commands every frame (plan §4.2.4): now shape
 // sprites with their Kepler parameters precomputed; per frame they only
 // rotate, cull and place. (Star tiles were tried and REVERTED: 12 fully
 // tiled 1024 px quads pushed ~12 Mpx of transparent blend per frame into
-// the GPU process — invisible to the phase timers but paid by the
-// presentation — so the starfield stays per-star Graphics circles, whose
+// the GPU process: invisible to the phase timers but paid by the
+// presentation: so the starfield stays per-star Graphics circles, whose
 // total rasterized area is ~1000 px.)
 
 const BELT_SHAPES = 6;
@@ -895,7 +895,7 @@ export function drawBeltSprites(h: BeltHandle, view: Phaser.Geom.Rectangle, t: n
 // -------------------------------------------- platinumbelt ship kit ---
 // The hull, the barrel pips, the four RCS ports and the engine plume are
 // platinumbelt's ship, verbatim (bodies.js SHIP_PTS is the canonical table)
-// — same geometry, same discrete 80 ms flicker, same colors. The hub ship
+//: same geometry, same discrete 80 ms flicker, same colors. The hub ship
 // is a cola ship with nowhere to go but places.
 
 const SHIP_PTS = [[12, 0], [-9, -7.5], [-6.75, -3.75], [-6.75, 3.75], [-9, 7.5]];
@@ -1006,7 +1006,7 @@ export function drawTargetBrackets(gfx: Phaser.GameObjects.Graphics, x: number, 
 export function drawPrediction(gfx: Phaser.GameObjects.Graphics, pts: PredDot[], closed: boolean, t: number, view: Phaser.Geom.Rectangle): void {
     const n = pts.length;
     // KERBAL RULE: a path that lives entirely in ONE SOI renders in that
-    // SOI's frame — riding the body — so a circular orbit draws as a circle
+    // SOI's frame: riding the body: so a circular orbit draws as a circle
     // and the primary's own motion is ignored. A path crossing SOI
     // boundaries renders as its true future world line (per-dot frames
     // sliding with different moving bodies was the warp).

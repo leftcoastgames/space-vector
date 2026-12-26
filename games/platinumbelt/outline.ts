@@ -7,13 +7,13 @@
 // each rock's boundary loops are RECORDED ONCE into a dedicated Graphics and
 // afterwards only moved: per-frame cost is a position/rotation write, never
 // command recording, never per-frame allocation. The recorded look is the
-// classic vector style — opaque dark fill per loop (occludes the starfield;
+// classic vector style: opaque dark fill per loop (occludes the starfield;
 // drilled tunnels stay dark) with a pure-white outline stroked as explicit
 // lineBetween segments (the one stroke API confirmed rendering in this
 // Phaser build).
 //
-// Recording happens in the body-local frame — center of mass at the origin,
-// cell centers at integer positions, contour corners at half-integers — the
+// Recording happens in the body-local frame: center of mass at the origin,
+// cell centers at integer positions, contour corners at half-integers: the
 // exact frame l2w() maps to world, so outlines track the sim rigidly through
 // any rotation.
 //
@@ -73,7 +73,7 @@ function _syncOutlines(scene: CollisteroidsScene, rebuildBudget: number): void {
                 rec.recorded = true;
                 rec.flashRestyle = flashing;               // one white re-record when it ends
             }
-            // else: rebuild deferred (budget spent) — retried next frame
+            // else: rebuild deferred (budget spent): retried next frame
         }
     }
     for (const [id, rec] of registry) {                    // sweep vanished bodies

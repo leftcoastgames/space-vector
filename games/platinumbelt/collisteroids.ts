@@ -229,13 +229,13 @@ class CollisteroidsScene extends Phaser.Scene {
 
             // the mouse is the crosshair (Point Defense style); the OS cursor
             // is hidden via CSS on #game-container (version-proof, no Phaser
-            // cursor API — some builds lack input.mouse.disableCursor())
+            // cursor API: some builds lack input.mouse.disableCursor())
             this.hasMouse = false;
             this.crossX = 400;
             this.crossY = 400;
 
             this.spawnField(this.level);
-            this.ship = null;   // no player on the title screen — rocks float, collision damage off
+            this.ship = null;   // no player on the title screen: rocks float, collision damage off
             this.entropyBase = this.entropy01();   // heartbeat tempo re-bases to each level's opening calm
 
             this.titleText = this.add.text(400, 330, 'PLATINUM BELT', { fontFamily: 'Courier New', fontSize: '64px', color: '#00ffcc' }).setOrigin(0.5).setDepth(12);
@@ -362,7 +362,7 @@ class CollisteroidsScene extends Phaser.Scene {
             this.bodies.push(body);
             placed++;
         }
-        // distribute pgm clusters — target-terminated, oreTotal is what actually seeded
+        // distribute pgm clusters: target-terminated, oreTotal is what actually seeded
         const oreTarget = Math.min(10, 4 + Math.floor(wave / 2));
         let seeded = 0, i = 0;
         while (seeded < oreTarget && i < 200 && this.bodies.length > 0) {
@@ -408,11 +408,11 @@ class CollisteroidsScene extends Phaser.Scene {
         this.shipInvuln = 3.5;
     }
 
-    /** Leaves the title screen: the title field IS the fresh field — spawn in and play. */
+    /** Leaves the title screen: the title field IS the fresh field: spawn in and play. */
     startGame(): void {
         if (this.gameState !== 'READY') return;
         // the title field IS the fresh field: rocks floated on the title screen
-        // with collision damage off, so nothing has degraded — spawn in and play
+        // with collision damage off, so nothing has degraded: spawn in and play
         initBullets(this);
         this.gravel = [];
         for (let [, f] of this.flareMap) {
@@ -427,7 +427,7 @@ class CollisteroidsScene extends Phaser.Scene {
         this.shipInvuln = 3.5;
         this.snd.resume();
         this.banner('WAVE ' + this.level);
-        window.svAnnounce?.(`Sector ${this.level} — split rocks along the fault lines, liberate the platinum.`);   // a11y #27
+        window.svAnnounce?.(`Sector ${this.level}: split rocks along the fault lines, liberate the platinum.`);   // a11y #27
         if (this.level === 1) this.showCtlGlyphs();
     }
 
@@ -483,7 +483,7 @@ class CollisteroidsScene extends Phaser.Scene {
                 this.refreshHUD();
                 this.gameOverText.setVisible(true);
                 this.restartText.setVisible(true);
-                window.svAnnounce?.(`Game over — final score ${this.score}.`);   // a11y #27
+                window.svAnnounce?.(`Game over: final score ${this.score}.`);   // a11y #27
             }
         });
     }
@@ -830,7 +830,7 @@ class CollisteroidsScene extends Phaser.Scene {
         this.solverText.setVisible(false);
         // touch players get the solver too: the prediction returns null unless
         // the nose ray actually hits a rock, so it shows exactly when the ship
-        // is oriented towards an asteroid — mouse or not
+        // is oriented towards an asteroid: mouse or not
         if (this.gameState !== 'PLAYING') return;
         if (!this.ship || this.ship.destroyed) return;
         const fx = Math.cos(this.ship.angle), fy = Math.sin(this.ship.angle);
@@ -853,7 +853,7 @@ class CollisteroidsScene extends Phaser.Scene {
             g.fillStyle(0xff3020, a);
             for (let d = 12; d <= 1000; d += 12) {
                 // the torus periods: x wraps at WORLD, y at WORLD_Y (the field
-                // is 4:3 — the old `% W` on y marched chevrons off the map)
+                // is 4:3: the old `% W` on y marched chevrons off the map)
                 let px = (b.x + dx * d) % WORLD, py = (b.y + dy * d) % WORLD_Y;
                 if (px < 0) px += WORLD;
                 if (py < 0) py += WORLD_Y;

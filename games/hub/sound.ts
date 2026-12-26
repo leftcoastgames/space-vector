@@ -1,6 +1,6 @@
 /**
  * sound — the hub's procedural audio.
- * Produces: HubSound — the ping/dock blips, the engine hum and RCS hiss loops, ducking and the overlay handoff.
+ * Produces: HubSound: the ping/dock blips, the engine hum and RCS hiss loops, ducking and the overlay handoff.
  * Consumes: the sv-core audio graph (create/resume), the ship's spool/thruster telemetry.
  */
 // The radar ping is platinumbelt's,

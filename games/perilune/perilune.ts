@@ -205,7 +205,7 @@ export class PeriluneScene extends Phaser.Scene {
             }
             assetError(file);
         });
-        // nothing to preload (the zero-asset discipline) — the music fetches
+        // nothing to preload (the zero-asset discipline): the music fetches
         // on the first start gesture (loadMusic)
     }
 
@@ -352,7 +352,7 @@ export class PeriluneScene extends Phaser.Scene {
                 }
             });
             this.input.on('pointerup', (p: Phaser.Input.Pointer): void => {
-                // Phaser routes touchcancel through here with wasCanceled — a
+                // Phaser routes touchcancel through here with wasCanceled: a
                 // cancelled finger cleans up but never fires
                 const rec = this.touches.get(p.id);
                 this.touches.delete(p.id);
@@ -387,7 +387,7 @@ export class PeriluneScene extends Phaser.Scene {
             }).setOrigin(0.5).setDepth(20);
             this.tweens.add({ targets: this.promptText, alpha: 0.3, duration: 700, yoyo: true, repeat: -1 });
             this.creditText = this.add.text(W / 2, H - 14,
-                'MUSIC: LUNAR JOYRIDE — FOXSYNERGY · CC-BY 3.0 · OPENGAMEART.ORG/CONTENT/LUNAR-JOYRIDE-8-BIT', {
+                'MUSIC: LUNAR JOYRIDE: FOXSYNERGY · CC-BY 3.0 · OPENGAMEART.ORG/CONTENT/LUNAR-JOYRIDE-8-BIT', {
                 fontFamily: 'Courier New', fontSize: '9px', color: '#3a5a5a'
             }).setOrigin(0.5).setDepth(20);
             this.waveText = this.add.text(W / 2, 120, '', {
@@ -476,12 +476,12 @@ export class PeriluneScene extends Phaser.Scene {
         this.load.audio('music', ['lunar-joyride.ogg', 'lunar-joyride.mp3']);
         this.load.once(Phaser.Loader.Events.COMPLETE, (): void => {
             // the wave may already be over (or the scene shut down) while the
-            // track fetched — only a live session gets music
+            // track fetched: only a live session gets music
             if (this.gameState !== 'PLAYING' || this.music) return;
             try {
                 this.music = this.sound.add('music', { loop: true, volume: this.musicVol || 0.3 });
                 if (!this.music.isPlaying) this.music.play();
-            } catch (e) { /* audio unavailable — play silent */ }
+            } catch (e) { /* audio unavailable: play silent */ }
         });
         this.load.start();
     }
@@ -559,7 +559,7 @@ export class PeriluneScene extends Phaser.Scene {
 
     /** The frame's drive intent: arrows / WASD / the touch drag gesture. */
     getInput(): DriveInput {
-        // the tap-and-drag gesture (pointermove below) drives too — the
+        // the tap-and-drag gesture (pointermove below) drives too: the
         // shared-pad commit dropped these two ORs and touch driving went dead
         return {
             left: this.cursors.left.isDown || this.keys.A.isDown || window.touchInput.left,
@@ -760,7 +760,7 @@ export class PeriluneScene extends Phaser.Scene {
         let l = this.lander;
         this.lives--;
         this.soundManager.playDeath();
-        window.svAnnounce?.('Rover wrecked.');   // a11y #27
+        window.svAnnounce?.('Wrecked!');   // a11y #27
         this.cameras.main.shake(150, 0.006);
         if (l) {
             for (let i = 0; i < 4; i++) {
@@ -782,7 +782,6 @@ export class PeriluneScene extends Phaser.Scene {
             this.escort = null;
             this.cooldowns = [this.cooldowns[0]];
             this.floatText('REAR LANDER PROMOTED', this.lander.screenX(), this.lander.wy - 105, '#00ffcc', 14);
-            window.svAnnounce?.('Rear lander promoted.');   // a11y #27
             return;
         }
 
@@ -845,7 +844,6 @@ export class PeriluneScene extends Phaser.Scene {
                 this.escort = new Escort(this, this.lander);
                 this.cooldowns = [this.cooldowns[0], 0];
                 this.floatText('DOUBLE LANDER!', rf.sx, groundY - 150, '#00ffcc', 24);
-                window.svAnnounce?.('Double lander — escort joined.');   // a11y #27
                 this.soundManager.playChain();
             }
         }
@@ -867,7 +865,7 @@ export class PeriluneScene extends Phaser.Scene {
         this.finalText.setText('FINAL SCORE ' + final + '  =  ' + this.score + ' + ' + dist + 'm')
             .setVisible(true);
         this.promptText.setText('CLICK OR TAP TO RESTART').setVisible(true);
-        window.svAnnounce?.(`Game over — final score ${final}: ${this.score} plus ${dist} metres.`);   // a11y #27
+        window.svAnnounce?.(`Game over: final score ${final}: ${this.score} plus ${dist} metres.`);   // a11y #27
         window.updateStats(final, this.hi, Math.max(0, this.lives), Math.max(1, this.wave), dist);
     }
 
@@ -932,7 +930,7 @@ export class PeriluneScene extends Phaser.Scene {
             // Lock brackets on the previewed target (what the click will lock)
             // `as string`: this guard is always true (the 'spot' case returned above); the
             // narrowed literal union no longer contains 'spot', so the compiler rejects the
-            // comparison without widening — the original guard is kept as written.
+            // comparison without widening: the original guard is kept as written.
             if ((target.type as string) !== 'spot') {
                 let tx: number, ty: number;
                 if (target.type === 'bird') { tx = target.bird.x; ty = target.bird.y; }

@@ -151,7 +151,7 @@ const PING_MAXR = 3000;       // metres of rail the ring covers
 const PING_COOLDOWN = 3.5;    // seconds between sweeps
 const FLARE_TIME = 4.0;       // seconds a pinged hostile flares bright
 
-// M2 dive constants (M7: the throat is longer — phases need room to breathe)
+// M2 dive constants (M7: the throat is longer: phases need room to breathe)
 const DIVE_TIME = 4.0;        // seconds in "the throat" (was 2.6)
 const DIVE_SPEED = 420;        // rail speed during the dive (m/s)
 const DIVE_FOCAL = 560;       // tighter lens = FOV punch-in during the dive
@@ -209,7 +209,7 @@ const WEAK_R = 16;          // weak-point hitbox radius (the exposed node)
 
 // dodgeability package (playtest: "impossible to dodge incoming fire").
 // M7: slimmer still + the inbound cue delivers a HIT/MISS verdict.
-const PLAYER_HITBOX = { x: 11, y: 8 };   // was 14x10 — near needle-profile
+const PLAYER_HITBOX = { x: 11, y: 8 };   // was 14x10: near needle-profile
 const INBOUND_CUE = true;    // red mirror-pip grows as plasma closes
 
 // off-rail steer (M7): the player may fly further from the rail center —
@@ -243,7 +243,7 @@ const SHIP_CAP = 4;
 const PERF_ON = typeof location !== 'undefined' && /[?&]perf=1/.test(location.search);
 window.__hitchLog = [];
 // (a module-level `_fps` was declared here once and never read: removed,
-// noUnusedLocals. The HUD fps lives on the scene — see update().)
+// noUnusedLocals. The HUD fps lives on the scene: see update().)
 let _lastNow = 0;
 
 /** The ?perf=1 hitch logger: records frames that gap over 30ms or sim over 15ms. */
@@ -401,7 +401,7 @@ class HiveStrikeScene extends Phaser.Scene {
                 this._spawnT = 0;
                 for (let i = 0; i < 6; i++) this._spawnRock(true);
 
-                // ---- the Hive: pinned to the horizon (M2 fix — it used to
+                // ---- the Hive: pinned to the horizon (M2 fix: it used to
                 // sit at a fixed world z, so the rail flew past it ~24s in;
                 // it now rides ahead of the camera forever, growing slowly
                 // each wave as you close on it)
@@ -456,7 +456,7 @@ class HiveStrikeScene extends Phaser.Scene {
                 this.pylons = [];           // shield pylons ringing the core
                 this.core = null;           // the reactor core (set on entry)
                 this.reactorT = 0;          // seconds in the chamber
-                this.heat = 0;              // 0..HEAT_MAX — the chamber cooks you
+                this.heat = 0;              // 0..HEAT_MAX: the chamber cooks you
                 this._won = false;          // WIN latched (overlay once)
 
                 this.gameState = 'FLYING';
@@ -466,7 +466,7 @@ class HiveStrikeScene extends Phaser.Scene {
                     .setOrigin(0.5).setDepth(12).setAlpha(0);
                 this.bannerSub = this.add.text(W / 2, 250, '', { fontFamily: 'Courier New', fontSize: '14px', color: '#7dffb0', letterSpacing: 2 })
                     .setOrigin(0.5).setDepth(12).setAlpha(0);
-                // hint line: the third banner row — each phase teaches itself
+                // hint line: the third banner row: each phase teaches itself
                 this.hintText = this.add.text(W / 2, 285, '', { fontFamily: 'Courier New', fontSize: '12px', color: '#ffffff', letterSpacing: 1 })
                     .setOrigin(0.5).setDepth(12).setAlpha(0);
 
@@ -475,27 +475,27 @@ class HiveStrikeScene extends Phaser.Scene {
                 // the mechanics (RWR, chevron, ping) while you fight
                 this._hints = {
                     FLYING: [
-                        'RED DIAMOND = ENEMY LOCKING ON — SHOOT IT BEFORE IT FIRES (+50)',
-                        'ARROW AT CENTER = SHOT ALREADY FLYING — DODGE THE WAY IT POINTS',
-                        'R PINGS THE RADAR — HOSTILES FLARE BRIGHT THROUGH THE RING'
+                        'RED DIAMOND = ENEMY LOCKING ON: SHOOT IT BEFORE IT FIRES (+50)',
+                        'ARROW AT CENTER = SHOT ALREADY FLYING: DODGE THE WAY IT POINTS',
+                        'R PINGS THE RADAR: HOSTILES FLARE BRIGHT THROUGH THE RING'
                     ],
                     SURFACE: [
-                        'DESTROY EVERY DRONE LAUNCHER — THE HULL REPEATS UNTIL YOU DO',
-                        'CANNONS DIE IN ONE HIT — A BEAT, THEN THE BLAST',
-                        'TOWERS BREAK ONLY AT THE WEAK SPOT — PING (R) TO LIGHT IT',
-                        'RED DIAMOND = ARMING — KILL THE SHOOTER, INTERRUPT +50',
-                        'GUNSHIPS FLY HEAVY PATROLS — THEIR HOWL GIVES THEM AWAY'
+                        'DESTROY EVERY DRONE LAUNCHER: THE HULL REPEATS UNTIL YOU DO',
+                        'CANNONS DIE IN ONE HIT: A BEAT, THEN THE BLAST',
+                        'TOWERS BREAK ONLY AT THE WEAK SPOT: PING (R) TO LIGHT IT',
+                        'RED DIAMOND = ARMING: KILL THE SHOOTER, INTERRUPT +50',
+                        'GUNSHIPS FLY HEAVY PATROLS: THEIR HOWL GIVES THEM AWAY'
                     ],
                     CANYON: [
                         'SLIDE THE GATES: ALIGN WITH THE OPEN BAND BEFORE IT ARRIVES',
-                        'INTERCEPTORS FLY AT YOU HEAD-ON — HEAR THEM COMING',
-                        'WALL CANNONS DIE IN ONE HIT — A BEAT, THEN THE BLAST',
-                        'RED DIAMOND = ARMING — KILL THE TURRET BEFORE IT FIRES'
+                        'INTERCEPTORS FLY AT YOU HEAD-ON: HEAR THEM COMING',
+                        'WALL CANNONS DIE IN ONE HIT: A BEAT, THEN THE BLAST',
+                        'RED DIAMOND = ARMING: KILL THE TURRET BEFORE IT FIRES'
                     ],
                     REACTOR: [
-                        'PING (R) TO FIND THE CORE WEAK POINT — ONLY IT TAKES DAMAGE',
-                        'DROP THE 6 PYLONS TO COLLAPSE THE SHIELD — INTERRUPT +50',
-                        'THE CHAMBER HEATS UP — KILL THE CORE FAST OR BURN'
+                        'PING (R) TO FIND THE CORE WEAK POINT: ONLY IT TAKES DAMAGE',
+                        'DROP THE 6 PYLONS TO COLLAPSE THE SHIELD: INTERRUPT +50',
+                        'THE CHAMBER HEATS UP: KILL THE CORE FAST OR BURN'
                     ]
                 };
                 this._hintIdx = 0;
@@ -510,7 +510,7 @@ class HiveStrikeScene extends Phaser.Scene {
             this.titleText = this.add.text(W / 2, 240, 'HIVE STRIKE',
                 { fontFamily: 'Courier New', fontSize: '56px', color: '#00ffcc' })
                 .setOrigin(0.5).setDepth(12).setAlpha(0);
-            this.subText = this.add.text(W / 2, 290, 'M8 — WEAK POINTS',
+            this.subText = this.add.text(W / 2, 290, 'M8: WEAK POINTS',
                 { fontFamily: 'Courier New', fontSize: '14px', color: '#7dffb0', letterSpacing: 2 })
                 .setOrigin(0.5).setDepth(12).setAlpha(0);
             this.tweens.add({ targets: [this.titleText, this.subText], alpha: 1, duration: 600, ease: 'Quad.out' });
@@ -526,10 +526,10 @@ class HiveStrikeScene extends Phaser.Scene {
         }
 
         // wave setup: hostile drones now come at the player (wave 1 = 4,
-        // +1 per wave, cap 8), faster bolts each wave — but wave 1 plasma
+        // +1 per wave, cap 8), faster bolts each wave: but wave 1 plasma
         // is slow (260 m/s: dodgeable at distance) and the per-drone fire
         // cadence looser, so the first 30 seconds teach instead of punish.
-        // M7: +1 drone per wave and a higher cap — phases last longer.
+        // M7: +1 drone per wave and a higher cap: phases last longer.
     /** Spawns a wave's closing drones (3+n, cap 8) with wave-scaled plasma speed and shows the banner. */
     _startWave(n: number): void {
             this.wave = n;
@@ -550,7 +550,7 @@ class HiveStrikeScene extends Phaser.Scene {
             this.waveDroneCount = this.drones.length;
             this.droneBoltSpeed = n === 1 ? 260 : 340 + (n - 1) * 24;
             this._showBanner('WAVE ' + n, n > 1 ? 'HOSTILE Drones: ' + this.drones.length : 'PROTECT THE RAIL');
-            window.svAnnounce?.(`Wave ${n} — ${this.drones.length} hostile drones.`);   // a11y #27
+            window.svAnnounce?.(`Wave ${n}: ${this.drones.length} hostile drones.`);   // a11y #27
             this.snd.waveChime();
             // the Hive looms larger as you cut through waves (approach fiction)
             this.hiveScale = this.hiveBaseScale + (n - 1) * 14;
@@ -577,8 +577,8 @@ class HiveStrikeScene extends Phaser.Scene {
             if (this.ships < SHIP_CAP) {
                 this.ships++;
                 this.snd.extraShip();
-                this._showBanner('EXTRA SHIELD', 'ALL 3 SUB-LEVELS CLEARED — SHIELDS: ' + this.ships);
-                window.svAnnounce?.('Extra shield — all three sub-levels cleared.');   // a11y #27
+                this._showBanner('EXTRA SHIELD', 'ALL 3 SUB-LEVELS CLEARED: SHIELDS: ' + this.ships);
+                window.svAnnounce?.('Shields have charged an additional capacitor.');   // a11y #27
             }
         }
     }
@@ -590,7 +590,7 @@ class HiveStrikeScene extends Phaser.Scene {
         this.diveT = DIVE_TIME;
         this.ebolts.length = 0;         // plasma can't chase you into the dive
         this.snd.dive();
-        window.svAnnounce?.('Dive — next engagement ahead.');   // a11y #27
+        window.svAnnounce?.('Pirates detected, shields online.');   // a11y #27
         // wave 5, 10, 15... (every 5th) = the reactor: the run's climax.
         // Lap-aware: after a lap the wave keeps climbing, so wave%5 does
         // the right thing forever (lap 2: waves 6-9 = space+surface mix,
@@ -598,13 +598,13 @@ class HiveStrikeScene extends Phaser.Scene {
         const climax = this.wave > 0 && this.wave % 5 === 0;
         if (climax && from !== 'SURFACE' && from !== 'CANYON' && from !== 'REACTOR') {
             this._divePhase = 'reactor';
-            this._showBanner('DIVE', 'THE REACTOR CHAMBER AWAITS', 'PING (R) INSIDE — THE CORE HAS ONE WEAK POINT');
+            this._showBanner('DIVE', 'THE REACTOR CHAMBER AWAITS', 'PING (R) INSIDE: THE CORE HAS ONE WEAK POINT');
         } else if (this.wave >= 2 && from !== 'SURFACE' && from !== 'CANYON') {
             // coming FROM a space wave: alternate the next surface phase
             this._divePhase = this._lastSurf === 'yard' ? 'canyon' : 'yard';
             this._lastSurf = this._divePhase;
             if (this._divePhase === 'yard') this._showBanner('DIVE', 'THE HULL YARD AHEAD', 'PING (R) LIGHTS EACH TOWER\'S WEAK SPOT');
-            else this._showBanner('DIVE', 'THE COOLING CANYON AHEAD', 'GATES + SPIKES + HEAD-ON FIGHTERS — LISTEN');
+            else this._showBanner('DIVE', 'THE COOLING CANYON AHEAD', 'GATES + SPIKES + HEAD-ON FIGHTERS: LISTEN');
         } else {
             this._divePhase = 'none';   // leaving a surface phase -> space
             this._showBanner('DIVE', 'THE HIVE GROWS AHEAD', 'CLEAR ALL 3 SUB-LEVELS = EXTRA SHIELD');
@@ -614,7 +614,7 @@ class HiveStrikeScene extends Phaser.Scene {
     // ---- the hull yard (M6 rework): an endless generated hull ----
     // The terrain now REPEATS: chunks of deck roll past forever, each
     // spawning fresh defenders, until every DRONE LAUNCHER is dead. A
-    // launcher is a catapult tower — kill them all and the yard ends
+    // launcher is a catapult tower: kill them all and the yard ends
     // (cleared). Mix per chunk: laser pylons, deck turrets (wall-gun
     // model on the surface), and the occasional gunship patrol flying
     // heavy cover. No more length escape: the only way out is through.
@@ -643,14 +643,14 @@ class HiveStrikeScene extends Phaser.Scene {
         this._chunkN = 0;
         // pre-generate the first chunks (the launchers live at the anchors)
         while (this._chunkZ < this.cam.z + 2600) this._spawnYardChunk();
-        this._showBanner('HULL YARD', 'LAUNCHERS: ' + this._launcherTotal + ' — DESTROY THEM ALL',
-            'RED DIAMOND = ARMING — KILL THE SHOOTER BEFORE IT FIRES');
+        this._showBanner('HULL YARD', 'LAUNCHERS: ' + this._launcherTotal + ': DESTROY THEM ALL',
+            'RED DIAMOND = ARMING: KILL THE SHOOTER BEFORE IT FIRES');
         this.snd.waveChime();
     }
 
     // one chunk of generated hull (700m): a launcher every 2nd chunk, plus
     // a mix of laser pylons, a deck turret, and (every GUNSHIP_EVERY) a
-    // gunship patrol. The hull literally repeats under you — the yard
+    // gunship patrol. The hull literally repeats under you: the yard
     // doesn't end until the launchers do.
     /** Generates one 700m hull chunk: a launcher every 2nd, two laser pylons, a deck turret, gunship patrols. */
     _spawnYardChunk(): number {
@@ -661,11 +661,11 @@ class HiveStrikeScene extends Phaser.Scene {
         // every tower carries ONE circular weak spot (M8): a randomized
         // point on its face, revealed by the ping, the only place the
         // armor breaks. Unrevealed = you're shooting blind (a 12m circle
-        // somewhere on a 60m face — the ping is not optional).
+        // somewhere on a 60m face: the ping is not optional).
         const mkWeak = (): Weak => ({ ox: (rng() - 0.5) * 36, oy: TOWER_SCALE * 0.55 + (rng() - 0.5) * 12 });
         let launchers = 0;
         if (n % 2 === 1 || n === 0) {
-            // launcher (catapult): fires scaling drones — the quota target
+            // launcher (catapult): fires scaling drones: the quota target
             this.towers.push({
                 kind: 'cat',
                 model: makeTower('cat', 500 + n * 31 + this.wave * 97),
@@ -718,7 +718,7 @@ class HiveStrikeScene extends Phaser.Scene {
         return launchers;
     }
 
-    // yard exit (M6): there is no length escape anymore — the terrain
+    // yard exit (M6): there is no length escape anymore: the terrain
     // repeats forever. The ONLY way out is destroying every launcher
     // (passed = still alive; the hull just makes more of them).
     /** Pays the yard score, records the sub-level and dives out. */
@@ -743,7 +743,7 @@ class HiveStrikeScene extends Phaser.Scene {
     // 5400m of trench (M7: +50%). The trench demands dodging: vent gates
     // AND roof/floor spike rows AND cross-fences with narrow slots AND pinch
     // narrows. Wall turrets doubled (6+). Head-on interceptors fly down the
-    // trench AT you — evil howl, big silhouette, arm the RWR, fire from the
+    // trench AT you: evil howl, big silhouette, arm the RWR, fire from the
     // front. Length still ends it (the trench is a passage, not a siege) —
     // turrets cleared pays the big bonus.
     /** Enters the trench: pre-places baffles, hazards and 6+ wall turrets, sets the interceptor marks. */
@@ -788,15 +788,15 @@ class HiveStrikeScene extends Phaser.Scene {
         // interceptors: spawned on the fly at fixed rail marks, flying at you
         this._interceptZ = this.cam.z + 1500;
         this.canyonMax = CANYON_LEN / CANYON_SPEED;
-        this._showBanner('COOLING CANYON', 'TURRETS: ' + tn + ' — SLIDE THE GATES',
-            'SPIKES + FENCES + PINCHES — AND LISTEN FOR THE HOWL');
+        this._showBanner('COOLING CANYON', 'TURRETS: ' + tn + ': SLIDE THE GATES',
+            'SPIKES + FENCES + PINCHES: AND LISTEN FOR THE HOWL');
         this.snd.waveChime();
     }
 
     // one hazard between the baffles: a spike row (roof/floor, dodge
     // sideways), a cross-fence (narrow slot), or a pinch (the walls come
-    // in — you take the middle). Pure geometry threats: no shooting, no
-    // collision damage — they wall you into the turrets' fire lanes.
+    // in: you take the middle). Pure geometry threats: no shooting, no
+    // collision damage: they wall you into the turrets' fire lanes.
     /** Places one geometry hazard (spikes/fence/pinch) at the next rail mark. */
     _spawnHazard(): void {
         const rng = mulberry32((this._hazardZ | 0) * 47 + this.wave * 13);
@@ -817,7 +817,7 @@ class HiveStrikeScene extends Phaser.Scene {
     }
 
     // one interceptor: a drone flying DOWN the trench at you (vz negative
-    // = toward the camera). It arms the RWR like any shooter — kill it
+    // = toward the camera). It arms the RWR like any shooter: kill it
     // inside the window (+50) or take the shot head-on.
     /** Spawns one head-on interceptor at the next rail mark. */
     _spawnInterceptor(): void {
@@ -849,7 +849,7 @@ class HiveStrikeScene extends Phaser.Scene {
     }
 
     // turret plasma: from the wall, released along the RWR-committed aim
-    // point (identical rules to tower fire — one learned system)
+    // point (identical rules to tower fire: one learned system)
     /** Releases a wall turret's plasma along the RWR-committed aim. */
     _turretFire(tu: Shooter, ax: number, ay: number): void {
         // only turrets are released through this function, and every turret literal sets `side`
@@ -876,7 +876,7 @@ class HiveStrikeScene extends Phaser.Scene {
 
     // engine voices: the nearest three FIGHTERS (drones/gunships/interceptors)
     // drive the howl pool. Directional: pan = their screen x offset; the
-    // pitch bends with closure — an interceptor screaming in climbs to the
+    // pitch bends with closure: an interceptor screaming in climbs to the
     // top of its range. Synced every frame; phases with no fighters fall
     // silent (the pool kills idle voices).
     /** Feeds the nearest three fighters' distance/pan/closure to the engine-howl pool. */
@@ -904,7 +904,7 @@ class HiveStrikeScene extends Phaser.Scene {
     // its center behind a ring of shield pylons. Pylons fire with the RWR
     // (arm window + committed aim); drop all four and the shield falls
     // (core becomes hittable, +SHIELD DOWN); the core takes CORE_HITS
-    // hits to die. A heat clock punishes dawdling — the chamber is the
+    // hits to die. A heat clock punishes dawdling: the chamber is the
     // Hive's furnace. Killing the core is the WIN.
     /** Enters the reactor chamber: the core, its orbiting weak point and the six-shield-pylon ring. */
     _enterChamber(): void {
@@ -919,7 +919,7 @@ class HiveStrikeScene extends Phaser.Scene {
         this.heat = 0;
         this._shieldDown = false;
         // the weak point (M6): one spot on the core, revealed by the radar
-        // ping — a strobing bracket. Bolts anywhere else bounce off.
+        // ping: a strobing bracket. Bolts anywhere else bounce off.
         this.coreWeak = {
             a: Math.random() * Math.PI * 2,       // orbit angle on the core
             p: vec3(0, 0, 0),                    // world position (set each frame)
@@ -935,7 +935,7 @@ class HiveStrikeScene extends Phaser.Scene {
             spin1: 0, spin2: 0
         };
         // pylons: 6 around the core (M7: was 4), staggered in z so they
-        // don't overlap — drop them all and the shield falls
+        // don't overlap: drop them all and the shield falls
         this._pylonTotal = PYLON_COUNT;
         this._pylonKills = 0;
         for (let i = 0; i < PYLON_COUNT; i++) {
@@ -949,8 +949,8 @@ class HiveStrikeScene extends Phaser.Scene {
                 dead: false
             });
         }
-        this._showBanner('REACTOR CHAMBER', 'DROP THE PYLONS — KILL THE CORE',
-            'PING (P) TO REVEAL THE WEAK POINT — ONLY IT TAKES DAMAGE');
+        this._showBanner('REACTOR CHAMBER', 'DROP THE PYLONS: KILL THE CORE',
+            'PING (P) TO REVEAL THE WEAK POINT: ONLY IT TAKES DAMAGE');
         this.snd.waveChime();
     }
 
@@ -970,10 +970,10 @@ class HiveStrikeScene extends Phaser.Scene {
     }
 
     // the core is down (M6): the victory lap + THE LOOP. The run doesn't
-    // end — the Hive rebuilds itself harder. Stats overlay for the lap,
+    // end: the Hive rebuilds itself harder. Stats overlay for the lap,
     // then R (or ENTER) pushes straight into the next lap with everything
     // scaled up: wave +1, difficulty recalcs, sub-level flags reset (the
-    // extra ship is per-run/lap — earn it again), heat clock warmer.
+    // extra ship is per-run/lap: earn it again), heat clock warmer.
     /** The WON freeze: the lap stats overlay; the high score is never touched mid-run. */
     _win(): void {
         if (this._won) return;
@@ -993,9 +993,9 @@ class HiveStrikeScene extends Phaser.Scene {
             });
         }
         this._laps = (this._laps || 0) + 1;
-        window.svAnnounce?.(`Hive core down — lap ${this._laps}. Press R for the next lap.`);   // a11y #27
+        window.svAnnounce?.(`Hive core down: lap ${this._laps}. Press R for the next lap.`);   // a11y #27
         const stats = [
-            'SCORE ' + this.score + (this.score >= this.highScore ? '  — NEW BEST' : ''),
+            'SCORE ' + this.score + (this.score >= this.highScore ? ' : NEW BEST' : ''),
             'DISTANCE ' + Math.round(this.distance / 1000) + ' KM',
             'WAVE ' + this.wave + '   LAP ' + this._laps,
             'SHIELDS ' + this.ships
@@ -1003,27 +1003,21 @@ class HiveStrikeScene extends Phaser.Scene {
         this.add.text(W / 2, 170, 'HIVE CORE DOWN',
             { fontFamily: 'Courier New', fontSize: '44px', color: '#7dffb0' })
             .setOrigin(0.5).setDepth(13);
-        this.add.text(W / 2, 225, 'THE HIVE REBUILDS — HARDER',
-            { fontFamily: 'Courier New', fontSize: '16px', color: '#ffffff', letterSpacing: 3 })
-            .setOrigin(0.5).setDepth(13);
         stats.forEach((s, i): void => {
             this.add.text(W / 2, 290 + i * 24, s,
                 { fontFamily: 'Courier New', fontSize: '14px', color: '#7dffb0', letterSpacing: 2 })
                 .setOrigin(0.5).setDepth(13);
         });
-        this.add.text(W / 2, 420, 'PRESS R FOR THE NEXT LAP',
-            { fontFamily: 'Courier New', fontSize: '14px', color: '#ffffff', letterSpacing: 2 })
-            .setOrigin(0.5).setDepth(13);
-        // the WON screen is MID-RUN (R: the next lap — score, ships, distance
+        // the WON screen is MID-RUN (R: the next lap: score, ships, distance
         // all carry), so it never touches the high score: the best is checked
         // exactly once per run, on the end-of-play path (_gameOver)
     }
 
-    // R on the WON screen: NOT a full restart — the next lap. Everything
+    // R on the WON screen: NOT a full restart: the next lap. Everything
     // carries (score, ships, distance); difficulty re-derives from the
     // new wave; the sub-level flags reset so the extra ship is earnable
     // again; dive rotation re-runs from a fresh yard/canyon alternation.
-    /** R on the WON screen: the next lap — everything carries, difficulty re-derives, the sub-level flags reset. */
+    /** R on the WON screen: the next lap: everything carries, difficulty re-derives, the sub-level flags reset. */
     _nextLap(): void {
         this._won = false;
         this._laps = this._laps || 1;
@@ -1136,7 +1130,7 @@ class HiveStrikeScene extends Phaser.Scene {
     _gameOver(): void {
         this.gameState = 'DEAD';
         this.snd.gameOver();
-        window.svAnnounce?.(`Game over — final score ${this.score}. Press R to restart.`);   // a11y #27
+        window.svAnnounce?.(`Game over: final score ${this.score}. Press R to restart.`);   // a11y #27
         this.goText = this.add.text(W / 2, 240, 'HIVE DOWN',
             { fontFamily: 'Courier New', fontSize: '52px', color: '#ff4422' })
             .setOrigin(0.5).setDepth(13);
@@ -1150,14 +1144,14 @@ class HiveStrikeScene extends Phaser.Scene {
         saveHighScore('hiveStrikeHighScore', this.highScore);
     }
 
-    // hit the player: a shield breaks — the biggest thump + shake in the
+    // hit the player: a shield breaks: the biggest thump + shake in the
     // game (M8: you must FEEL it), blink invulnerable, respawn at rail center
     /** Breaks a shield: the biggest thump + shake in the game, blink invulnerable, respawn at rail center. */
     _playerHit(): void {
         if (this.invuln > 0 || this.gameState === 'DEAD') return;
         this.ships--;
         this.snd.playerThump();     // the shield-slam verb
-        window.svAnnounce?.(`Shield lost — ${Math.max(0, this.ships)} remaining.`);   // a11y #27
+        window.svAnnounce?.(`Shield lost: ${Math.max(0, this.ships)} remaining.`);   // a11y #27
         this.shake = 1.0;           // the screen KICKS
         this.hud.warn();
         if (this.ships <= 0) {
@@ -1181,7 +1175,7 @@ class HiveStrikeScene extends Phaser.Scene {
         const cam = this.cam;
         // every enemy bolt flies at droneBoltSpeed (the flight loop advances
         // them all with it), so the committed aim must be computed for exactly
-        // that speed — the old per-shooter rwrSpeed=300 lied about the
+        // that speed: the old per-shooter rwrSpeed=300 lied about the
         // intercept the shot could actually deliver
         const speed = this.droneBoltSpeed;
         const lead = (e.p.z - cam.z) / speed;
@@ -1212,7 +1206,7 @@ class HiveStrikeScene extends Phaser.Scene {
         return true;   // caller: armed (skip normal cooldown ticking)
     }
 
-    // interrupt: the RWR's payoff — you killed an armed shooter inside its
+    // interrupt: the RWR's payoff: you killed an armed shooter inside its
     // window, so its committed shot never flies. Bonus + sound + a bright
     // marker flash (the "save" verb).
     /** Pays the interrupt bonus for a shooter killed inside its window. */
@@ -1248,7 +1242,7 @@ class HiveStrikeScene extends Phaser.Scene {
         const t = time / 1000;
         this._lastDt = dt;
         // the HUD's FPS readout (the field was read with `|| 0` but never
-        // assigned — a dead display)
+        // assigned: a dead display)
         this._fps = Math.round(this.game.loop.actualFps);
         try {
             this._step(dt, t);
@@ -1294,7 +1288,7 @@ class HiveStrikeScene extends Phaser.Scene {
             this.cam.focal += (DIVE_FOCAL - this.cam.focal) * Math.min(1, dt * 3);
             this.cam.z += this.railSpeed * dt;
             this.distance += this.railSpeed * dt;
-            // steer stays live (small sliver) — the throat has walls to feel
+            // steer stays live (small sliver): the throat has walls to feel
             this._stepOffRail(sx, sy, dt, 0.6);
             this.cam.yaw = -sx * 0.17; this.cam.pitch = sy * 0.11; this.cam.bank = sx * 0.22;
             // reticle tracks steer through the dive (aiming never sleeps)
@@ -1337,7 +1331,7 @@ class HiveStrikeScene extends Phaser.Scene {
         // ---- the reactor chamber (M5): the final phase. Slow cruise, wide
         // steer, pylons ring the core and fire with the RWR; drop them all
         // and the shield falls; the naked core takes CORE_HITS hits. A heat
-        // clock runs the whole time — the chamber is the Hive's furnace.
+        // clock runs the whole time: the chamber is the Hive's furnace.
         if (this.gameState === 'REACTOR') {
             this.reactorT += dt;
             this.cam.z += this.railSpeed * dt;
@@ -1372,7 +1366,7 @@ class HiveStrikeScene extends Phaser.Scene {
 
             // ---- the weak point: rides the core's equator, orbiting slowly ----
             // PING reveals it for WEAK_T seconds (a bright strobing bracket);
-            // between pings you're shooting blind — bolts bounce off the shell
+            // between pings you're shooting blind: bolts bounce off the shell
             const wk = this.coreWeak;
             wk.a += dt * 1.2;
             wk.p.x = c.p.x + Math.cos(wk.a) * CORE_R;
@@ -1408,7 +1402,7 @@ class HiveStrikeScene extends Phaser.Scene {
             this.cam.z += this.railSpeed * dt;
             this.distance += this.railSpeed * dt;
             this._stepOffRail(sx, sy, dt);
-            // the trench boxes you in (walls, floor, ceiling) — but the
+            // the trench boxes you in (walls, floor, ceiling): but the
             // off-rail range widened (M7): within the trench you can use
             // the full width the walls allow
             if (this.cam.x > CANYON_HALF_W - 30) this.cam.x = CANYON_HALF_W - 30;
@@ -1424,9 +1418,9 @@ class HiveStrikeScene extends Phaser.Scene {
                 if (rel < BAFFLE_R) {
                     if (bf.kind) {
                         // ---- hazard geometry (M6): soft-block + scrape ----
-                        // spikes: roof + floor bands — be BETWEEN them
-                        // fence: vertical rails — be in the slot
-                        // pinch: walls in — be inside the pinch width
+                        // spikes: roof + floor bands: be BETWEEN them
+                        // fence: vertical rails: be in the slot
+                        // pinch: walls in: be inside the pinch width
                         let clean: boolean;
                         if (bf.kind === 'spikes') {
                             clean = this.cam.y > bf.hzLo + 26 && this.cam.y < bf.hzHi - 26;
@@ -1450,7 +1444,7 @@ class HiveStrikeScene extends Phaser.Scene {
                     }
                     // ---- vent gate: gap band = the open window ----
                     if (this.cam.y > bf.gapLo + 10 && this.cam.y < bf.gapHi - 10) {
-                        // slid the gate — small live bonus per gate
+                        // slid the gate: small live bonus per gate
                         this.score += 25;
                         bf.dead = true;
                         this.snd.baffleScrape();
@@ -1506,12 +1500,12 @@ class HiveStrikeScene extends Phaser.Scene {
         } else if (this.gameState === 'SURFACE') {
             this.yardT += dt;
             this.gridPhase += dt * SURF_RAIL_SPEED;
-            // rail + steer (slightly heavier over the deck — the ground
+            // rail + steer (slightly heavier over the deck: the ground
             // effect: you feel lower, so the stick feels a touch slower)
             this.cam.z += this.railSpeed * dt;
             this.distance += this.railSpeed * dt;
             this._stepOffRail(sx, sy, dt);
-            // deck clamp: the hull is 40m below the lens — never steer
+            // deck clamp: the hull is 40m below the lens: never steer
             // through it (the ground exists on the surface phase)
             if (this.cam.y < DECK_Y + 40) this.cam.y = DECK_Y + 40;
 
@@ -1526,7 +1520,7 @@ class HiveStrikeScene extends Phaser.Scene {
                 tw.fireCool -= dt;
                 // RWR: laser pylons arm before firing; the release carries
                 // the committed aim. Catapults stay instant (they lob a
-                // drone, not a shot — the RWR marks shooters, not launches)
+                // drone, not a shot: the RWR marks shooters, not launches)
                 if (tw.armed) { this._rwrStep(tw, dt); continue; }
                 if (rel > 240 && rel < 1500 && tw.fireCool <= 0) {
                     if (tw.kind === 'laser') {
@@ -1556,10 +1550,10 @@ class HiveStrikeScene extends Phaser.Scene {
                 }
             }
             this.turrets = this.turrets.filter(tu => !tu.dead);
-            // terrain streaming: the hull repeats — spawn the next chunk as
+            // terrain streaming: the hull repeats: spawn the next chunk as
             // the rail eats the last one (the yard is endless by design)
             if (this._chunkZ < this.cam.z + 2600) this._spawnYardChunk();
-            // exit check: the ONLY way out is the quota — all launchers dead
+            // exit check: the ONLY way out is the quota: all launchers dead
             // (launchers never despawn-pass into the kill count: only shots
             // fill it. The hull keeps making more of everything else forever.)
             if (this._launcherKills >= this._launcherTotal) this._exitYard(true);
@@ -1575,7 +1569,7 @@ class HiveStrikeScene extends Phaser.Scene {
         }
 
         // ---- shared flight (every non-DIVING state): reticle, yaw/pitch/bank,
-        // shake, invuln, barrels. ONE copy — the phase branches above used to
+        // shake, invuln, barrels. ONE copy: the phase branches above used to
         // repeat all of it, so invuln decayed up to 3x per frame and the
         // barrels recharged twice in REACTOR/CANYON/SURFACE.
         const M = 60;
@@ -1592,21 +1586,21 @@ class HiveStrikeScene extends Phaser.Scene {
             this.cam.yaw += (Math.random() - 0.5) * 0.06 * s;
             this.cam.pitch += (Math.random() - 0.5) * 0.06 * s;
         }
-        // invulnerability blink after a respawn — one decay per frame
+        // invulnerability blink after a respawn: one decay per frame
         if (this.invuln > 0) this.invuln -= dt;
 
         // the cannon's barrels recharge every non-DIVING frame (DIVING steps
         // them itself)
         this._stepBarrels(dt);
 
-        // ---- rocks: stream, then collide with bolts (space only — the hull
+        // ---- rocks: stream, then collide with bolts (space only: the hull
         // yard swaps them for towers) ----
         if (this.gameState === 'FLYING') {
             for (const rk of this.rocks) {
                 rk.spinA += rk.spin * dt;
                 rk.y += rk.drift * dt;
             }
-            this.rocks = this.rocks.filter(rk => rk.z > this.cam.z - 60);   // passed BEHIND the lens: culled (the old `-this.cam.z` test could never fire — it starved the belt once the first seven rocks scrolled past)
+            this.rocks = this.rocks.filter(rk => rk.z > this.cam.z - 60);   // passed BEHIND the lens: culled (the old `-this.cam.z` test could never fire: it starved the belt once the first seven rocks scrolled past)
             this._spawnT -= dt;
             if (this.rocks.length < 7 && this._spawnT <= 0) {
                 this._spawnRock(false);
@@ -1615,7 +1609,7 @@ class HiveStrikeScene extends Phaser.Scene {
         }
 
         // ---- hostile drones: weave, close in, fire plasma down the rail ----
-        // (runs in space AND on the hull — catapult drones on the surface)
+        // (runs in space AND on the hull: catapult drones on the surface)
         this.droneCool -= dt;
         for (const d of this.drones) {
             const surf = this.gameState === 'SURFACE';
@@ -1624,7 +1618,7 @@ class HiveStrikeScene extends Phaser.Scene {
             d.p.y += d.vy * dt + Math.sin(d.bob) * 14 * dt;
             d.p.z += d.vz * dt;
             // weave bounds: stay inside the aimable volume (the screen at
-            // engagement range — tightened from ±300/±180 after playtest).
+            // engagement range: tightened from ±300/±180 after playtest).
             // M7: widened to match the wider off-rail steer range so drones
             // cover the whole fight volume the player can dodge in.
             // Flip only when heading OUT, so spawns outside the bound glide
@@ -1637,7 +1631,7 @@ class HiveStrikeScene extends Phaser.Scene {
             // hard clamp for anything still outside (spawn positions)
             if (d.p.x < -300) d.p.x = -300; else if (d.p.x > 300) d.p.x = 300;
             if (d.p.y < yLo) d.p.y = yLo; else if (d.p.y > yHi) d.p.y = yHi;
-            // never fall too far behind; hold engagement range — EXCEPT the
+            // never fall too far behind; hold engagement range: EXCEPT the
             // interceptors: they fly THROUGH you (head-on), dying behind
             if (d.kind !== 'interceptor') {
                 if (d.p.z < this.cam.z + 140) d.p.z = this.cam.z + 140;
@@ -1645,7 +1639,7 @@ class HiveStrikeScene extends Phaser.Scene {
             } else if (d.p.z < this.cam.z - 100) {
                 d.dead = true;   // screamed past: gone
             }
-            // fire when roughly ahead and cooled down — but the RWR comes
+            // fire when roughly ahead and cooled down: but the RWR comes
             // first: the drone ARMS (marker + locked aim) and only releases
             // RWR_ARM later. Kill it mid-window and the shot never fires.
             d.fireCool -= dt;
@@ -1658,7 +1652,7 @@ class HiveStrikeScene extends Phaser.Scene {
         }
 
         // ---- player bolts: fly, collide with rocks and drones ----
-        // M7 cannon: each press fires ONE barrel — whichever barrel is
+        // M7 cannon: each press fires ONE barrel: whichever barrel is
         // recharged fires next (alternating when both are ready: two quick
         // shots, one from each barrel, then each recharges on its own clock).
         if (this.controls.fireQueued && this.boltCool <= 0) {
@@ -1673,7 +1667,7 @@ class HiveStrikeScene extends Phaser.Scene {
             b.p.y += b.dir.y * b.v * dt;
             b.p.z += b.dir.z * b.v * dt;
         }
-        // ---- M8: cook-offs age out — the beat between hit and blast ----
+        // ---- M8: cook-offs age out: the beat between hit and blast ----
         for (const tw of this.towers) {
             if (tw.dying > 0) { tw.dying -= dt; if (tw.dying <= 0) this._towerExplode(tw); }
         }
@@ -1695,7 +1689,7 @@ class HiveStrikeScene extends Phaser.Scene {
             eb.p.y += (eb.ty - eb.p.y) * Math.min(1, dt * 2.2);
             eb.p.z -= this.droneBoltSpeed * dt;
             // hit test: slim fighter profile (playtest fix: 26x20 was wider
-            // than the cockpit graphic — a seen dodge wasn't a made dodge)
+            // than the cockpit graphic: a seen dodge wasn't a made dodge)
             if (this.invuln <= 0 && eb.p.z < this.cam.z + 30 &&
                 Math.abs(eb.p.x - this.cam.x) < PLAYER_HITBOX.x && Math.abs(eb.p.y - this.cam.y) < PLAYER_HITBOX.y) {
                 eb.dead = true;
@@ -1715,7 +1709,7 @@ class HiveStrikeScene extends Phaser.Scene {
         this.debris = this.debris.filter(s => s.life > 0 && s.p.z > this.cam.z - 40);
 
         // ---- wave advance: all drones down -> bonus, then the dive ----
-        // (space waves only — the yard ends by towers-cleared/length)
+        // (space waves only: the yard ends by towers-cleared/length)
         if (this.drones.length === 0 && this.gameState === 'FLYING') {
             this.score += WAVE_CLEAR_BONUS;
             this._checkExtraShip();
@@ -1737,7 +1731,7 @@ class HiveStrikeScene extends Phaser.Scene {
                     }
                 }
                 // on the hull (M8): the sweep lights every tower's WEAK
-                // SPOT — the armor read. Towers are invulnerable except
+                // SPOT: the armor read. Towers are invulnerable except
                 // there, so the ping is the yard's key.
                 if (this.gameState === 'SURFACE') {
                     for (const tw of this.towers) {
@@ -1748,7 +1742,7 @@ class HiveStrikeScene extends Phaser.Scene {
                     }
                 }
                 // in the chamber: the sweep passing the core reveals the weak
-                // point — the M6 read ("use your radar ping!")
+                // point: the M6 read ("use your radar ping!")
                 if (this.gameState === 'REACTOR' && this.core) {
                     const cRel = Math.abs(this.core.p.z - this.cam.z);
                     if (cRel < this.ping.r && this.coreWeak.lit <= 0) {
@@ -1777,12 +1771,12 @@ class HiveStrikeScene extends Phaser.Scene {
         this.updateUI();
     }
 
-    // the cannon (M7 rework): shots rise from CENTER BOTTOM — the cockpit's
-    // chin, where the gun actually sits — and the whole camera THUMPS: a
+    // the cannon (M7 rework): shots rise from CENTER BOTTOM: the cockpit's
+    // chin, where the gun actually sits: and the whole camera THUMPS: a
     // short screen shake + the low body-felt punch (the shot's weight).
     // Ray math unchanged: the reticle is a screen point, so the world ray
     // through it is the inverse camera rotation applied to the screen
-    // direction (playtest fix — the old code ignored yaw/pitch).
+    // direction (playtest fix: the old code ignored yaw/pitch).
     // Each barrel recharges separately (BARREL_CD): two quick shots are
     // always available, the third must wait.
     /** Fires the next ready barrel down the reticle's world ray, with the thump package. */
@@ -1802,7 +1796,7 @@ class HiveStrikeScene extends Phaser.Scene {
         // pitch inverse: y' = cp*y + sp*z ; z' = -sp*y + cp*z
         const y1 = cp * vy + sp * z1;
         const z2 = -sp * vy + cp * z1;
-        // muzzle: CENTER BOTTOM — below the cockpit, chin gun. The bolt
+        // muzzle: CENTER BOTTOM: below the cockpit, chin gun. The bolt
         // flies the exact reticle ray, so aim stays true.
         const p = vec3(cam.x + off + x1 * 8, cam.y - 2.6 + y1 * 8, cam.z + z2 * 8);
         this.bolts.push({
@@ -1836,7 +1830,7 @@ class HiveStrikeScene extends Phaser.Scene {
     // off-rail steer (M7): the player may fly further from the rail center —
     // a wider world to dodge in. The camera SEEKS the steer-commanded offset
     // instead of the old damped drift (which capped at a ~12m equilibrium no
-    // matter how long you held the stick — the rail was a rubber band).
+    // matter how long you held the stick: the rail was a rubber band).
     // Target-seek: full deflection reaches STEER_*_MAX in ~1.1s, releasing
     // the stick springs you back to the rail center at the same rate.
     // `scale` throttles authority (the dive's throat).
@@ -1859,7 +1853,7 @@ class HiveStrikeScene extends Phaser.Scene {
     }
 
     // drone plasma: released along the RWR-committed aim point (locked at
-    // arm start — what the marker promised is what flies)
+    // arm start: what the marker promised is what flies)
     /** Releases a drone's plasma along the RWR-committed aim. */
     _droneFire(d: Shooter, ax: number, ay: number): void {
         this.ebolts.push({ p: vec3(d.p.x, d.p.y, d.p.z - 4), tx: ax, ty: ay });
@@ -1896,7 +1890,7 @@ class HiveStrikeScene extends Phaser.Scene {
         return { x: tw.p.x + tw.weak.ox, y: tw.p.y + tw.weak.oy, z: tw.p.z };
     }
 
-    // a weak-spot hit: the tower COOKS OFF — a beat of flicker, then the
+    // a weak-spot hit: the tower COOKS OFF: a beat of flicker, then the
     // blast (same read as the cannons: hit, breath, explosion)
     /** A weak-spot hit: the tower cooks off after DEATH_DELAY. */
     _towerHitWeak(tw: Tower): void {
@@ -2014,7 +2008,7 @@ class HiveStrikeScene extends Phaser.Scene {
         }
     }
 
-    // explosion flash ring (M8): an expanding circle at the blast — the
+    // explosion flash ring (M8): an expanding circle at the blast: the
     // "show an explosion" read. Lives 0.45s, drawn screen-space over the
     // world at a distance-scaled radius.
     /** Queues an explosion flash ring at a world point. */
@@ -2026,8 +2020,8 @@ class HiveStrikeScene extends Phaser.Scene {
     // drones pop with debris. Score: rock 20, split child 30, drone 200.
     // Bolts move up to ~45m/frame: swept z-windows (prev..p) prevent
     // tunneling through the ±16/±r z-boxes on frame hitches.
-    // M7: bolts carry PROXIMITY CHARGES — the kill radius is generous. A
-    // bolt detonates the moment it passes within PROX_R of an enemy — no
+    // M7: bolts carry PROXIMITY CHARGES: the kill radius is generous. A
+    // bolt detonates the moment it passes within PROX_R of an enemy: no
     // more pixel-precision aiming: "close-but-not-touching" IS a kill.
     // The detonation damages EVERY enemy inside the blast (splash), so a
     // well-placed shot can clear a pair.
@@ -2046,7 +2040,7 @@ class HiveStrikeScene extends Phaser.Scene {
                 if (Math.hypot(d.p.x - b.p.x, d.p.y - b.p.y, d.p.z - zMid) < PROX_R) { trig = d; break; }
             }
             if (!trig) {
-                // towers (M8): the charge only seeks a LIT weak spot — the
+                // towers (M8): the charge only seeks a LIT weak spot: the
                 // ping marks the target, the charge homes the mark. The
                 // tower body is armor: bolts pass it by (or knock, below).
                 for (const tw of this.towers) {
@@ -2056,7 +2050,7 @@ class HiveStrikeScene extends Phaser.Scene {
                 }
             }
             if (!trig) {
-                // cannons + pylons: unarmored machines — a near miss still
+                // cannons + pylons: unarmored machines: a near miss still
                 // cooks them (the M7 bug: the charge triggered on them but
                 // the splash only hurt drones, so bolts died for nothing)
                 for (const tu of this.turrets) {
@@ -2076,7 +2070,7 @@ class HiveStrikeScene extends Phaser.Scene {
             }
             if (!trig) continue;
             // DETONATE: the bolt dies in a blast that hits everything inside
-            // the generous radius — drones pop, cannons and pylons cook off,
+            // the generous radius: drones pop, cannons and pylons cook off,
             // and any LIT tower weak spot inside the blast breaks (M8).
             b.dead = true;
             this.snd.chargeBoom();
@@ -2115,7 +2109,7 @@ class HiveStrikeScene extends Phaser.Scene {
             }
         }
         // classic per-type collision pass (bolts that survived the pre-pass
-        // — direct hits on armor and rocks still work exactly as before)
+        //: direct hits on armor and rocks still work exactly as before)
         for (const b of this.bolts) {
             if (b.dead) continue;
             // prev: same flight-loop invariant as in the pre-pass above
@@ -2187,7 +2181,7 @@ class HiveStrikeScene extends Phaser.Scene {
             }
             if (b.dead) continue;
             // ---- cannons (deck + wall turrets): one hit, anywhere on the
-            // body, starts the cook-off (M8 — the old code only let CANYON
+            // body, starts the cook-off (M8: the old code only let CANYON
             // turrets die and never drew the deck ones) ----
             if (this.gameState === 'CANYON' || this.gameState === 'SURFACE') {
                 for (const tu of this.turrets) {
@@ -2203,7 +2197,7 @@ class HiveStrikeScene extends Phaser.Scene {
             }
             if (b.dead) continue;
             // ---- canyon baffles: shootable gates (small score, no debris
-            // spray — they're sheet metal, they tear) ----
+            // spray: they're sheet metal, they tear) ----
             if (this.gameState === 'CANYON') {
                 for (const bf of this.baffles) {
                     if (bf.dead) continue;
@@ -2229,7 +2223,7 @@ class HiveStrikeScene extends Phaser.Scene {
                         break;
                     }
                 }
-                // the core: hittable once the shield is down — BUT only at
+                // the core: hittable once the shield is down: BUT only at
                 // the weak point (M6). Ping reveals it; bolts on the shell
                 // bounce with a dull knock and no damage.
                 if (!b.dead && this._shieldDown && this.core) {
@@ -2257,7 +2251,7 @@ class HiveStrikeScene extends Phaser.Scene {
                                 });
                             }
                         } else {
-                            // shell bounce: no damage, a dull knock — the read
+                            // shell bounce: no damage, a dull knock: the read
                             // is "that's not the spot" (and the ping hint)
                             this.snd.hit(0.3);
                         }
@@ -2349,13 +2343,13 @@ class HiveStrikeScene extends Phaser.Scene {
         const cham = this.gameState === 'REACTOR';
 
         // stars (parallax by steer; warp streaks during the dive). On the
-        // hull they dim to a sliver — you're under the hive's shadow now.
+        // hull they dim to a sliver: you're under the hive's shadow now.
         this.stars.update(t, this.cam.x / 40, this.cam.y / 40, this.warp);
 
         if (cham) {
             // ---- the chamber: a wireframe sphere cage holding the core ----
             // Latitude/longitude arcs at a fixed distance around the flight
-            // axis — the "inside a machine" read without heavy geometry.
+            // axis: the "inside a machine" read without heavy geometry.
             const CH_R = 1200, CH_Z = 900;   // cage radius / core distance ahead
             for (let k = 0; k < 4; k++) {
                 const lat = (k - 1.5) * 0.5;            // -0.75..0.75 rad-ish
@@ -2416,7 +2410,7 @@ class HiveStrikeScene extends Phaser.Scene {
             // ---- hazards (M6): the geometry that demands dodging ----
             // spikes: roof + floor spike rows (be between); fence: vertical
             // rails with one slot (be in it); pinch: both walls close in.
-            // Drawn bright orange-red — they read as DANGER, not structure.
+            // Drawn bright orange-red: they read as DANGER, not structure.
             for (const bf of this.baffles) {
                 if (bf.dead || !bf.kind) continue;
                 const rel = bf.p.z - cam.z;
@@ -2470,7 +2464,7 @@ class HiveStrikeScene extends Phaser.Scene {
             }
         } else {
             // ---- the Hive: pinned to the horizon (rides ahead of the camera,
-            // grows with waves — the approach fiction) ----
+            // grows with waves: the approach fiction) ----
             this.hivePos.z = this.cam.z + FOG * 0.92;
             this._renderModel(this.hive, this.hivePos, this.hiveScale, this.hiveSpin, COLORS.structure, 0.5);
         }
@@ -2538,7 +2532,7 @@ class HiveStrikeScene extends Phaser.Scene {
                     }
                 }
             }
-            // deck turrets (M8): they RENDER now — M7 shipped them invisible
+            // deck turrets (M8): they RENDER now: M7 shipped them invisible
             // (only their RWR diamonds drew). Orange barrels, white strobe
             // while cooking off.
             for (const tu of this.turrets) {
@@ -2552,7 +2546,7 @@ class HiveStrikeScene extends Phaser.Scene {
         // ---- cooling-canyon gates + wall guns ----
         if (cany) {
             // baffles: full-width vent gates. Rendered as a frame spanning
-            // the trench with the gap band left open — you read the gap and
+            // the trench with the gap band left open: you read the gap and
             // put your cockpit in it before you arrive.
             for (const bf of this.baffles) {
                 const rel = bf.p.z - cam.z;
@@ -2679,10 +2673,10 @@ class HiveStrikeScene extends Phaser.Scene {
         // way; now it also says WHETHER the shot will land: a decisive pip
         // line at the cockpit — a solid filled GREEN-EDGE pip = MISS (your
         // movement already carries you clear), a strobing red pip = HIT
-        // (the bolt's committed aim intersects your hull at impact — MOVE).
+        // (the bolt's committed aim intersects your hull at impact: MOVE).
         // The bolt's tx,ty is its COMMITTED aim point (locked at arm
         // release), and the player's hull follows cam.x/cam.y + steer
-        // drift — the verdict compares the two trajectories at impact.
+        // drift: the verdict compares the two trajectories at impact.
         for (const eb of this.ebolts) {
             const tail = vec3(eb.p.x, eb.p.y, eb.p.z + 18);
             vr.worldEdge(cam, eb.p, tail, COLORS.red);
@@ -2775,7 +2769,7 @@ class HiveStrikeScene extends Phaser.Scene {
             vr.worldEdge(cam, s.p, q, COLORS.paleYellow);
         }
 
-        // ---- M8: explosion flash rings — the blast you SEE ----
+        // ---- M8: explosion flash rings: the blast you SEE ----
         // Expanding circle at the detonation point, white-hot fading to
         // orange, screen-space (distance-scaled radius), 0.45s life.
         for (const f of this.flashes) {
@@ -2850,7 +2844,7 @@ class HiveStrikeScene extends Phaser.Scene {
             rk.y + (p.x * sn + p.y * cs) * rk.r,
             rk.z + (p.z + wob) * rk.r
         ));
-        // silhouette: the ring verts, in ring order — dark fill occludes
+        // silhouette: the ring verts, in ring order: dark fill occludes
         // stars behind, stroke gives the outline (fillPoints is a strict
         // polygon fill; the near-plane patch in worldLoop handles clipping)
         this.vr.worldLoop(cam, v.slice(0, rk.model.ringCount), COLORS.grey, 1);

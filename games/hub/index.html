@@ -145,7 +145,7 @@
              background: repeating-linear-gradient(45deg, #00ffcc 0 3px, transparent 3px 6px) !important;
              border-color: #00ffcc; }
   .hub-row.soon { opacity: 0.55; }
-  .hub-row.soon .hub-name::after { content: " — COMING SOON"; color: #7a9bbd; font-size: 11px; }
+  .hub-row.soon .hub-name::after { content: " COMING SOON"; color: #7a9bbd; font-size: 11px; }
   .hub-name { color: #c9d1d9; }
   #menu-actions { display: flex; gap: 8px; margin-top: 14px; }
   #menu-fast, #menu-close { flex: 1; background: #0a141e; color: #7a9bbd; border: 1px solid #1c2c3c;
@@ -176,6 +176,16 @@
              color: #34d399; border: 1px solid #34d399; font-family: inherit; font-size: 13px;
              letter-spacing: 1px; padding: 10px; border-radius: 6px; cursor: pointer; }
   #hub-station button.act:hover { background: #34d399; color: #050a10; }
+  #hub-about-panel { position: fixed; inset: 0; z-index: 70; display: none;
+    background: rgba(5, 10, 16, 0.9); align-items: center; justify-content: center;
+    flex-direction: column; padding: 24px; }
+  #hub-about-panel.open { display: flex; }
+  #hub-about-frame { width: min(680px, 92vw); height: min(540px, 74vh);
+    border: 1px solid #30363d; border-radius: 12px; background: #0d1117; }
+  #hub-about-close { margin-top: 12px; background: #0a141e; border: 1px solid #34d399;
+    color: #34d399; font-family: 'Courier New', monospace; font-size: 12px;
+    letter-spacing: 2px; padding: 8px 18px; border-radius: 8px; cursor: pointer; }
+  #hub-about-close:hover { background: #34d399; color: #050a10; }
   #fatal { display: none; position: fixed; inset: 0; background: #050a10; z-index: 99; padding: 48px; }
   /* the old fixed-position duplicate chip was removed — the parked chip lives
      in the contract's info block; QUIT rides the system grid */
@@ -194,12 +204,12 @@
 </head>
 <body data-sv-game="hub" data-sv-keys="off" data-sv-buttons="rotl:ROTL:Q,rotr:ROTR:E,eng:ENG:SHIFT,fire:FIRE:SPACE,match:SYNC:T,ping:PING:R" data-sv-source="https://github.com/leftcoastgames/space-vector/tree/main/games/hub">
 <main>
-<h1 class="sv-vh">Left Coast Games — Solar System</h1>
+<h1 class="sv-vh">LEFT COAST GAMES SOLAR SYSTEM</h1>
 <div id="hub-boot" aria-hidden="true">
   <div class="boot-title">SOLAR SYSTEM</div>
   <div class="boot-sub">ENTERING…</div>
 </div>
-<div id="game-container" data-sv-root data-sv-aspect="4/3" data-sv-canvas-label="Solar System — real-time space flight. Space or Escape opens the fast-travel menu; W A S D maneuver, Q and E rotate, Shift main engine, Space fires, R radar ping, T match speed.">
+<div id="game-container" data-sv-root data-sv-aspect="4/3" data-sv-canvas-label="Solar System: real-time space flight. Space or Escape opens the fast-travel menu; W A S D maneuver, Q and E rotate, Shift main engine, Space fires, R radar ping, T match speed.">
   <!-- the game overlay IS the game area: it fills this 4:3 root exactly (no
        bar — the game gets every pixel); the info block + widget + pad around
        it stay visible and usable -->
@@ -225,6 +235,7 @@
   <div id="hub-soi-line"><span id="hub-soi-name">DEEP SPACE</span><span id="hub-soi-speed">0 px/s</span></div>
   <button id="hub-fast" class="sv-sbtn" type="button" title="open the fast-travel map">MAP</button>
   <a id="hub-list" class="sv-sbtn" href="#" title="the plain HTML game list" onclick="return simpleList(event)">HTML</a>
+  <button id="hub-about" class="sv-sbtn" type="button" title="about Left Coast Games">ABOUT</button>
   <div id="hub-session">
     <div class="sess-row">
       <span id="hub-overlay-title">GAME</span>
@@ -252,6 +263,11 @@
   <label>SHIP COLOR</label>
   <div id="st-swatches" role="group" aria-label="Ship color"></div>
   <button class="act" id="st-close">BACK TO FLIGHT</button>
+</div>
+
+<div id="hub-about-panel" role="dialog" aria-modal="true" aria-label="About Left Coast Games">
+  <iframe id="hub-about-frame" title="About Left Coast Games"></iframe>
+  <button id="hub-about-close" type="button">BACK TO FLIGHT</button>
 </div>
 
 <div id="fatal" role="alert">

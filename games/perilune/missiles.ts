@@ -14,7 +14,7 @@ import type { Rock } from './rocks.js';
 
 export const MISSILE_SPEED = 800;        // max speed (thrust clamps here)
 export const MISSILE_ACCEL = 1500;       // thrust along the nose, px/s²
-export const MISSILE_GRAV = 260;         // gravity, px/s² — no drag
+export const MISSILE_GRAV = 260;         // gravity, px/s²: no drag
 export const LAUNCH_SPEED = 800;         // launch already at max: no spool-up crawl
 export const LOCK_RADIUS = 64;           // fuzzy cursor lock / mid-flight acquire
 export const BLAST_R = 52;               // core blast; shockwave is twice this
@@ -176,7 +176,7 @@ export function stepMissile(s: MissileState, dt: number, tp: Pt): MissileState {
         }
         s.angle += turnCmd * dt;
         // Bleed speed in max-G turns: pivots tighter when crisis-turning.
-        // (No drag in normal flight — this is energy going into the turn.)
+        // (No drag in normal flight: this is energy going into the turn.)
         if (Math.abs(turnCmd) > 0.85 * TURN_RATE) {
             const bleed = Math.max(0.4, 1 - 1.8 * dt);
             s.vx *= bleed; s.vy *= bleed;
@@ -227,7 +227,7 @@ export function simulateMissilePath(scene: PeriluneScene, ox: number, oy: number
         if (target.type === 'drone' && !target.drone.dead && d < 16) { end = { x: s.x, y: s.y }; break; }
         if (target.type === 'rock' && !target.rock.dead && d < (target.rock.hitR || target.rock.r + 6)) { end = { x: s.x, y: s.y }; break; }
         // Incidental contacts: the live missile detonates on the first thing
-        // it touches, target or not — the preview must end the same way or it
+        // it touches, target or not: the preview must end the same way or it
         // draws orbits past reality
         for (let rock of scene.rocks || []) {
             if (!rock.dead && rock.hitTest(s.x, s.y, 4)) { end = { x: s.x, y: s.y }; break; }
@@ -374,7 +374,7 @@ export class Missile {
                 if (b.dead) continue;
                 let bx = scene.camX + b.x;
                 // Swept check: the missile's per-frame step is longer than the
-                // old 9px box at max speed — test the traversed segment instead
+                // old 9px box at max speed: test the traversed segment instead
                 if (segDist(bx, b.y, prevX, prevY, this.x, this.y) < 9) {
                     scene.killBird(b, { direct: true });
                     this.detonate(true);
@@ -413,7 +413,7 @@ export class Missile {
     }
 }
 
-/** The autocannon shell: flat, straight, honest — rocks, birds, the captor, terrain. */
+/** The autocannon shell: flat, straight, honest: rocks, birds, the captor, terrain. */
 export class Shell {
     declare scene: PeriluneScene;
     declare x: number;

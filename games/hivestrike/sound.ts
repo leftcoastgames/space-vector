@@ -1,11 +1,11 @@
 /**
  * sound — the procedural audio (Platinum Belt's live-graph architecture).
- * Produces: SoundManager — one-shot noise/blip verbs with tanh crunch, the RWR arm/interrupt cues and the managed engine-howl pool.
+ * Produces: SoundManager: one-shot noise/blip verbs with tanh crunch, the RWR arm/interrupt cues and the managed engine-howl pool.
  * Consumes: the sv-core audio graph (create/resume), the pause-menu volume knob, gameplay parameterization from the scene.
  */
 // Event-only sound: nothing plays until something happens. The engine bed
 // that M0 shipped (detuned saw drone + airflow hiss + 45Hz sub) was pulled
-// after playtest feedback — it droned on with nothing to say. Lasers and
+// after playtest feedback: it droned on with nothing to say. Lasers and
 // pings are one-shot verbs with tanh saturation for the arcade-amp crunch;
 // M1 parameterizes them by gameplay like PB's impact(J).
 // Zero assets; everything is oscillator + noise math.
@@ -342,7 +342,7 @@ export class SoundManager {
         this._noise(1.4, 0.16, 6000, 300, 400);
     }
 
-    // ---- M6: enemy engine voices — the howl (M8 rework) ----
+    // ---- M6: enemy engine voices: the howl (M8 rework) ----
     /** Starts one engine-howl voice (a detuned triangle pair + vibrato through a lowpass). */
     engineVoiceStart(i: number): EngineVoice | null {
         if (!this._ok() || !this.master) return null;

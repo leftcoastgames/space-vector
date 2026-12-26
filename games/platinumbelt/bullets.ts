@@ -173,7 +173,7 @@ export function updateBullets(scene: CollisteroidsScene, dt: number): void {
                 // tunnel: destroy the struck cell, crush its neighbors, bleed speed.
                 // Platinum is drill-proof (platinum is never destroyed): the cell
                 // survives, the round still bleeds speed on contact (drag of a
-                // mass-4 cell) and embeds when slowed — its fuse blast then routes
+                // mass-4 cell) and embeds when slowed: its fuse blast then routes
                 // through the properly-accounted paths. Without this guard the
                 // round silently eats vein cells while the piece entry survives:
                 // an invisible husk that availablePgm() counts forever (soft-lock).

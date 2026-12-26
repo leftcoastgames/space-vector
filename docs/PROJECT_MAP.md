@@ -41,7 +41,7 @@ Consumes: math3d (Camera3), VectorRenderer, the authored models, Starfield, Cont
 - `_pylonFire(pn: Shooter, ax: number, ay: number)` — Releases a pylon's plasma along the RWR-committed aim.
 - `_exitChamber(won: boolean)` — Pays the core kill on victory and hands off to the win lap.
 - `_win()` — The WON freeze: the lap stats overlay; the high score is never touched mid-run.
-- `_nextLap()` — R on the WON screen: the next lap — everything carries, difficulty re-derives, the sub-level flags reset.
+- `_nextLap()` — R on the WON screen: the next lap: everything carries, difficulty re-derives, the sub-level flags reset.
 - `_towerFire(tw: Shooter, ax: number, ay: number)` — Releases a laser pylon's plasma along the RWR-committed aim.
 - `_catapultFire(tw: Tower)` — Lobs a scaling drone from a catapult launcher.
 - `_checkExtraShip()` — Grants extra shields at the score milestones (5000/15000, cap 4).
@@ -129,7 +129,7 @@ Consumes: the shared bridge declared once in ../shared/sv-core.ts.
 ## games/hivestrike/sound.ts
 
 sound — the procedural audio (Platinum Belt's live-graph architecture).
-Produces: SoundManager — one-shot noise/blip verbs with tanh crunch, the RWR arm/interrupt cues and the managed engine-howl pool.
+Produces: SoundManager: one-shot noise/blip verbs with tanh crunch, the RWR arm/interrupt cues and the managed engine-howl pool.
 Consumes: the sv-core audio graph (create/resume), the pause-menu volume knob, gameplay parameterization from the scene.
 
 - **class SoundManager** — The event-only audio: verbs fire when something happens, engines are a three-voice managed pool.
@@ -224,8 +224,8 @@ Consumes: system.ts (pure physics), render.ts, input.ts/sound.ts/names.ts, sv-co
 - `onGameFatal(message: string)` — The embedded game's fatal message: show the failed state with the cause.
 - `scoreList(b: BodyDef)` — Top-10 personal history per game (DAILY/YOU board's YOU column).
 - `recordScore(b: BodyDef, score: number)` — Records a score from the game: best-per-body and the station board.
-- `dailyLines(_b: BodyDef)` — Daily bests: served by hubd in phase 3 — empty until then.
-- `personalLines(b: BodyDef)` — Personal bests: existing scores only — no ranks, no placeholders.
+- `dailyLines(_b: BodyDef)` — Daily bests: served by hubd in phase 3: empty until then.
+- `personalLines(b: BodyDef)` — Personal bests: existing scores only: no ranks, no placeholders.
 - `parkLoop()` — The paused-flight tick while a game overlay is up (the world idles cheaply).
 - `unparkLoop()` — Restores the live loop after an overlay closes.
 - `openGame(b: BodyDef)` — Opens a game in the overlay at a body: pad adoption, park, wake lock, launch.
@@ -244,6 +244,8 @@ Consumes: system.ts (pure physics), render.ts, input.ts/sound.ts/names.ts, sv-co
 - `buildStationPanel()` — Builds the station panel DOM (customization + the Numero board).
 - `openStation()` — Opens the station modal (locks flight input, ducks the audio).
 - `closeStation()` — Closes the station modal and restores input.
+- `openAbout()` — Opens the About dialog: the list site's about page, framed.
+- `closeAbout()` — Closes the About dialog.
 - `dockAt(b: BodyDef)` — Docks at a body: capture the ship into the station's park state.
 - `interact()` — The interact action: dock when in range, else explain what's missing.
 - `stationHintData(t: number)` — The station approach hint's live data (shown/glyphs/distance).
@@ -260,7 +262,7 @@ Consumes: system.ts (pure physics), render.ts, input.ts/sound.ts/names.ts, sv-co
 ## games/hub/input.ts
 
 input — the hub's flight + menu input (desktop keyboard and the shared pad).
-Produces: HubInput — the per-frame poll() (RCS/rotate/main frame plus the fire/ping/match/tap edges and the fast-travel menu edges) and the modal input lock.
+Produces: HubInput: the per-frame poll() (RCS/rotate/main frame plus the fire/ping/match/tap edges and the fast-travel menu edges) and the modal input lock.
 Consumes: keyboard input, the svPad state slice, canvas pointer taps, Phaser's capture list.
 
 - **class HubInput** — The flight input aggregator: keyboard + pad, edge latches, taps and the menu navigation.
@@ -331,7 +333,7 @@ Consumes: system's BODIES/state (positions, palettes, the ship pose), Phaser Gra
 ## games/hub/sound.ts
 
 sound — the hub's procedural audio.
-Produces: HubSound — the ping/dock blips, the engine hum and RCS hiss loops, ducking and the overlay handoff.
+Produces: HubSound: the ping/dock blips, the engine hum and RCS hiss loops, ducking and the overlay handoff.
 Consumes: the sv-core audio graph (create/resume), the ship's spool/thruster telemetry.
 
 - **class HubSound** — The hub's audio: WebAudio blips and the continuous engine/RCS loop layers.
@@ -351,7 +353,7 @@ Consumes: the sv-core audio graph (create/resume), the ship's spool/thruster tel
 
 system — the hub's pure world model: UTC-locked Kepler orbits.
 Produces: TUNE, the ephemeral table + queries (positions/velocities/SOI), the belt/comet/spawn, wrap helpers, gravity, stepShip, the match/autopilot guidance stack and predictPath.
-Consumes: nothing environmental — no DOM, no Phaser, no wall clock; time t is always a parameter (the Node harnesses run this exact code).
+Consumes: nothing environmental: no DOM, no Phaser, no wall clock; time t is always a parameter (the Node harnesses run this exact code).
 
 - `ghostColors(seed: number)` — The two phosphor colors of a synthetic ghost, hashed from its seed.
 - `buildEphem(t: number)` — Build a fresh table stamped at t.
@@ -366,7 +368,7 @@ Consumes: nothing environmental — no DOM, no Phaser, no wall clock; time t is 
 - `isCaptured(…)` — Whether a ship is gravitationally captured by the body whose SOI holds it.
 - `circularSpeed(r: number)` — Exact circular-orbit speed at radius r around the sun.
 - `inBelt(x: number, y: number)` — Inside the playable annulus?
-- `beltSpeed(r: number)` — Local circular (Kepler) speed at a solar radius — the belt rocks' speed.
+- `beltSpeed(r: number)` — Local circular (Kepler) speed at a solar radius: the belt rocks' speed.
 - `beltTarget(x: number, y: number, t: number)` — The belt rock's orbital parameters at a world position (the belt's own physics).
 - `cometPos(t: number)` — The comet's position, distance and tail length at time t.
 - `spawnPoint(t: number)` — The spawn state for a fresh ship (or ghost), in a quiet pocket of the system.
@@ -441,7 +443,7 @@ Consumes: the Flock formation, the road surface, the lander's live position and 
 - **class Captor** — The tractor-beam saucer: swoops over the rover and carries the lead lander off.
   - `hit()` — One autocannon/missile hit; three destroy the saucer and free the captive.
   - `damageCaptive()` — A stray hit that lands on the hanging lander instead of the saucer.
-  - `update(dt: number, t: number)` — The captor's state machine: enter, stalk, swoop, beam pass, rise, leave/depart — plus the beam's capture.
+  - `update(dt: number, t: number)` — The captor's state machine: enter, stalk, swoop, beam pass, rise, leave/depart: plus the beam's capture.
   - `render(g: Phaser.GameObjects.Graphics, t: number)` — Draws the beam cone, the saucer, its prongs and the stolen lander.
 - **class Debris** — A chunk of a wrecked enemy that falls and detonates on the road or the rover.
   - `update(dt: number)` — Tumbles with gravity; detonates on the rover or the road, ages out.
@@ -494,7 +496,7 @@ Consumes: the scene's road, rocks, flock and enemies, the shared physics constan
   - `update(dt: number)` — One frame of flight: guidance, trail, contacts (rocks, terrain, targets, incidental birds), fizzle.
   - `detonate(direct: boolean)` — Detonates the warhead: spawns the blast (direct hits credit the kill).
   - `render(g: Phaser.GameObjects.Graphics)` — Draws the fading curve trail and the missile body.
-- **class Shell** — The autocannon shell: flat, straight, honest — rocks, birds, the captor, terrain.
+- **class Shell** — The autocannon shell: flat, straight, honest: rocks, birds, the captor, terrain.
   - `update(dt: number)` — One frame of flight: terrain contact, rock embedding, direct kills, horizon fizzle.
   - `render(g: Phaser.GameObjects.Graphics)` — Draws the shell tracer and the bright head.
 - **class Explosion** — An expanding blast: core blast radius + a shockwave ring that scatters kills.
@@ -780,7 +782,7 @@ Consumes: bodies/physics/bullets/ping/controls/sound/solver/outline, the sv-core
 - `availablePgm()` — The grams of platinum still available in the sector.
 - `calmestPocket()` — The calmest 30-sample pocket of the field (distance minus kinetic threat) for the ship spawn.
 - `respawnShip(_initial: boolean)` — Spawns the ship at the calmest pocket with a 3.5s shield.
-- `startGame()` — Leaves the title screen: the title field IS the fresh field — spawn in and play.
+- `startGame()` — Leaves the title screen: the title field IS the fresh field: spawn in and play.
 - `banner(text: string)` — Shows the wave banner for 1.5s.
 - `showInfo(text: string)` — Shows an info line for 2.2s.
 - `onShipDeath()` — Ship death: white-hot gravel scatter, then the lives/game-over judgment on the delay.
@@ -923,7 +925,7 @@ Consumes: BULLET/TUNE constants, selectRupture (the live sim's own rupture test)
 - `cellAtPose(b: RigidBody, wx: number, wy: number, p: Pose)` — Cell content at a world point when the body sits at pose p.
 - `makeVBody(b: RigidBody)` — A virtual clone of a body the tunnel mutates (mirroring updateBullets).
 - `vCellAt(vb: VBody, wx: number, wy: number, p: Pose)` — Cell content on the virtual grid at pose p.
-- `vVelAt(vb: VBody, wx: number, wy: number, p: Pose)` — Host velocity at a world point (virtual dynamics, pose p) — matches RigidBody.velAt.
+- `vVelAt(vb: VBody, wx: number, wy: number, p: Pose)` — Host velocity at a world point (virtual dynamics, pose p): matches RigidBody.velAt.
 - `vImpulse(vb: VBody, ix: number, iy: number, wx: number, wy: number, p: Pose)` — RigidBody.applyImpulse on the virtual body (same math, pose-armed).
 - `advancePose(p: Pose, vb: VBody, t: number)` — Pose advanced by the virtual body's own post-embed motion over t seconds.
 - `l2wPose(vb: VBody, lx: number, ly: number, p: Pose)` — Body-local point -> world at pose p.
@@ -1003,7 +1005,7 @@ Consumes: the enemy spawn picker, Sand, SoundManager, TwinkleFX, TargetPredictio
 - `generateWindows()` — Seeds the lit/unlit window grid across the facade.
 - `redraw()` — Redraws the solid block; destroyed buildings leave the CA to draw the ruin.
 - `hit(_explosion: Explosion)` — Destroys the building: converts its cells to burning fuel.
-- `update(_dt: number)` — Per-frame collapse logic (removed — buildings burn, they do not crumble).
+- `update(_dt: number)` — Per-frame collapse logic (removed: buildings burn, they do not crumble).
 - `update(dt: number)` — Flies one frame; detonates on arrival or on hitting solid terrain.
 - `detonate()` — Lays the flight trail into the sand and spawns the player blast.
 - `preload()` — Registers the asset-load error handler (any failure raises the fatal overlay).
@@ -1158,8 +1160,8 @@ Consumes: strata's volatile bands, config's DEPOSITS table, the run's touched-cl
 - `depositsInRange(seed: number, x0: number, x1: number, structures: Structure[] | null = null)` — Every deposit whose cell touches [x0, x1] (±1 cell margin), sorted by centre.
 - `applyOverrides(list: Deposit[], world: WorldSpec, x0: number, x1: number)` — Splices the world spec's tutorial overrides into a span query (span-respecting, stable ids).
 - `resolveDeposits(run: RunState, seed: number, x0: number, x1: number, world: WorldSpec)` — The resolved view for a span: generation + overrides, overlaid with the run's touched-claim state.
-- `getDeposit(run: RunState, seed: number, id: string, world: WorldSpec, x0: number, x1: number)` — Materializes a claim into the run: the returned object is THE stored one — mutate it in place and the run remembers.
-- `liveMassKg(d: Deposit, nowS: number)` — The boil-off clock: a closed form of (exposedAtS, now) — inert while buried, draining at the half-life once the seal breaks.
+- `getDeposit(run: RunState, seed: number, id: string, world: WorldSpec, x0: number, x1: number)` — Materializes a claim into the run: the returned object is THE stored one: mutate it in place and the run remembers.
+- `liveMassKg(d: Deposit, nowS: number)` — The boil-off clock: a closed form of (exposedAtS, now): inert while buried, draining at the half-life once the seal breaks.
 - `claimDead(d: Deposit, nowS: number)` — Derived, never stored: below the husk floor a claim reads EMPTY.
 - `drainMass(d: Deposit, nowS: number, kg: number)` — The extraction seam (the drill drains through this): re-baseline at now, apply the delta, restart the clock.
 - `tickExposure(run: RunState, terrain: ExposureTerrain, _seed: number, _world: WorldSpec, dt: number)` — Per-frame exposure stamping (2 Hz) — the ONLY decay work in the loop.
@@ -1168,10 +1170,10 @@ Consumes: strata's volatile bands, config's DEPOSITS table, the run's touched-cl
 
 drill — the extraction maths (M3e): a state on the landed probe, not an entity.
 Produces: siphonRateAt/claimUnderProbe/newDrillState/stepDrill/coolDrill — offset-scaled throughput, mass transfer, bore carving, heat and the geode puncture report.
-Consumes: config's DEPOSITS/DRILL/SHIPS tables, deposits' drain/claim seams, the terrain's one bore op — Phaser-free (the harness drives it headless).
+Consumes: config's DEPOSITS/DRILL/SHIPS tables, deposits' drain/claim seams, the terrain's one bore op: Phaser-free (the harness drives it headless).
 
 - `siphonRateAt(claim: SiphonClaim, x: number)` — Siphon throughput at a landing offset: linear interpolation on the §5.4 anchor table, the slope continuing to the radius edge.
-- `claimUnderProbe(run: RunState, seed: number, world: WorldSpec, x: number)` — The claim under the drill point, nearest centre wins — discovery-blind (geodes are unpingable but the drill still hits them).
+- `claimUnderProbe(run: RunState, seed: number, world: WorldSpec, x: number)` — The claim under the drill point, nearest centre wins: discovery-blind (geodes are unpingable but the drill still hits them).
 - `newDrillState()` — Fresh mutable drill state, owned by the scene (one per probe).
 - `stepDrill(drill: DrillState, lander: DrillLander, terrain: DrillTerrain, claim: ResolvedDeposit, run: RunState, seed: number, world: WorldSpec, dt: number)` — One drilling tick: throughput, the drain/re-baseline seam, bore subsidence and the clathrate heat fuse.
 - `coolDrill(drill: DrillState, dt: number)` — Heat cooldown while not drilling.
@@ -1231,7 +1233,7 @@ Consumes: lander's one verdict classifier, the terrain's solidity, the scene's l
 
 - **class Predictor** — The landing instrument: the ballistic preview, the PNR diamonds and the ascent margin.
   - `simulateBallistic()` — The ballistic path (no thrust, constant gravity) and its impact, if any.
-  - `verdictAt(x: number, y: number, vx: number, vy: number, angle: number)` — The touchdown verdict (delegates to lander's one classifier — live and prediction cannot disagree).
+  - `verdictAt(x: number, y: number, vx: number, vy: number, angle: number)` — The touchdown verdict (delegates to lander's one classifier: live and prediction cannot disagree).
   - `verdictAtHull(x: number, _y: number, vx: number, vy: number, angle: number)` — The hull-only verdict (the PNR search's question — zone success is judged at the impact marker).
   - `retroOutcome(state: RetroState)` — "If I burn max retro starting NOW" — a cold-engine simulation with spool lag, judged on hull survival.
   - `ballisticImpact(x: number, y: number, vx: number, vy: number)` — The pure ballistic continuation of a state to its touchdown.
@@ -1267,15 +1269,15 @@ Consumes: terrain, run, config, deposits/drill/radar, lander/predictor/sound/fx/
 - `advance()` — Menu tap-through: launch or continue from a result.
 - `startSortie()` — Leaves the title screen: fresh charges, cold drill, a new probe at the spawn.
 - `requestRestart()` — R abandons the probe and reissues a fresh one (same world, same journals).
-- `reissueProbe()` — Reissues the probe WITHOUT touching the world — your crater outlives your landings.
+- `reissueProbe()` — Reissues the probe WITHOUT touching the world: your crater outlives your landings.
 - `onLegYield(leg: Leg)` — A skid corner over-stressed: count it, sound it, caption it.
 - `hullImpact(p: LocalPt)` — Hull contact: a fast impact ends the sortie, a gentle belly contact bounces.
 - `finishBanked()` — Climbed out of the world top: the haul is banked and the sortie ends clean.
 - `finishCrash(p: LocalPt, cause: string = 'HULL INTEGRITY LOST')` — Crash: crater, sound, the high-score checkpoint and the result screen.
 - `tryPing()` — Fires a radar charge from the probe's position.
 - `onVolatileIgnite(x: number, y: number, label: string)` — Volatile ignition: the cause caption plus the physical consequence (a probe in the blast dies of it).
-- `touchdown(verdict: number)` — Touchdown: the verdict becomes a caption and a sound — the probe stays down and controllable (M3e).
-- `punctureGeode(claim: ResolvedDeposit)` — Table 4's geode wildcard: pure physics — blast, carve, dust and a ridable proximity launch.
+- `touchdown(verdict: number)` — Touchdown: the verdict becomes a caption and a sound: the probe stays down and controllable (M3e).
+- `punctureGeode(claim: ResolvedDeposit)` — Table 4's geode wildcard: pure physics: blast, carve, dust and a ridable proximity launch.
 - `showResult(title: string, color: string, sub: string, isDeath: boolean)` — Shows the result screen (a beat before click-through re-arms).
 - `continueFromResult()` — Continues from a result screen: a fresh probe, same world.
 - `saveHighScore()` — Persists the score when it beats the stored best.
@@ -1300,7 +1302,7 @@ Consumes: terrain, run, config, deposits/drill/radar, lander/predictor/sound/fx/
 
 run — the run-state holder (Sortie M1d): everything that outlives a probe.
 Produces: getRun (the persistent module-level state) and resetRun (a fresh run with a new seed and empty journals).
-Consumes: config's merged world spec (geology + gravPx — a spec missing gravPx poisons the probe with NaN).
+Consumes: config's merged world spec (geology + gravPx: a spec missing gravPx poisons the probe with NaN).
 
 - `getRun()` — The run singleton, created on first access (ES module state survives scene restarts).
 - `resetRun()` — Fresh run: a new seed, empty journals, reset counters.
@@ -1328,7 +1330,7 @@ Consumes: the scene's Web Audio context (via sv-core), the throttle/spool teleme
   - `playSFX(buffer: AudioBuffer, name: SoundName, rate: number = 1)` — Plays a one-shot if `name` outranks the channel playing, debounced 80ms.
   - `stopAll()` — Stops everything: the one-shot, the engine and the RCS bed.
   - `destroy()` — Stops everything and drops the master gain (scene shutdown).
-  - `generatePingBuffer()` — The radar ping (M3c): a downward chirp — the search phase's voice.
+  - `generatePingBuffer()` — The radar ping (M3c): a downward chirp: the search phase's voice.
   - `generateRevealBuffer()` — The claim-reveal blip; playSFX rate scales pitch with the claim's mass (size is audible).
   - `generateTouchdownBuffer()` — The touchdown thump: sub impact + leg creak.
   - `generateCrashBuffer()` — The crash: crack + boom + sparse debris ticks.
@@ -1351,7 +1353,7 @@ Consumes: nothing — pure functions of (runSeed, worldX[, depth]); no Phaser, n
 - `bandAtX(seed: number, x: number)` — The band under world column x with absolute depths (O(1): the band lies inside its own cell).
 - `regolithDepthAt(seed: number, x: number)` — The loose-sand depth below the surface at x.
 - `bedrockTopAt(seed: number, x: number)` — The carve-proof bedrock floor at x.
-- `geologyAt(seed: number, x: number, y: number)` — The material at world (x, y) — depth measured from the final surface; volatile bands scanned between regolith and bedrock.
+- `geologyAt(seed: number, x: number, y: number)` — The material at world (x, y): depth measured from the final surface; volatile bands scanned between regolith and bedrock.
 - `surfaceMatAt(seed: number, x: number, h: number, structures: Structure[] | null = null)` — The surface material for a column dug to height h (past the pristine surface the stratigraphy takes over).
 - `featureAtCell(seed: number, ci: number)` — The cell-lattice feature (a bedrock shelf or a glass monolith), placed inside its cell behind the exclusion gap.
 - `sampleColumn(seed: number, x: number, structures: Structure[] | null = null)` — The final surface height + material at x (features ±1 cell, then the world-spec pads).

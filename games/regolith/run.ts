@@ -1,7 +1,7 @@
 /**
  * run — the run-state holder (Sortie M1d): everything that outlives a probe.
  * Produces: getRun (the persistent module-level state) and resetRun (a fresh run with a new seed and empty journals).
- * Consumes: config's merged world spec (geology + gravPx — a spec missing gravPx poisons the probe with NaN).
+ * Consumes: config's merged world spec (geology + gravPx: a spec missing gravPx poisons the probe with NaN).
  */
 import { WORLDS } from './config.js';
 import type { WorldSpec } from './config.js';

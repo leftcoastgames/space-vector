@@ -131,6 +131,7 @@ class HubScene extends Phaser.Scene {
     declare menuSel: number;
     declare selectedId: string | null;
     declare stationOpen: boolean;
+    declare aboutOpen: boolean;
     declare worldGfx: Phaser.GameObjects.Graphics;
     declare orbitGfx: Phaser.GameObjects.Graphics;
     declare labels: Array<{ name: Phaser.GameObjects.Text; sub: Phaser.GameObjects.Text }>;
@@ -174,6 +175,7 @@ class HubScene extends Phaser.Scene {
         this.menuSel = 0;
         this.selectedId = null;
         this.stationOpen = false;
+        this.aboutOpen = false;
         this.promptBody = null;
         this.fpsSmooth = 60;
         this.perf = {};
@@ -191,7 +193,7 @@ class HubScene extends Phaser.Scene {
             this.perfPush('render', performance.now() - this._renderStart);
         });
         this.rcsFired = [];
-        // DOM refs cached once (plan §4.5) — the per-frame getElementById
+        // DOM refs cached once (plan §4.5): the per-frame getElementById
         // walk went away with them; text writes below are on-change only
         this.el = {
             soiName: document.getElementById('hub-soi-name'),
@@ -221,7 +223,7 @@ class HubScene extends Phaser.Scene {
         // precomputed; deepest sprite layer above the orbit lines
         this.belt = bakeBelt(this);
         // BAKED BODIES (plan §4.2.2): rigid art as textures on Images at
-        // depth 4 — over the orbit lines (1), under the per-frame vector
+        // depth 4: over the orbit lines (1), under the per-frame vector
         // layer (5, which still draws dots/rings/the ship over them)
         this.bodyArt = new Map(BODIES.filter((b) => b.kind !== 'belt').map((b) => [b.id, bakeBody(this, b, 'body-' + b.id)]));
         this.worldGfx = this.add.graphics().setDepth(5);
@@ -235,7 +237,7 @@ class HubScene extends Phaser.Scene {
 
         this.snd = new HubSound();
         this.input2 = new HubInput(this);
-        this.input2.onMenu = (): void => { if (!this.stationOpen) this.toggleMenu(); };
+        this.input2.onMenu = (): void => { if (this.aboutOpen) { this.closeAbout(); return; } if (!this.stationOpen) this.toggleMenu(); };
 
         // ghosts: ?ghosts=N synthetic ships through the real flight code
         const q = new URLSearchParams(location.search).get('ghosts');
@@ -247,7 +249,7 @@ class HubScene extends Phaser.Scene {
         this.buildMenu();
         // the contract builds #sv-info (the tabbed info block), #sv-set-frame
         // (the letterbox top row / SYSTEM tab) with its #sv-frame-extra slot,
-        // and #sv-slot (the game widget) — create() runs after the contract's
+        // and #sv-slot (the game widget): create() runs after the contract's
         // DOMContentLoaded init, so all of them exist. The hub's frame chrome
         // moves into the frame-extra slot once and stays put; the minimap
         // lives in the widget permanently.
@@ -263,9 +265,9 @@ class HubScene extends Phaser.Scene {
             const host = document.getElementById('sv-sysbtn-extra');
             if (el && host) host.appendChild(el);
         };
-        ['hub-fast', 'hub-list'].forEach(toGrid);
+        ['hub-fast', 'hub-list', 'hub-about'].forEach(toGrid);
         // PAUS: the contract builds it (hidden until a game is open, this CSS);
-        // a tap forwards into the hosted frame — it never pauses the hub itself
+        // a tap forwards into the hosted frame: it never pauses the hub itself
         document.getElementById('sv-pause-btn')?.addEventListener('click', (): void => {
             if (!this.overlayGame) return;
             this.postToGame(this.gamePaused ? 'sv:resume' : 'sv:pausemenu');
@@ -273,7 +275,7 @@ class HubScene extends Phaser.Scene {
         });
         // any system-button tap moves focus to the hub document; give it
         // straight back so the game's keyboard never goes dark
-        ['hub-fast', 'hub-list', 'sv-fs', 'sv-pad-toggle'].forEach((id): void => {
+        ['hub-fast', 'hub-list', 'hub-about', 'sv-fs', 'sv-pad-toggle'].forEach((id): void => {
             document.getElementById(id)?.addEventListener('click', (): void => {
                 if (this.overlayGame) this.focusGame();
             });
@@ -286,6 +288,10 @@ class HubScene extends Phaser.Scene {
         document.getElementById('hub-fast')?.addEventListener('click', (): void => {
             if (!this.stationOpen) this.toggleMenu();
         });
+        document.getElementById('hub-about')?.addEventListener('click', (): void => {
+            if (!this.stationOpen) this.openAbout();
+        });
+        document.getElementById('hub-about-close')?.addEventListener('click', (): void => this.closeAbout());
         this.buildStationPanel();
         // a11y #28: name the canvas from the page's own label, then announce
         // the hub is ready (the boot skeleton lifts on the first frame)
@@ -295,7 +301,7 @@ class HubScene extends Phaser.Scene {
             root.setAttribute('role', 'img');
             root.setAttribute('aria-label', canvasLabel);
         }
-        window.svAnnounce?.('Solar System loaded. Space or Escape opens the fast-travel menu; WASD flies.');
+        window.svAnnounce?.("You've arrived in the Solar System.  Fly to a planet and \"shoot\" to play its game.  Press escape for the fast travel menu.");
         // normal camera from frame one: the spawn sits 300 px behind the
         // station, so the station is already in frame at rest zoom (the old
         // boot framing zoomed out and snapped back on the first input)
@@ -331,7 +337,7 @@ class HubScene extends Phaser.Scene {
                 const body = BODIES[best];
                 this.menuSel = this.menuBodies.findIndex((x) => x.id === body.id);
                 this.selectBody();
-                this.toast(`TARGET — ${body.name}`);
+                this.toast(`TARGET: ${body.name}`);
             }
         });
 
@@ -415,6 +421,12 @@ class HubScene extends Phaser.Scene {
         // swallows the parent's keydown) toggles the frame's own pause menu —
         // the game never sees ESC, and there is no parked-in-hub state to arm
         const overlayEsc = (e: KeyboardEvent): void => {
+            if (this.aboutOpen && e.key === 'Escape') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                this.closeAbout();
+                return;
+            }
             if (this.overlayGame && e.key === 'Escape') {
                 e.preventDefault();
                 e.stopImmediatePropagation();
@@ -446,7 +458,7 @@ class HubScene extends Phaser.Scene {
             }
             if (type === 'sv:toggle') {
                 // a hosted game pushed its toggle state (e.g. Platinum Belt's
-                // GRIP after a physical-keyboard T) — correct THIS pad's
+                // GRIP after a physical-keyboard T): correct THIS pad's
                 // sticky state (the next tap must compute its flip from the
                 // game's truth) and light the button
                 const id = String(e.data.id || '');
@@ -463,20 +475,20 @@ class HubScene extends Phaser.Scene {
             if (!g || !g.bestKey || typeof e.data.score !== 'number' || !Number.isFinite(e.data.score)) return;
             const score = Math.round(e.data.score);
             // a post may never LOWER the stored best. Games persist their own
-            // key first (same origin) — by the time the post arrives the key
+            // key first (same origin): by the time the post arrives the key
             // already equals the score, so equality is the normal case; only
             // a strictly-lower post is rejected (docs §11).
             if (score < this.bestFor(g)) return;
             try { localStorage.setItem(g.bestKey, String(score)); } catch (err) { /* storage off */ }
             this.recordScore(g, score);
             this.refreshMenu();
-            this.toast(`SCORE POSTED — ${g.name}`);
+            this.toast(`SCORE POSTED: ${g.name}`);
         });
         this.buildFlare();                     // the lens-flare ghost kit (screen space)
         this.bakeCometKit();                   // the comet kit (plan item 5): gradients + motes
         window.solarBooted = true;
         // the boot skeleton (#hub-boot) comes down at the first RENDERED frame
-        // — create() runs before the canvas has drawn anything, so removing it
+        //: create() runs before the canvas has drawn anything, so removing it
         // here would flash one blank frame. The timer is the safety net (if the
         // render event ever fails to fire, the skeleton must still go).
         this.events.once('render', (): void => { document.getElementById('hub-boot')?.remove(); });
@@ -539,7 +551,7 @@ class HubScene extends Phaser.Scene {
         if (el) el.classList.toggle('open', this.menuOpen);
         if (this.menuOpen) this.refreshMenu();
         window.svAnnounce?.(this.menuOpen                       // a11y #27
-            ? 'Fast travel menu open. Arrow keys choose, Enter launches.'
+            ? 'Select a planet to fast travel to.'
             : 'Fast travel menu closed.');
     }
 
@@ -563,7 +575,7 @@ class HubScene extends Phaser.Scene {
         const btn = document.getElementById('menu-fast');
         if (btn) btn.classList.add('ready');
         this.refreshMenu();
-        window.svAnnounce?.(b.soon ? `${b.name} — coming soon.` : `${b.name} selected.`);   // a11y #27
+        window.svAnnounce?.(b.soon ? `${b.name} coming soon.` : `${b.name}.`);   // a11y #27
     }
 
     private overlayGame: BodyDef | null = null;
@@ -609,7 +621,7 @@ class HubScene extends Phaser.Scene {
     // the hub's GENESIS grid, and every local joystick/button change is
     // forwarded into the frame through svPad.remote(). Its HUD rows are
     // MIRRORED into the hub's own GAME set (right column pad-on, letterbox
-    // bottom row pad-off) — see mirrorHud. On end the flight pad is restored.
+    // bottom row pad-off): see mirrorHud. On end the flight pad is restored.
     private readonly hubPadSpec: string = document.body.dataset.svButtons || '';
     private readonly padForward = (s: SvPadMirror): void => {
         const g = this.overlayFrame()?.contentWindow as unknown as { svPad?: { remote(s: SvPadMirror): void } } | null;
@@ -618,13 +630,13 @@ class HubScene extends Phaser.Scene {
 
     // ---- the hosted HUD mirror ----------------------------------------------
     // The game updates its rows in ITS document; the hub renders clones in its
-    // own GAME set. Sync: one MutationObserver per row, rAF-coalesced — each
+    // own GAME set. Sync: one MutationObserver per row, rAF-coalesced: each
     // flush rewrites the clone's markup (which carries the frame's live inline
     // styles, e.g. the progress-bar width) and re-freezes the frame's computed
     // VISUAL + LAYOUT styles (the game's stylesheet lives in the frame, so the
     // clone keeps the frame's look AND proportions while the contract's own
-    // !important rules govern placement). Volume inputs are gone — the future
-    // Settings contract owns audio preferences — so the mirror is read-only.
+    // !important rules govern placement). Volume inputs are gone: the future
+    // Settings contract owns audio preferences: so the mirror is read-only.
     private hudMirror: { obs: MutationObserver[]; root: HTMLElement } | null = null;
     private hudPairs: { src: HTMLElement; dst: HTMLElement }[] = [];
     private hudScheduled = false;
@@ -751,7 +763,7 @@ class HubScene extends Phaser.Scene {
 
     /** The session badge: LOADING / RUNNING / PAUSED / FAILED, driven by the
      * frame's handshake and sv:paused. (The pause state itself lives in the
-     * frame's pause menu — there is no parked-game chip anymore.) */
+     * frame's pause menu: there is no parked-game chip anymore.) */
     /** Drives the overlay's loading/running/paused/failed visual state. */
     private setOverlayState(state: 'loading' | 'running' | 'paused' | 'failed'): void {
         const badge = document.getElementById('hub-overlay-state');
@@ -786,7 +798,7 @@ class HubScene extends Phaser.Scene {
         if (!this.overlayGame) return;
         window.clearTimeout(this.bootTimer);
         this.setOverlayState('failed');
-        this.toast(`GAME ERROR — ${message.slice(0, 48)}`);
+        this.toast(`GAME ERROR: ${message.slice(0, 48)}`);
     }
 
     /** Top-10 personal history per game (DAILY/YOU board's YOU column). */
@@ -813,22 +825,22 @@ class HubScene extends Phaser.Scene {
         } catch (e) { /* storage off */ }
     }
 
-    /** Daily bests: served by hubd in phase 3 — empty until then. */
+    /** Daily bests: served by hubd in phase 3: empty until then. */
     private dailyLines(_b: BodyDef): string[] {
         return [];
     }
 
-    /** Personal bests: existing scores only — no ranks, no placeholders. */
+    /** Personal bests: existing scores only: no ranks, no placeholders. */
     private personalLines(b: BodyDef): string[] {
         return this.scoreList(b).map((n) => n.toLocaleString('en-US'));
     }
 
     /** PARK THE LOOP while a game overlay fully covers the scene: the potato
      * profile measured the hub burning a whole frame budget (~50 ms/frame,
-     * 20.8 fps) for a hidden canvas — the old 60 fps overlay reading was a
+     * 20.8 fps) for a hidden canvas: the old 60 fps overlay reading was a
      * stale fpsSmooth, not a pause. The DOM layer (ESC chain, paused chip,
      * toasts, focus reclaim) is window-level and keeps working; the POSITION
-     * SAVER reconciles the frame gap on wake — the same path as a
+     * SAVER reconciles the frame gap on wake: the same path as a
      * backgrounded tab. (docs/hub_performance_plan.md §4.3) */
     /** The paused-flight tick while a game overlay is up (the world idles cheaply). */
     private parkLoop(): void {
@@ -851,7 +863,7 @@ class HubScene extends Phaser.Scene {
         if (!b.hubPath) return;
         this.ap = null;                       // opening a game ends any autopilot
         this.overlayGame = b;
-        // POSITION SAVER: the ship parks for the whole game session — derived
+        // POSITION SAVER: the ship parks for the whole game session: derived
         // from a snapshot (a circular ride around its current frame) instead
         // of integrating, so it is exactly where its orbit says when the
         // player comes back. Stations keep the rigid dock instead.
@@ -889,7 +901,7 @@ class HubScene extends Phaser.Scene {
         }, { once: true });
         document.getElementById('hub-overlay')?.classList.add('open');
         this.postToGame('sv:resume');         // no-op on a fresh boot
-        this.toast(`PLAYING — ${b.name}`);
+        this.toast(`PLAYING: ${b.name}`);
         this.parkLoop();                      // the game owns the frame budget now
         void this.setWakeLock(true);          // an auto screen-off must not end the session
     }
@@ -931,13 +943,13 @@ class HubScene extends Phaser.Scene {
         this.matching = null;
         this.dockedTo = null;
         this.selectedId = b.id;
-        this.toast(`FAST TRAVEL — ${b.name}`);
+        this.toast(`FAST TRAVEL: ${b.name}`);
         if (this.menuOpen) this.toggleMenu();
     }
 
     /** Starts a match-speed approach at the current target. */
     private startMatch(): void {
-        if (!this.target) { this.toast('NO TARGET — CLICK A PLANET OR SHIP'); return; }
+        if (!this.target) { this.toast('NO TARGET: CLICK A PLANET OR SHIP'); return; }
         // MATCH SPEED is a LOCAL rendezvous tool: the target must share your
         // SOI, and the SOI's origin body itself is excluded (killing your own
         // orbit's frame is not a maneuver).
@@ -952,7 +964,7 @@ class HubScene extends Phaser.Scene {
                 return Math.hypot(p.x - op.x, p.y - op.y) < soi.soi;
             };
             if (b.kind === 'belt' || b.id === (soi ? soi.id : '') || !inSoi(b)) {
-                this.toast(soi ? `MATCH SPEED — ${b.name} IS NOT IN THIS SOI` : 'MATCH SPEED — NO SHARED SOI');
+                this.toast(soi ? `MATCH SPEED: ${b.name} IS NOT IN THIS SOI` : 'MATCH SPEED: NO SHARED SOI');
                 return;
             }
         }
@@ -961,7 +973,7 @@ class HubScene extends Phaser.Scene {
             : { kind: 'ghost', id: '', index: this.target.index };
         this.ap = null;
         this.dockedTo = null;
-        this.toast(`MATCH SPEED — ${this.targetName()}`);
+        this.toast(`MATCH SPEED: ${this.targetName()}`);
     }
 
     /** The current target's display name (or the fallback label). */
@@ -1031,7 +1043,7 @@ class HubScene extends Phaser.Scene {
             : ['wasd', 'qe', 'shift', 'fire', 'ping', 'match', 'esc'];
         this.ctlLines = defs.map(([key, act], i) => {
             const el = document.createElement('div');
-            el.innerHTML = `<b>${key}</b> — ${act}`;
+            el.innerHTML = `<b>${key}</b>: ${act}`;
             host.appendChild(el);
             return { id: ids[i], el, gone: false };
         });
@@ -1133,7 +1145,7 @@ class HubScene extends Phaser.Scene {
         const title = document.getElementById('st-title');
         if (title) title.textContent = 'CUSTOMIZATION';
         (document.getElementById('st-name') as HTMLInputElement | null)?.focus();   // a11y #28
-        window.svAnnounce?.('Station panel open. Callsign and ship color; Escape or Back to Flight closes it.');
+        window.svAnnounce?.('Pick a callsign and a color for your spaceship.');
     }
 
     /** Closes the station modal and restores input. */
@@ -1143,11 +1155,28 @@ class HubScene extends Phaser.Scene {
         const el = document.getElementById('hub-station');
         if (el) el.classList.remove('open');
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();   // a11y #28
-        window.svAnnounce?.('Station panel closed. Back to flight.');
+        window.svAnnounce?.('Back to flight.');
+    }
+
+    /** Opens the About dialog: the list site's about page, framed. */
+    private openAbout(): void {
+        if (this.aboutOpen) return;
+        this.aboutOpen = true;
+        document.getElementById('hub-about-panel')?.classList.add('open');
+        const frame = document.getElementById('hub-about-frame') as HTMLIFrameElement | null;
+        if (frame && !frame.src) frame.src = '/list/about.html';
+    }
+
+    /** Closes the About dialog. */
+    private closeAbout(): void {
+        if (!this.aboutOpen) return;
+        this.aboutOpen = false;
+        document.getElementById('hub-about-panel')?.classList.remove('open');
+        window.svAnnounce?.('Back to flight.');
     }
 
     /** Dock at `b` in place: record the dock in the STATION'S LOCAL FRAME —
-     * pixel + relative nose angle — drop every controller, chime. While
+     * pixel + relative nose angle: drop every controller, chime. While
      * docked the ship rides that pixel and rotates with the station (the
      * update loop replays the local dock through the station's tidal-lock
      * angle). Shared by the T dock and opening the customization panel. */
@@ -1166,21 +1195,22 @@ class HubScene extends Phaser.Scene {
         this.matching = null;
         this.snd.resume();
         this.snd.dock();
-        this.dockedFloat(`DOCKED — ${b.name}`, '#7dffb0');
-        window.svAnnounce?.(`Docked — ${b.name}.`);   // a11y #27
+        this.dockedFloat(`DOCKED: ${b.name}`, '#7dffb0');
+        window.svAnnounce?.('Docked.');   // a11y #27
     }
 
     /** The interact action: dock when in range, else explain what's missing. */
     private interact(): void {
+        if (this.aboutOpen) { this.closeAbout(); return; }
         if (this.stationOpen) { this.closeStation(); return; }
         const b = this.dockedTo ? bodyById(this.dockedTo) : this.promptBody;
         if (!b) return;
         if (b.kind === 'station') {
             this.dockAt(b);                      // interacting docks you
             if (b.id === 'numero') {
-                // numero has no customization — the interaction IS the game
+                // numero has no customization: the interaction IS the game
                 // link: dock and launch the window in the same gesture
-                this.toast('NUMERO — OPENING');
+                this.toast('NUMERO: OPENING');
                 if (b.url) window.open(b.url, '_blank', 'noopener');
                 return;
             }
@@ -1188,7 +1218,7 @@ class HubScene extends Phaser.Scene {
             return;
         }
         if (b.soon) {
-            this.toast(`${b.name} — COMING SOON`);
+            this.toast(`${b.name}: COMING SOON`);
             return;
         }
         if (b.hubPath) {
@@ -1393,7 +1423,7 @@ class HubScene extends Phaser.Scene {
                 .setScale(R * 2.6 / 256 / z)
                 .setAlpha(0.5 + 0.25 * n(7, 2.9, 1));
         });
-        // 8-13: coronal tongues — base at the rim, flickering outward
+        // 8-13: coronal tongues: base at the rim, flickering outward
         for (let i = 0; i < 6; i++) {
             set(8 + i, (img) => {
                 const a = (i / 6) * Math.PI * 2 + t * 0.06;
@@ -1406,7 +1436,7 @@ class HubScene extends Phaser.Scene {
                     .setAlpha(0.34 + 0.22 * Math.sin(t * (2.2 + i * 0.4) + i));
             });
         }
-        // 14-15: chromatic fringing — the optics can't keep the colors together
+        // 14-15: chromatic fringing: the optics can't keep the colors together
         set(14, (img) => {
             const p = comp(sx + 3 + 2 * n(14, 5.3, 2), sy + n(14, 4.1, 5));
             img.setTint(0xff7070).setPosition(p.x, p.y)
@@ -1502,7 +1532,7 @@ class HubScene extends Phaser.Scene {
         this.mkTex('comet-tail', 256, 64, (ctx) => {
             // a true taper: the streak's half-height shrinks head→tip
             // ((1-u)^1.25), brightness falls off faster ((1-u)^1.6), and the
-            // leading ~6px fade in so the head is ROUND — the old texture was
+            // leading ~6px fade in so the head is ROUND: the old texture was
             // a straight-edged rectangle (hard vertical cut at the head). The
             // palette lerps head-blue toward tip-cyan like before.
             for (let x = 0; x < 256; x++) {
@@ -1639,7 +1669,7 @@ class HubScene extends Phaser.Scene {
             this.target = best;
             if (this.target) {
                 this._glyphTarget = true;
-                this.toast(`TARGET — ${this.targetName()}`);
+                this.toast(`TARGET: ${this.targetName()}`);
             }
         }
 
@@ -1693,7 +1723,7 @@ class HubScene extends Phaser.Scene {
                     this.matching = null;
                     this.snd.resume();
                     this.snd.dock();
-                    this.dockedFloat(`MATCHED — ${this.targetName()}`, '#7dffb0');
+                    this.dockedFloat(`MATCHED: ${this.targetName()}`, '#7dffb0');
                 }
             }
         }
@@ -1749,8 +1779,8 @@ class HubScene extends Phaser.Scene {
                 stepShip(this.ship, frame, dt, t, TUNE.DT_MAX, eph);
                 if (!this.ap.active) {
                     const b = bodyById(this.ap.targetId);
-                    this.toast(b.kind === 'belt' ? 'ARRIVED — PLATINUM BELT'
-                        : b.kind === 'station' ? 'ARRIVED — STATION' : `ORBIT — ${b.name}`);
+                    this.toast(b.kind === 'belt' ? 'ARRIVED: PLATINUM BELT'
+                        : b.kind === 'station' ? 'ARRIVED: STATION' : `ORBIT: ${b.name}`);
                 }
             }
         } else {
@@ -2024,12 +2054,12 @@ class HubScene extends Phaser.Scene {
         this.perfPush('ships', performance.now() - pm);
         pm = performance.now();
 
-        // DOM overlays — cached refs, write-on-change text, 10 Hz minimap
-        // the planet banner: constant screen size, riding its body — the old
+        // DOM overlays: cached refs, write-on-change text, 10 Hz minimap
+        // the planet banner: constant screen size, riding its body: the old
         // full-screen SPACE / TAP overlay is gone (docs §11)
         if (this.banner) {
             const showBanner = !!(this.promptBody || this.dockedTo) && !this.stationOpen && !this.overlayGame;
-            // the belt is an annulus with no single anchor — its banner is a
+            // the belt is an annulus with no single anchor: its banner is a
             // TOP-CENTER SCREEN-SPACE banner instead of a body rider
             const beltBanner = this.promptBody?.kind === 'belt';
             this.banner.setText(banner.txt);
@@ -2056,7 +2086,7 @@ class HubScene extends Phaser.Scene {
         const sunAlert = this.el.sunAlert;
         if (sunAlert) sunAlert.classList.toggle('show', Math.hypot(this.ship.x, this.ship.y) < TUNE.SUN_ALERT_R);
 
-        if (t - this.mmT > 0.1) {                 // 10 Hz (plan §4.5) — bodies crawl
+        if (t - this.mmT > 0.1) {                 // 10 Hz (plan §4.5): bodies crawl
             this.mmT = t;                          // on this scale, 10 Hz reads live
             const mm = this.el.minimap;
             if (mm) {
@@ -2106,7 +2136,7 @@ try {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const trial = document.createElement('canvas');
     const webglOk = !!(trial.getContext('webgl2') || trial.getContext('webgl'));
-    if (reducedMotion) throw new Error('prefers-reduced-motion — taking the calm path (the list)');
+    if (reducedMotion) throw new Error('prefers-reduced-motion: taking the calm path (the list)');
     if (!webglOk) throw new Error('WebGL unavailable in this browser');
     const game = new Phaser.Game(config);
     // the contract's scale.refresh() hook (window.svGame) — the hub plays by

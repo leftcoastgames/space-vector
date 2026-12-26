@@ -1,6 +1,6 @@
 /**
  * input — the hub's flight + menu input (desktop keyboard and the shared pad).
- * Produces: HubInput — the per-frame poll() (RCS/rotate/main frame plus the fire/ping/match/tap edges and the fast-travel menu edges) and the modal input lock.
+ * Produces: HubInput: the per-frame poll() (RCS/rotate/main frame plus the fire/ping/match/tap edges and the fast-travel menu edges) and the modal input lock.
  * Consumes: keyboard input, the svPad state slice, canvas pointer taps, Phaser's capture list.
  */
 import type { InputFrame } from './system.js';
@@ -111,7 +111,7 @@ export class HubInput {
         }
 
         // the contract pad: analog joystick overrides the keys on touch;
-        // ENG is a hold, FIRE/PING/MATCH are edges — all through svPad state
+        // ENG is a hold, FIRE/PING/MATCH are edges: all through svPad state
         const pad = this.padState();
         if (pad && !this.inputLocked) {
             const m = Math.hypot(pad.x, pad.y);

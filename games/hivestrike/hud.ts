@@ -176,7 +176,7 @@ export class Hud {
         vr.line(sb2.x - 7, sb2.y - 4, sb2.x - 10, sb2.y, COLORS.grey, 0.4, 1);
         vr.line(sb2.x + 7, sb2.y - 4, sb2.x + 10, sb2.y, COLORS.grey, 0.4, 1);
 
-        // ---- ILS-31 combiner glass (does NOT bank — it is glass) ----
+        // ---- ILS-31 combiner glass (does NOT bank: it is glass) ----
         const hud = COCKPIT.hud;
         const hx = CX + hud.x, hy = CY + hud.y;
         const hw = hud.w, hh = hud.h;
