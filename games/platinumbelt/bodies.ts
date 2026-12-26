@@ -369,7 +369,7 @@ export class RigidBody {
         let v = this._cat(wx, wy);
         if (v) return v;
         // bodies wrap the field: also test ghost offsets when near a seam
-        // (margin is boundR — any cell can reach across the seam, not just
+        // (margin is boundR: any cell can reach across the seam, not just
         // the center point)
         if (this.x < this.wrapMin + this.boundR || this.x > this.wrapMax - this.boundR ||
             this.y < this.wrapMinY + this.boundR || this.y > this.wrapMaxY - this.boundR) {
@@ -491,7 +491,7 @@ export class RigidBody {
         // into a Map keyed by packed start corner (two edges CAN share a
         // start corner where two filled regions touch diagonally), then
         // chain them into loops. Runs only on shape changes (budgeted
-        // upstream by outline.js), so plain objects are fine — no scratch
+        // upstream by outline.js), so plain objects are fine: no scratch
         // tables to go stale between builds.
         // Corner keys use doubled coordinates +2: key = j2 * S + i2 with
         // S = 2*gw + 8, so every key is unique and decode is exact.
@@ -510,7 +510,7 @@ export class RigidBody {
         // Filled region kept on the right of travel (screen coords, +y down):
         // outer loops trace clockwise (positive shoelace area), holes
         // counterclockwise (negative). Cell (gx,gy) spans [gx-0.5, gx+0.5]
-        // per axis — corners at half-integers, key coords doubled and +2.
+        // per axis: corners at half-integers, key coords doubled and +2.
         // dirs: 0 = +x (TL->TR), 1 = +y (TR->BR), 2 = -x (BR->BL), 3 = -y (BL->TL)
         for (let gy = 0; gy < this.gh; gy++) {
             for (let gx = 0; gx < this.gw; gx++) {
@@ -758,7 +758,7 @@ export function makeAsteroid(scene: CollisteroidsScene, x: number, y: number, R:
     body.vx = vx; body.vy = vy; body.av = av;
     let cx = gw / 2, cy = gh / 2;
     // jagged polygon silhouettes (Asteroids-style): outer rock and inner
-    // dense core are both hand-faceted polygons — jittered angles, jittered
+    // dense core are both hand-faceted polygons: jittered angles, jittered
     // per-vertex radii, even-odd scanline fill
     const jaggedPoly = (pcx: number, pcy: number, baseR: number, nMin: number, nMax: number): number[][] => {
         const n = nMin + Math.floor(Math.random() * (nMax - nMin + 1));

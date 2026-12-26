@@ -298,7 +298,7 @@ export class Lander {
                     this.millAcc[i] -= milled;
                     if (milled > 0) {
                         this.hissAcc += milled;
-                        // 4 motes per pixel destroyed — the PB fxSpark plume
+                        // 4 motes per pixel destroyed: the PB fxSpark plume
                         this.scene.regolithEmit.explode(milled * 4, px - this.scene.camX, gy - 1);
                     } else {
                         this.millAcc[i] = 0;       // glass / floor: stop trying
@@ -391,12 +391,12 @@ export class Lander {
                 const target = Phaser.Math.Clamp(local, GUN_MIN, GUN_MAX);
                 this.turretAim += Phaser.Math.Clamp(target - this.turretAim, -GUN_SLEW * dt, GUN_SLEW * dt);
             }
-            // above the floor: hold the current angle — missiles are armed
+            // above the floor: hold the current angle: missiles are armed
         }
 
         // --- Landing judgment: terrain NEVER instant-kills. Only an
-        // extremely bad landing — wildly misaligned AND falling hard, nearly
-        // sideways, or a truly enormous fall — costs a single hit. Everything
+        // extremely bad landing: wildly misaligned AND falling hard, nearly
+        // sideways, or a truly enormous fall: costs a single hit. Everything
         // else is just a dust puff. ---
         if (!prevGround && this.onGround && this.landedOnce) {
             let mismatch = Math.abs(normAngle(this.angle - groundAng));
@@ -412,7 +412,7 @@ export class Lander {
         if (this.onGround) this.landedOnce = true;
 
         // --- Walls: punish only a long-sustained, badly misaligned ram into a
-        // steep face at speed — riding ramps and glass slopes is fair game,
+        // steep face at speed: riding ramps and glass slopes is fair game,
         // and terrain can still never kill outright. ---
         if (this.onGround && contacts > 0) {
             let cos2 = Math.cos(this.angle), sin2 = Math.sin(this.angle);

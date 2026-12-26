@@ -300,7 +300,7 @@ export const WORLDS = {
 // What material is the rock made of at world (x, y)? Depth is measured from
 // the (final, feature-inclusive) surface. Above-surface queries read SAND.
 // Volatile bands are scanned between the regolith and the bedrock (M3a).
-/** The material at world (x, y) — depth measured from the final surface; volatile bands scanned between regolith and bedrock. */
+/** The material at world (x, y): depth measured from the final surface; volatile bands scanned between regolith and bedrock. */
 export function geologyAt(seed: number, x: number, y: number): number {
     const surf = surfaceHeightAt(seed, x);
     if (y < surf) return MAT.SAND;

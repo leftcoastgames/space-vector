@@ -377,7 +377,7 @@ export class SoundManager {
 
     // ----- buffers -----
     // radar ping (M3c): a downward chirp -- the search phase's voice.
-    /** The radar ping (M3c): a downward chirp — the search phase's voice. */
+    /** The radar ping (M3c): a downward chirp: the search phase's voice. */
     generatePingBuffer(): AudioBuffer {
         let sr = this.ctx.sampleRate;
         let dur = 0.35;

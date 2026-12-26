@@ -1,7 +1,7 @@
 /**
  * drill — the extraction maths (M3e): a state on the landed probe, not an entity.
  * Produces: siphonRateAt/claimUnderProbe/newDrillState/stepDrill/coolDrill — offset-scaled throughput, mass transfer, bore carving, heat and the geode puncture report.
- * Consumes: config's DEPOSITS/DRILL/SHIPS tables, deposits' drain/claim seams, the terrain's one bore op — Phaser-free (the harness drives it headless).
+ * Consumes: config's DEPOSITS/DRILL/SHIPS tables, deposits' drain/claim seams, the terrain's one bore op: Phaser-free (the harness drives it headless).
  */
 import { DEPOSITS, DRILL, SHIPS } from './config.js';
 import { drainMass, liveMassKg, claimDead, resolveDeposits } from './deposits.js';
@@ -76,7 +76,7 @@ export function siphonRateAt(claim: SiphonClaim, x: number): number {
 // the claim under the drill point, nearest centre wins. DISCOVERY-BLIND by
 // ruling: geodes are unpingable and the drill still hits them -- physics
 // does not care whether the marker was ever drawn.
-/** The claim under the drill point, nearest centre wins — discovery-blind (geodes are unpingable but the drill still hits them). */
+/** The claim under the drill point, nearest centre wins: discovery-blind (geodes are unpingable but the drill still hits them). */
 export function claimUnderProbe(run: RunState, seed: number, world: WorldSpec, x: number): ResolvedDeposit | null {
     const list = resolveDeposits(run, seed, x - 48, x + 48, world);
     let best: ResolvedDeposit | null = null;

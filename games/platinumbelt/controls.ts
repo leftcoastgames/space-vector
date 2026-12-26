@@ -335,7 +335,7 @@ export class Controls {
         if (padPing && !this._padPingLatch) this.pingQueued = true;
         this._padPingLatch = padPing;
         // GRIP is the contract's TOGGLE button: its tap pulses the synthetic
-        // T key exactly once (the keyboard edge above consumes it) — reading
+        // T key exactly once (the keyboard edge above consumes it): reading
         // padHeld('friction') here too used to toggle TWICE per tap (a no-op)
         let target = wantMain ? 1 : 0;
         let rate = target > this.spool ? TUNE_CTRL.spoolUp : TUNE_CTRL.spoolDown;

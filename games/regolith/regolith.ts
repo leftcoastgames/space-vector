@@ -379,7 +379,7 @@ class RegolithScene extends Phaser.Scene {
     // journals) persist across probes -- your crater outlives your landings.
     // No scene.restart anywhere in the sortie loop anymore; scene.restart is
     // reserved for a full run reset (currently only __rg.newRun()).
-    /** Reissues the probe WITHOUT touching the world — your crater outlives your landings. */
+    /** Reissues the probe WITHOUT touching the world: your crater outlives your landings. */
     reissueProbe(): void {
         this.soundManager.stopEngine();
         this.soundManager.setRcs(false);
@@ -402,7 +402,7 @@ class RegolithScene extends Phaser.Scene {
         // a skid corner over-stressed on touchdown: that corner loses grip
         this.legsYielded++;
         this.soundManager.playLegYield();
-        window.svAnnounce?.('Hull stress — a strut yielded.');   // a11y #27
+        window.svAnnounce?.('Strut break!');   // a11y #27
         // non-null (x2): only Lander.integrate() calls this, so the scene's lander exists
         this.showFloatText(legMountX(this.lander!, leg), this.lander!.y + 20, 'HULL STRESS', 0xff8800);
     }
@@ -430,7 +430,7 @@ class RegolithScene extends Phaser.Scene {
         this.terrain.clearPlume();
         this.soundManager.stopEngine();
         this.showResult('BANKED', '#66ff66', 'HAUL SECURED -- CLIMB AND REPEAT', false);
-        window.svAnnounce?.('Banked — haul secured.');   // a11y #27
+        window.svAnnounce?.('Haul secured.');   // a11y #27
         this.refreshHUD();
     }
 
@@ -446,7 +446,7 @@ class RegolithScene extends Phaser.Scene {
         this.soundManager.playCrash();
         this.saveHighScore();
         this.showResult('CRASHED', '#ff4444', cause, true);
-        window.svAnnounce?.(`Crashed — ${cause}.`);   // a11y #27
+        window.svAnnounce?.(`Crashed: ${cause}.`);   // a11y #27
         this.refreshHUD();
     }
 
@@ -472,7 +472,7 @@ class RegolithScene extends Phaser.Scene {
         }
     }
 
-    /** Touchdown: the verdict becomes a caption and a sound — the probe stays down and controllable (M3e). */
+    /** Touchdown: the verdict becomes a caption and a sound: the probe stays down and controllable (M3e). */
     touchdown(verdict: number): void {
         // M3e: a safe landing is no longer sortie-terminal -- the loop is
         // land, drill, lift, bank (§4.4; §6.5 makes DRILLING a sub-state of
@@ -487,13 +487,13 @@ class RegolithScene extends Phaser.Scene {
         if (verdict === LAND_VERDICTS.VSAFE) {
             this.soundManager.playTouchdown();
             this.showFloatText(L.x, L.y - 44, 'TOUCHDOWN -- CLEAN', 0x66ff66);
-            window.svAnnounce?.('Touchdown — clean.');   // a11y #27
+            window.svAnnounce?.('Touchdown.');   // a11y #27
         } else if (verdict === LAND_VERDICTS.VDAMAGED) {
             this.soundManager.playDamage();
             this.showFloatText(L.x, L.y - 44,
                 this.legsYielded > 0 ? 'HARD -- ' + this.legsYielded + ' STRUT(S)' : 'HARD LANDING', 0xff8800);
             window.svAnnounce?.(this.legsYielded > 0   // a11y #27
-                ? `Hard landing — ${this.legsYielded} strut(s) stressed.` : 'Hard landing.');
+                ? `Hard landing: ${this.legsYielded} strut(s) stressed.` : 'Hard landing.');
         } else {
             this.soundManager.playTouchdown();
             this.showFloatText(L.x, L.y - 44, 'TOUCHDOWN', 0x9fe8ff);
@@ -502,7 +502,7 @@ class RegolithScene extends Phaser.Scene {
         this.refreshHUD();
     }
 
-    /** Table 4's geode wildcard: pure physics — blast, carve, dust and a ridable proximity launch. */
+    /** Table 4's geode wildcard: pure physics: blast, carve, dust and a ridable proximity launch. */
     punctureGeode(claim: ResolvedDeposit): void {
         // Table 4's geyser wildcard: the puncture is pure physics -- blast,
         // carve, dust, and a proximity impulse that can be ridden as a free
@@ -520,7 +520,6 @@ class RegolithScene extends Phaser.Scene {
         L.onGround = false;
         this.run.depositState.set(claim.id, { ...claim, puncturedAt: this.run.elapsedS });
         this.showFloatText(L.x, L.y - 60, 'GEODE ERUPTION', 0xffcc66);
-        window.svAnnounce?.('Geode eruption.');   // a11y #27
     }
 
 
@@ -908,7 +907,7 @@ class RegolithScene extends Phaser.Scene {
         const bingoKg = am ? (am.reached ? Math.max(0, L.fuelKg - am.fuelLeftKg) : L.fuelKg) : 0;
         const bingoFrac = Math.max(0, Math.min(1, bingoKg / this.ship.fuelCapacityKg));
         // crossed = fuel at/below the tick, OR the solver says the ceiling is
-        // unreachable at all (tick pinned at the top — you need more than you
+        // unreachable at all (tick pinned at the top: you need more than you
         // have). This is the warning state: you can no longer bank.
         const bingoCrossed = !am || !am.reached || L.fuelKg < bingoKg;
         const blink = Math.floor(time / 250) % 2 === 0;

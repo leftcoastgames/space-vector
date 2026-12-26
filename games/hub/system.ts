@@ -1,14 +1,14 @@
 /**
  * system — the hub's pure world model: UTC-locked Kepler orbits.
  * Produces: TUNE, the ephemeral table + queries (positions/velocities/SOI), the belt/comet/spawn, wrap helpers, gravity, stepShip, the match/autopilot guidance stack and predictPath.
- * Consumes: nothing environmental — no DOM, no Phaser, no wall clock; time t is always a parameter (the Node harnesses run this exact code).
+ * Consumes: nothing environmental: no DOM, no Phaser, no wall clock; time t is always a parameter (the Node harnesses run this exact code).
  */
 // Design doc: docs/solar_system.md (sections 4-9). Friction does not exist
 // here: the hub is pure Newtonian flight, plus an explicit MATCH SPEED
 // command against a selected target.
 
 export const TUNE = {
-    RCS_ACC: 115,          // maneuvering thrusters — platinumbelt constants
+    RCS_ACC: 115,          // maneuvering thrusters: platinumbelt constants
     ROT_ACC: 5.0,
     MAX_ROT: 3.4,
     MAIN_ACC: 253,         // main engine at spool 1
@@ -36,7 +36,7 @@ export const TUNE = {
                            // vector rotates faster than the nose can usefully
                            // track, and chasing it was both the spin and the
                            // engine flicker
-    BRAKE_CONE: 0.55,      // rad — the main engine lights only with the nose
+    BRAKE_CONE: 0.55,      // rad: the main engine lights only with the nose
                            // inside this cone of retrograde (the old velocity
                            // servo fired through 87 deg of error, spinning).
                            // 0.55 keeps a wrapping recovery lit through the
@@ -45,21 +45,21 @@ export const TUNE = {
                            // cutting the engine to coast: an early flip on an
                            // odd start would stop well short of the ring, so
                            // the brake glides until the algebra closes the
-                           // gap (wide band — at most one cut, no chatter;
+                           // gap (wide band: at most one cut, no chatter;
                            // a calibrated trip rides one continuous burn)
-    ZERO_SEC: 2.5,         // budget for the RCS null of the residual — never
+    ZERO_SEC: 2.5,         // budget for the RCS null of the residual: never
                            // chase zero inside a well past this; the
                            // circularize finishes anything left over
-    SAFE_DIVE_PAD: 100,    // dip allowance under the orbit, px — the safe
+    SAFE_DIVE_PAD: 100,    // dip allowance under the orbit, px: the safe
                            // floor the flip algebra must clear, holding the
                            // closest approach >= r + 15 on every leg
     CTL_SEC: 10,           // seconds the control-hint list stays on screen
-    NULL_T: 2,             // s — the burn's cross-track nuller time constant:
+    NULL_T: 2,             // s: the burn's cross-track nuller time constant:
                            // the off-axis thrust that cancels the aim error's
                            // lateral velocity; damped by construction, speed-
                            // independent (an angular lead of any gain crawls
                            // at tau = v/(A*k) once the ship is at speed)
-    T_TURN: 1.7,           // measured 180 deg PD turn time, s — the flip
+    T_TURN: 1.7,           // measured 180 deg PD turn time, s: the flip
                            // coasts through it with the engine dark
     A_EFF: 253 * 0.82,     // planner's effective accel (spool ramp average)
 };
@@ -98,7 +98,7 @@ export interface BodyDef {
     url: string | null;    // external link for non-embedded games (Numero)
     kind: BodyKind;
     parent: string;        // frame this body's motion is composed in ('sun',
-                           // or a planet for satellites — the moon, stations)
+                           // or a planet for satellites: the moon, stations)
     r: number;             // visual radius, px
     lowOrbit: number;      // fast-travel target orbit RADIUS (from center), px
     soi: number;           // sphere of influence radius, px
@@ -111,7 +111,7 @@ export interface BodyDef {
     soon?: boolean;        // navigable, but not wired for play yet
 }
 
-// Orbital periods in hours, inner to outer — the design's eight slots.
+// Orbital periods in hours, inner to outer: the design's eight slots.
 const PERIODS_H = [1, 2, 3, 4, 6, 8, 12, 24];
 // SOI radii, solved so no planet's SOI ever intersects another's. The
 // constraint is adjacent-only (nested circular orbits make it transitive:
@@ -172,12 +172,12 @@ export const BODIES: BodyDef[] = (() => {
             orbitR,
             // KEPLER-DERIVED: omega = sqrt(mu_sun / r^3). MU_SUN is anchored
             // to the 24 h slot (line above), so this is numerically identical
-            // to 2*pi/(hours*3600) for every slot — but derived, so the
+            // to 2*pi/(hours*3600) for every slot: but derived, so the
             // kinematics can never drift from the gravity model.
             omega: Math.sqrt(MU_SUN / (orbitR * orbitR * orbitR)),
             theta0: THETA0[idx],
             soi: SOIS[idx],
-            // mu = 100 r^2 — the soft-well convention: gravity at the target
+            // mu = 100 r^2: the soft-well convention: gravity at the target
             // orbit is an order below the RCS, so thrusters-only capture holds
             mu: 100 * p.r * p.r,
             lowOrbit: p.r * 2 + 80,
@@ -198,7 +198,7 @@ export const BODIES: BodyDef[] = (() => {
         soi: 200, mu: 200 * 30 * 30, lowOrbit: 30 * 2 + 80,
     });
     // THE CUSTOMIZATION STATION: orbits planet 3 on the INNER part of the
-    // planet's SOI — below the moon's SOI band (345), so the spawn orbit
+    // planet's SOI: below the moon's SOI band (345), so the spawn orbit
     // (which rides this station) is never moon-captured. Massless.
     out.push({
         id: 'customization', name: 'CUSTOMIZATION', dir: '', hubPath: null, bestKey: null, url: null,
@@ -237,7 +237,7 @@ const BY_ID = new Map<string, BodyDef>(BODIES.map((b) => [b.id, b]));
 const PARENT_IDX: number[] = BODIES.map((b) => (b.parent === 'sun' ? -1 : BODIES.findIndex((q) => q.id === b.parent)));
 const INDEX_OF = new Map<BodyDef, number>(BODIES.map((b, i) => [b, i]));
 
-/** All bodies' solar-frame positions/velocities at one time stamp — built
+/** All bodies' solar-frame positions/velocities at one time stamp: built
  * ONCE per frame (or per predictor step) instead of per bodyPos call.
  * Parents compose in a single forward pass (every parent sits at a lower
  * index than its satellites by construction). */
@@ -327,7 +327,7 @@ export function ephVel(tbl: EphemTable, b: BodyDef): { x: number; y: number } {
 }
 
 /** Position of a body at time t (s since the Unix epoch). Satellites
- * compose their parent's frame — the moon rides its planet, the stations
+ * compose their parent's frame: the moon rides its planet, the stations
  * ride theirs (chains are at most satellite <- planet <- sun). */
 /** A body's position at time t (closed-form Kepler; wraps on its own torus). */
 export function bodyPos(b: BodyDef, t: number): { x: number; y: number } {
@@ -345,7 +345,7 @@ export function bodyPos(b: BodyDef, t: number): { x: number; y: number } {
 /**
  * Absolute velocity of a body at time t: its local orbital motion composed
  * with its parent frame's motion. Planets compose from the sun; a future
- * satellite orbiting a planet composes from that planet — callers always
+ * satellite orbiting a planet composes from that planet: callers always
  * get the inertial (solar-frame) velocity to match against.
  */
 /** A body's velocity at time t (the orbit's time derivative). */
@@ -377,10 +377,10 @@ export function soiAt(x: number, y: number, t: number): BodyDef | null {
 
 /**
  * True when the ship is CAPTURED by the body: inside its SOI on a bound
- * (negative specific-energy) orbit relative to it — a fast flyby through
+ * (negative specific-energy) orbit relative to it: a fast flyby through
  * the SOI does not count. Planets use this as their prompt/dock state
  * (docs/solar_system.md section 7); the station is massless and never
- * captures — docking there is speed + distance (hub.ts).
+ * captures: docking there is speed + distance (hub.ts).
  */
 /** Whether a ship is gravitationally captured by the body whose SOI holds it. */
 export function isCaptured(
@@ -408,7 +408,7 @@ export function inBelt(x: number, y: number): boolean {
     return r >= BELT_R0 && r <= BELT_R1;
 }
 
-/** Local circular (Kepler) speed at a solar radius — the belt rocks' speed. */
+/** Local circular (Kepler) speed at a solar radius: the belt rocks' speed. */
 export function beltSpeed(r: number): number {
     return Math.sqrt(MU_SUN / r);
 }
@@ -597,7 +597,7 @@ export function bodyById(id: string): BodyDef {
 /** The shortest signed angle from cur to target. */
 export function angDiff(target: number, cur: number): number {
     // O(1) wrap: spawn angles carry omega x Unix-epoch magnitude (~1.5e6
-    // rad) — the old while-loop walk cost ~200 us PER CALL there, which was
+    // rad): the old while-loop walk cost ~200 us PER CALL there, which was
     // the hub's real "slow autopilot" all along
     let d = (target - cur) % (2 * Math.PI);
     if (d > Math.PI) d -= 2 * Math.PI;
@@ -614,7 +614,7 @@ const SUN_R = 88;
 /** Gravity at a point, written into (GAX, GAY): the sun always; the SOI
  * body adds its own pull (never switches frames, so captures and
  * slingshots are just ... orbits). Uniform-sphere interiors: gravity falls
- * off linearly to zero at each body's center (real mass does this) — there
+ * off linearly to zero at each body's center (real mass does this): there
  * are no collisions, so a ship that flies through a planet must not hit a
  * 1/d^2 singularity. `tbl` (an ephemeris table) makes the SOI scan and the
  * body positions table reads; without it the ephemeris is computed live. */
@@ -674,10 +674,10 @@ function gravInto(gx: number, gy: number, t: number, tbl: EphemTable | null): vo
 
 /**
  * Advance the ship one frame: rotation, spool, thrust, gravity (sun + any
- * SOI, integrated inertially — the frame never switches, so SOI crossings
+ * SOI, integrated inertially: the frame never switches, so SOI crossings
  * need no handoff and captures/slingshots are just orbits). Every body is a
  * uniform sphere: inside its surface gravity falls off linearly to zero at
- * the center (real mass does this) — there are no collisions, so a ship that
+ * the center (real mass does this): there are no collisions, so a ship that
  * flies through a planet must not hit a 1/d^2 singularity. Gravity uses a
  * leapfrog split (half kick, full drift, half kick): symmetric, so bound
  * orbits do not spiral. Torus wrap at the end.
@@ -739,7 +739,7 @@ export function stepShip(s: ShipState, input: InputFrame, dtRaw: number, t: numb
 /**
  * The velocity servo: fly the ship onto a desired velocity vector. Far from
  * it, rotate the hull at the real rotAccel/maxRot limits (PD on the heading
- * error — the D term stops the nose from oscillating) and burn the main
+ * error: the D term stops the nose from oscillating) and burn the main
  * engine when the nose is roughly on the correction; close to it, trim with
  * the thrusters; on it, hold. This is the whole control law: fast travel,
  * match speed and orbital insertion all feed it a different desired vector.
@@ -773,7 +773,7 @@ export function velocityServo(
     return {
         rcs: { x: 0, y: 0 },
         rotIn: Math.max(-1, Math.min(1, 4 * err - 2.2 * s.av)),
-        // mainCos = fire only while the thrust helps the correction — the
+        // mainCos = fire only while the thrust helps the correction: the
         // engine stays dark through the inward half of a nose swing, so a
         // swing injects no speed against the correction it is making
         main: opts.mainCos ? Math.cos(err) > 0.05 : Math.abs(err) < 0.3,
@@ -782,7 +782,7 @@ export function velocityServo(
 
 /**
  * MATCH SPEED: null the ship's velocity against `tv` (the target's composed
- * velocity — planets from the sun's frame, satellites from their SOI frame).
+ * velocity: planets from the sun's frame, satellites from their SOI frame).
  * Pure convenience command: it is a velocity servo, nothing more.
  */
 /** One match-speed step: the input it would take and whether matching is done. */
@@ -831,11 +831,11 @@ function steer(s: ShipState, want: number): InputFrame {
     };
 }
 
-/** Lateral (cross-track) speed relative to the LEAD insertion point — the
+/** Lateral (cross-track) speed relative to the LEAD insertion point: the
  * same point burnSteer aims at. The aim gate must measure against this, not
  * the body's current position: a fast-orbiting target's lead arc itself reads
  * as lateral velocity otherwise (a 38 s station orbit sweeps ~95 deg in a
- * 10 s lead — ~70 px/s of phantom vtan at transfer speed), tripping the
+ * 10 s lead: ~70 px/s of phantom vtan at transfer speed), tripping the
  * go-around from full range and turning the trip into a thruster crawl. */
 /** The tangent lead angle for an approach burn (where to point during the transit). */
 function leadVtan(s: ShipState, b: BodyDef, tvx: number, tvy: number, t: number, eta: number): number {
@@ -892,30 +892,30 @@ function burnSteer(s: ShipState, b: BodyDef, tvx: number, tvy: number, t: number
  * One fast-travel frame. THE CADENCE (docs/solar_system.md section 8):
  *
  *   burn         main engine at the insertion point, nose steered so the
- *                VELOCITY VECTOR rides at its lead position — ~half the trip
- *   flip         ENGINE DARK: rotate to retrograde — a real turn-around
+ *                VELOCITY VECTOR rides at its lead position: ~half the trip
+ *   flip         ENGINE DARK: rotate to retrograde: a real turn-around
  *   brake        main engine, retrograde only, inside a tight cone, latched
- *                once the vector is small — until nearly speed matched to
- *                the body — ~half the trip
+ *                once the vector is small: until nearly speed matched to
+ *                the body: ~half the trip
  *   zero         thrusters only: null the residual relative speed (after a
- *                retrograde brake it is the dive drift — nearly radial)
+ *                retrograde brake it is the dive drift: nearly radial)
  *   circularize  thrusters only: prograde onto a circular orbit at lowOrbit
  *                (the massless station walks into its dock band instead)
  *
- * The main engine never runs on a velocity servo — that was the spin: the
+ * The main engine never runs on a velocity servo: that was the spin: the
  * brake is a pure attitude burn inside BRAKE_CONE, and once it releases
  * nothing on this trip touches the main engine again.
  *
- * THE FLIP IS ALGEBRA, NOT SIMULATION — the energy form of the stopping
+ * THE FLIP IS ALGEBRA, NOT SIMULATION: the energy form of the stopping
  * distance, exact for a radial constant-thrust dive, one line for any
  * geometry:
  *
  *   h - safeDive <= [ (v_rel^2 - V_MATCH^2)/2 + mu*(1/arrive - 1/d) ]
  *                   / MAIN_ACC + v_rel * T_LEAD
  *
- * — the speed relative to the target body (its own orbital velocity
+ *: the speed relative to the target body (its own orbital velocity
  * subtracted), the ship's thrust-to-weight (MAIN_ACC, constant mass), the
- * well's gravity (b.mu — the kinetic energy gained by falling in), and the
+ * well's gravity (b.mu: the kinetic energy gained by falling in), and the
  * coast through the dark turn plus the spool-up deficit on re-ignition
  * (T_LEAD = T_TURN + 1/SPOOL_UP). The brake re-runs the same line as a
  * coast guard: if an early flip would stop > COAST_BAND short of the ring,
@@ -923,7 +923,7 @@ function burnSteer(s: ShipState, b: BodyDef, tvx: number, tvy: number, t: number
  * Discipline: the transfer never touches the RCS; nothing after the brake
  * touches the main engine; trips are plain solar-frame deltas that cross
  * the system center (never torus-aware). The autopilot holds no closures
- * and no simulators — any player input cancels it and every phase leaves a
+ * and no simulators: any player input cancels it and every phase leaves a
  * flyable ship.
  */
 /** One autopilot step (burn/flip/brake/zero/circularize phases) producing the frame's input. */
@@ -973,14 +973,14 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
         ap.hold = true;      // pre-engage the radial walk: the doorstep can be
                              // only ~20 px off the ring (the spawn rides the
                              // station's orbit), below the latch's 28 px/s
-                             // engage threshold — without this the walk never
+                             // engage threshold: without this the walk never
                              // opens and the ship coasts its doorstep forever
         return NO_INPUT;
     }
 
 
     if (ap.phase === 'burn') {
-        // THE FLIP ALGEBRA — the energy-form stop path plus the dark-turn
+        // THE FLIP ALGEBRA: the energy-form stop path plus the dark-turn
         // coast lead, against the safe floor. Trip while there is still
         // room: the engine goes DARK here and the ship coasts the turn.
         // The AIM GATE guards the geometry: the retro line only reaches the
@@ -1011,8 +1011,8 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
         // is deliberately no aimed exit: an aimed/arrested toggle mid-arrest
         // alternated killing and adding velocity — a thrust race. (The slow
         // unaimed handoff below is latch-gated for the same reason: without
-        // it, engaging fast travel from another planet's orbit — relative
-        // speed 40-60, crossing — skipped the burn entirely and crawled on
+        // it, engaging fast travel from another planet's orbit: relative
+        // speed 40-60, crossing: skipped the burn entirely and crawled on
         // thrusters.)
         if (!aimed && v > 80 && h - safeDive <= stopPath + v * T_LEAD) ap.goAround = true;
         if (ap.goAround) {
@@ -1023,11 +1023,11 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
                 return NO_INPUT;
             }
             // minDv 80: near the arrest the correction direction is pure
-            // noise — thrusting on it at main power just pumps speed back in.
+            // noise: thrusting on it at main power just pumps speed back in.
             return velocityServo(s, tv.x, tv.y, { mainOnly: true, mainCos: true, minDv: 80 });
         }
         if (v > 15 && aimed && h - safeDive <= stopPath + v * T_LEAD) {
-            ap.phase = 'flip';                           // commit — never flips back
+            ap.phase = 'flip';                           // commit: never flips back
             ap.hdg = null;
             ap.tPhase = 0;
             return NO_INPUT;
@@ -1038,7 +1038,7 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
     if (ap.phase === 'flip') {
         // THE TURN-AROUND: engine dark, thrusters dark, nose onto retrograde
         // of the live relative velocity. Done when settled on it (or the
-        // 2.5 s cap — the brake's cone keeps the engine dark until aligned,
+        // 2.5 s cap: the brake's cone keeps the engine dark until aligned,
         // so an unfinished turn costs coast, not thrust).
         const want = Math.atan2(-rvy, -rvx);
         const err = angDiff(want, s.angle);
@@ -1207,7 +1207,7 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
     // short release onto the ring (the brake should deliver much closer).
     // Hysteresis on the hands-off edge (engage past 28, release under 14)
     // keeps the thrusters from bang-banging while the state drifts through
-    // the band — the done window sits inside the dead zone.
+    // the band: the done window sits inside the dead zone.
     const radialErr = Math.max(-260, Math.min(260, 1.2 * (arrive - d) - 0.7 * vrNow));
     const wvx = tv.x + tx * vt + ux * radialErr, wvy = tv.y + ty * vt + uy * radialErr;
     const dvNow = Math.hypot(wvx - s.vx, wvy - s.vy);
@@ -1224,7 +1224,7 @@ export function autopilotStep(s: ShipState, ap: Autopilot, t: number, dt: number
  * Trajectory prediction (the aim-assist look): integrate the ship forward
  * with no input and sample the path at fixed arc spacing. `closed` = the
  * path came back around (a capture orbit); `escape` = it left the system.
- * Hub draws it as platinumbelt solver dots — orange, spaced, twinkling.
+ * Hub draws it as platinumbelt solver dots: orange, spaced, twinkling.
  */
 export interface PredDot {
     x: number;
@@ -1245,15 +1245,15 @@ export function predictPath(s: ShipState, t: number, maxSec = 240): PredPath {
     const sim: ShipState = { ...s, av: 0, spool: 0 };
     const pts: PredDot[] = [];
     const DOT_PX = 14;        // arc spacing between emitted dots (the aim line)
-    const HORIZON_PX = 6000;  // arc budget — covers the widest view (zoom 0.3
+    const HORIZON_PX = 6000;  // arc budget: covers the widest view (zoom 0.3
                               // diagonal is ~5000 px); dots past the view edge
                               // were never visible, and the closures that
                               // matter (SOI captures) close well inside this
-    const MAX_DT = 2;         // s — deep-space step: gravity there is so weak the
+    const MAX_DT = 2;         // s: deep-space step: gravity there is so weak the
                               // chord sags well under a pixel over the whole step
-    const MIN_DT = 0.2;       // s — the fine step inside a deep well
+    const MIN_DT = 0.2;       // s: the fine step inside a deep well
     let acc = 0;              // arc since the last emitted dot
-    let acc2 = 0;             // total arc — the horizon accumulator
+    let acc2 = 0;             // total arc: the horizon accumulator
     let closed = false, escape = false;
     let ti = t;
     let dt = MIN_DT;
@@ -1270,14 +1270,14 @@ export function predictPath(s: ShipState, t: number, maxSec = 240): PredPath {
         // code re-derived the whole ephemeris (trig + linear scans) ~60x per step
         const x0 = sim.x, y0 = sim.y;
         stepShip(sim, NO_INPUT, dt, ti, dt, tbl);   // the predictor's clamp matches its
-        // step so dynamics and ephemeris share ONE clock — at the live DT_MAX
+        // step so dynamics and ephemeris share ONE clock: at the live DT_MAX
         // the bodies raced 4x ahead of the ship and every preview breathed
         ti += dt;
         const segX = sim.x - x0, segY = sim.y - y0;
         const segLen = Math.hypot(segX, segY);
         acc += segLen;
         acc2 += segLen;
-        // emit dots along the flown chord at DOT_PX arc spacing — the dt
+        // emit dots along the flown chord at DOT_PX arc spacing: the dt
         // rule below holds the step's gravity sag under ~0.5 px, so linear
         // pieces read as the true arc. SOI rows shift by `ahead` seconds,
         // matching each dot's own time.
@@ -1325,7 +1325,7 @@ export function predictPath(s: ShipState, t: number, maxSec = 240): PredPath {
         if (closed) break;
         // ARC HORIZON: stop once the chain walks past the widest possible
         // view. (The old 2.5-torus escape line integrated 82,500 px of arc —
-        // 30k+ dots at high speed — for a path no player could ever see the
+        // 30k+ dots at high speed: for a path no player could ever see the
         // end of; `escape` stays in the interface, always false now.)
         if (acc2 > HORIZON_PX) {
             break;

@@ -49,7 +49,7 @@ export function angleNorm(a: number): number {
  * Hull-survival verdict for a touchdown state at surface x with approach
  * velocity (vx, vy) and hull tilt (radians, already normalized + abs'd):
  * CRASHED past the hard limits, DAMAGED past a damage threshold, else SAFE.
- * The ONE classifier — the live touchdown (Lander.assessLanding) and the
+ * The ONE classifier: the live touchdown (Lander.assessLanding) and the
  * prediction's forward sim (verdictAt / verdictAtHull / the PNR search) all
  * read it, so the prediction can never disagree with the verdict it predicted
  * (the old three hand-rolled copies could drift, and a drifting PNR lies).
@@ -275,7 +275,7 @@ export class Lander {
         // byte-identical at the reference load.
         // M3g: kPerKg/dPerKg are applied against the LIVE mass every frame
         // (see integrate) so static equilibrium sits ~2 px inside the travel
-        // at ANY load — the old once-at-spawn tuning bottomed the legs under
+        // at ANY load: the old once-at-spawn tuning bottomed the legs under
         // cargo and the hull sank through the pads once landings stopped
         // freezing the probe.
         this.legK = ship.legTune.kPerKg * this.massKg;      // spring FORCE per px

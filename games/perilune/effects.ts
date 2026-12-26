@@ -84,7 +84,7 @@ export class Ridges {
     drawLayer(g: Phaser.GameObjects.Graphics, factor: number, baseY: number, amps: number[], fill: number, edge: number): void {
         let scene = this.scene;
         g.clear();
-        // fillPoints + explicit segments — beginPath/fillPath/strokePath
+        // fillPoints + explicit segments: beginPath/fillPath/strokePath
         // silently no-op in the Phaser 4 Graphics API
         const pts: Pt[] = [{ x: 0, y: scene.H }];
         for (let x = 0; x <= scene.W; x += 4) {

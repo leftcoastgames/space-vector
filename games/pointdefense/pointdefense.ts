@@ -211,7 +211,7 @@ class Building {
         this.scene.soundManager.playCityHit();
     }
 
-    /** Per-frame collapse logic (removed — buildings burn, they do not crumble). */
+    /** Per-frame collapse logic (removed: buildings burn, they do not crumble). */
     update(_dt: number): void {
         // Collapse logic fully removed
     }
@@ -296,7 +296,7 @@ class PointDefenseScene extends Phaser.Scene {
     declare predictor: TargetPrediction;
     declare hasMouse: boolean;
     declare crossX: number;
-    /** START/FIRE edges from the shared pad (docs §12 — no keyboard here). */
+    /** START/FIRE edges from the shared pad (docs §12: no keyboard here). */
     declare startLatch: boolean;
     declare fireLatch: boolean;
     declare crossY: number;
@@ -487,7 +487,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.spawnTimer = 0.8;
         this.waveText.setText('WAVE ' + this.level).setVisible(true);
         this.time.delayedCall(1500, () => this.waveText.setVisible(false));
-        window.svAnnounce?.(`Wave ${this.level} — enemies inbound.`);   // a11y #27
+        window.svAnnounce?.(`Wave ${this.level}: enemies inbound.`);   // a11y #27
     }
 
     /** Pays the building/ammo bonuses and shows the wave-clear text. */
@@ -539,7 +539,7 @@ class PointDefenseScene extends Phaser.Scene {
         this.gameOverText.setVisible(true);
         this.promptText.setText('CLICK OR TAP TO RESTART').setVisible(true);
         this.soundManager.playGameOver();
-        window.svAnnounce?.(`Game over — final score ${this.score}.`);   // a11y #27
+        window.svAnnounce?.(`Game over: final score ${this.score}.`);   // a11y #27
     }
 
     /** Persists the score when it beats the stored best. */
@@ -682,7 +682,7 @@ class PointDefenseScene extends Phaser.Scene {
     override update(time: number, delta: number): void {
         let dt = Math.min(delta / 1000, 0.05);
         // shared pad (docs §12): START/confirm, FIRE at the crosshair, and the
-        // gamepad right stick walks the crosshair (svPad.aim) — this game has
+        // gamepad right stick walks the crosshair (svPad.aim): this game has
         // no keyboard at all, so the pad is its only button path
         const pad = window.svPad?.state?.() ?? null;
         if (pad) {

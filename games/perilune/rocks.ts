@@ -4,7 +4,7 @@
  * Consumes: the road surface (seating, embedding, carving), the scene's emitters, scoring and audio.
  */
 // Static asteroid-style obstacles seeded onto the regolith. They are NOT part
-// of the sand CA — they sit on top of it as solid props: ramming one costs a
+// of the sand CA: they sit on top of it as solid props: ramming one costs a
 // wheel, and missiles shatter them for points. Jagged by construction: 7-10
 // verts at randomized radii, ~30% embedded so they read as seated in the
 // regolith rather than resting on it.
@@ -51,7 +51,7 @@ export class Rock {
             this.pts.push({ x: Math.cos(a) * rad, y: Math.sin(a) * rad });
         }
         this.yOff = this.r * 0.45;                    // ~30% embedded
-        // Seat on the local surface, tilted to the slope — any slope is fair
+        // Seat on the local surface, tilted to the slope: any slope is fair
         // ground. The sand the rock occludes is replaced by rock on spawn
         // (embedRock digs the footprint down to the rock's buried contour).
         const gy = scene.road.valid(wx) ? scene.road.surfaceY(wx) : 470;

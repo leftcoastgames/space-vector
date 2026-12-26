@@ -65,7 +65,7 @@ export class SoundManager {
         if (this.ctx && this.ctx.state === 'closed') { this.ctx = null; this.engineSrc = null; }
         if (!this.ctx) {
             // sv-core builds the graph AND registers the context for the hub's
-            // pause contract (window.svAudioContexts — embed §11.1)
+            // pause contract (window.svAudioContexts: embed §11.1)
             const g = createAudioGraph();
             if (!g) return;
             this.ctx = g.ctx;
@@ -250,7 +250,7 @@ export class SoundManager {
     /** The main engine bed: lowpassed noise whose gain and cutoff track the spool. */
     engine(spool: number, _dt: number): void {
         if (!this._ok()) return;
-        if (!Number.isFinite(spool)) return;   // a NaN dt upstream can poison spool — never feed WebAudio a non-finite target
+        if (!Number.isFinite(spool)) return;   // a NaN dt upstream can poison spool: never feed WebAudio a non-finite target
         if (!this.engineSrc) {
             let src = this.ctx.createBufferSource();
             src.buffer = this._noiseBuf(1.0);

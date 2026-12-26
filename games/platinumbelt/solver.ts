@@ -4,7 +4,7 @@
  * Consumes: BULLET/TUNE constants, selectRupture (the live sim's own rupture test), the body cells/poses, PERF_ON.
  */
 // Point Defense-style forward simulation: the candidate round is marched
-// through TIME against the whole field stepped forward, and — critically —
+// through TIME against the whole field stepped forward, and: critically —
 // the tunnel is simulated faithfully: each crossed cell is destroyed and its
 // neighbors crushed on a virtual copy of the target, the host is shoved
 // along the shot line exactly like the real applyImpulse calls, so embed
@@ -102,7 +102,7 @@ function futurePose(b: RigidBody, t: number): Pose {
     return { px, py, pang: b.angle + b.av * t };
 }
 
-// scratch pose for the entry scan — the hot per-step loop runs this against
+// scratch pose for the entry scan: the hot per-step loop runs this against
 // every body every march step, so it writes into a shared object instead of
 // allocating. Single-step lifetime; never stored.
 const _pose: Pose = { px: 0, py: 0, pang: 0 };
@@ -157,8 +157,8 @@ function vCellAt(vb: VBody, wx: number, wy: number, p: Pose): number {
     return vb.cells[Math.round(ly) * vb.gw + Math.round(lx)] || 0;
 }
 
-// host velocity at a world point (virtual dynamics, pose p) — matches RigidBody.velAt
-/** Host velocity at a world point (virtual dynamics, pose p) — matches RigidBody.velAt. */
+// host velocity at a world point (virtual dynamics, pose p): matches RigidBody.velAt
+/** Host velocity at a world point (virtual dynamics, pose p): matches RigidBody.velAt. */
 function vVelAt(vb: VBody, wx: number, wy: number, p: Pose): Vec {
     const [dx, dy] = minImage(wx - p.px, wy - p.py);
     return { x: vb.vx - vb.av * dy, y: vb.vy + vb.av * dx };
@@ -301,7 +301,7 @@ function _computePrediction(scene: CollisteroidsScene, fx: number, fy: number): 
                         const slow = Math.max(0.55, 1 - b.mass / (BULLET.mass * 2));
                         speed *= slow; bvx = fx * speed; bvy = fy * speed;
                         events.push({ body: b, kind: 'overpen', x, y, pose: futurePose(b, t), cells: 0 });
-                        break;   // scan done; still not inside — keep marching
+                        break;   // scan done; still not inside: keep marching
                     }
                     inside = true;
                     cur = { b, vb: makeVBody(b), pose: futurePose(b, t) };
@@ -310,8 +310,8 @@ function _computePrediction(scene: CollisteroidsScene, fx: number, fy: number): 
             }
         }
         // (guard extended for the type checker: inside and cur are only ever set
-        //  together — `inside = true; cur = {...}` on entry, `inside = false;
-        //  cur = null` at both exits — so inside implies a non-null cur and the
+        //  together: `inside = true; cur = {...}` on entry, `inside = false;
+        //  cur = null` at both exits: so inside implies a non-null cur and the
         //  extra test never fires)
         if (!inside || !cur) continue;
 
@@ -328,7 +328,7 @@ function _computePrediction(scene: CollisteroidsScene, fx: number, fy: number): 
                 const cm = v === PGM_VAL ? 4 : v;
                 // tunnel: destroy the struck cell and crush its neighbors on
                 // the virtual grid, shove the host along the shot line, bleed
-                // speed — each exactly as updateBullets does per substep.
+                // speed: each exactly as updateBullets does per substep.
                 // Platinum is drill-proof: the virtual cell survives, speed
                 // still bleeds (same as the real bullet path), so embeds
                 // predict on/behind veins instead of through them
@@ -356,7 +356,7 @@ function _computePrediction(scene: CollisteroidsScene, fx: number, fy: number): 
                     const splits = predictSplits(cur.b, cur.vb, fx, fy, speed, x, y, cur.pose);
                     events.push({ body: cur.b, kind: 'embed', x, y, pose: cur.pose, cells: hitCells, splits });
                     hitCells = 0; inside = false; cur = null; lastKey = -1;
-                    break;   // the round parks here — final event
+                    break;   // the round parks here: final event
                 }
             }
         } else {
@@ -428,7 +428,7 @@ function drawPrediction(scene: CollisteroidsScene, gfx: Phaser.GameObjects.Graph
                 gfx.fillStyle(0xffffff, 1);
                 gfx.fillRect(Math.round(ev.x + ox) - 1, Math.round(ev.y + oy) - 1, 2, 2);
             }
-            // faults the shot would tear — exact ping-reveal visibility rules,
+            // faults the shot would tear: exact ping-reveal visibility rules,
             // plus paired separation arrows showing the halves tearing apart
             if (ev.splits.length && ev.body.revealT > 0) {
                 splitCount += ev.splits.length;

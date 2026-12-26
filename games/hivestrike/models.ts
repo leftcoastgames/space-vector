@@ -193,7 +193,7 @@ export function makeTower(kind: string, seed: number): Model {
 // ---- cooling-canyon pieces (M4) ----
 // Baffle: a vent gate bar hanging across the trench. T-frame + slats read
 // as "solid obstacle you slide past" in ~14 edges. It spans the canyon's
-// full width at its z, so the only dodge is vertical — the canyon's whole
+// full width at its z, so the only dodge is vertical: the canyon's whole
 // gameplay verb. Its gap position (which vertical band is open) is set by
 // the scene, not the model.
 /** A canyon vent gate: full-width T-frame + slats. */
@@ -242,7 +242,7 @@ export function makeTurret(seed: number): Model {
     return model(verts, edges);
 }
 
-// ---- M5: the reactor core — a gyroscope ----
+// ---- M5: the reactor core: a gyroscope ----
 // Nested spinning rings + a spiked heart: reads "reactor" at any distance
 // and spins on two axes in the render (the scene drives two rotation
 // angles). ~40 edges, still wireframe-cheap.
@@ -258,7 +258,7 @@ export function makeCore(seed: number): Model {
         if (i > 0) edges.push([i, i - 1]);
     }
     edges.push([7, 0]);                        // close the spiked ring
-    // ring 1 (equatorial, wide) + ring 2 (tilted) — the gyro cage
+    // ring 1 (equatorial, wide) + ring 2 (tilted): the gyro cage
     const n = 10;
     const r1 = 1.0, r2 = 0.72;
     for (let i = 0; i < n; i++) {
@@ -279,7 +279,7 @@ export function makeCore(seed: number): Model {
     return model(verts, edges);
 }
 
-// ---- M6: the gunship — a twin-boom heavy ----
+// ---- M6: the gunship: a twin-boom heavy ----
 // Wide, slow, takes hits: two tail booms outboard of a blunt nose, a spine
 // ridge and a belly gun. Reads "heavy" against the slim drone silhouette
 // at engagement range.
@@ -330,7 +330,7 @@ export const COCKPIT: Cockpit = {
     // glareshield side wings angling down and out (the black side wings)
     wingL: [[-262, 256], [-296, 306]],
     wingR: [[262, 256], [296, 306]],
-    // panel band silhouette (filled each frame — occludes the world):
+    // panel band silhouette (filled each frame: occludes the world):
     // glareshield top edge, flare out to the bottom corners, close at y=300
     panel: [[-262, 256], [-170, 242], [-60, 236], [0, 234], [60, 236], [170, 242], [262, 256],
             [296, 306], [352, 300], [-352, 300], [-296, 306]],

@@ -50,7 +50,7 @@ export const SHIP_COLORS: string[] = [
 
 /**
  * Accessible names for the palette, index-matched to SHIP_COLORS (the
- * customization swatches are buttons — without a label axe reads them as 12
+ * customization swatches are buttons: without a label axe reads them as 12
  * unnamed controls). One line each: "Ship color: cyan".
  */
 export const SHIP_COLOR_NAMES: string[] = [

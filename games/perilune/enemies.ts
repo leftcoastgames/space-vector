@@ -109,7 +109,7 @@ export class Bird {
     /** Freezes the dive target ahead of the rover for the whole attack run. */
     commitDive(): void {
         // Fix a ground target AHEAD of the rover (world frame), frozen forever.
-        // Lead covers the WHOLE attack run — climb + hold + dive travel — so a
+        // Lead covers the WHOLE attack run: climb + hold + dive travel: so a
         // rover that keeps its speed gets hit; only changing speed spoils the
         // aim. At full speed the X sits far off-screen ahead: the risk of
         // going fast is that you can't see what's coming.
@@ -364,7 +364,7 @@ export class Captor {
         }
     }
 
-    /** The captor's state machine: enter, stalk, swoop, beam pass, rise, leave/depart — plus the beam's capture. */
+    /** The captor's state machine: enter, stalk, swoop, beam pass, rise, leave/depart: plus the beam's capture. */
     update(dt: number, t: number): void {
         let scene = this.scene;
         this.timer += dt;
@@ -597,7 +597,7 @@ export class Bomb {
         g.fillStyle(0x14141c, 1);
         // plain { x, y } vertices: fillPoints() is declared for Vector2[] but reads only x/y
         g.fillPoints(pts as Phaser.Math.Vector2[], true);
-        // strobing outline + nose beacon (~9 Hz hard blink — read it early, dodge it)
+        // strobing outline + nose beacon (~9 Hz hard blink: read it early, dodge it)
         const on = Math.floor(this.scene.t * 9) % 2 === 0;
         g.lineStyle(on ? 1.5 : 0.5, 0xff4444, on ? 0.95 : 0.35);
         for (let i = 0; i < pts.length; i++) {

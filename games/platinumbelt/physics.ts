@@ -118,7 +118,7 @@ interface FragResult {
 }
 
 // gentle ship magnetism: free-floating platinum motes within range drift
-// toward the ship (fading with distance) — embedded pieces are unaffected
+// toward the ship (fading with distance): embedded pieces are unaffected
 /** Gentle ship magnetism: free-floating motes in range drift toward the ship, relative-damped so they converge instead of slingshotting. */
 export function applyMagnetism(scene: CollisteroidsScene, dt: number): void {
     const ship = scene.ship;
@@ -186,7 +186,7 @@ function _stepBodies(scene: CollisteroidsScene, dt: number): void {
 
 // Place the smaller-grid body near the other one using per-axis minimum-image
 // on its own torus, returning the seam-translation offset. Contacts are then
-// resolved in the other body's true frame — wrap seams stop mattering.
+// resolved in the other body's true frame: wrap seams stop mattering.
 /** Per-axis minimum-image seam translation placing the smaller-grid body next to the other one. */
 function frameOffset(S: RigidBody, L: RigidBody): FrameOff {
     let ox = 0, oy = 0;
@@ -282,7 +282,7 @@ function _doSplit(scene: CollisteroidsScene, body: RigidBody, fault: Fault, shot
 /** One contact pair: cell-level contact zones, resting-contact impulse with Baumgarte bias, crushing, fault stress, ship dent/scrape judgment and de-penetration. */
 function resolvePair(scene: CollisteroidsScene, A: RigidBody, B: RigidBody, nx: number, ny: number, d: number, R: number, splitQueue: SplitReq[], dt: number, ghost: Ghost, _sx: number, _sy: number, _lx: number, _ly: number): void {
     // contact cells: sample cells of the smaller body that overlap the other
-    // body's cells (no lens box — a tight box around the center-line midpoint
+    // body's cells (no lens box: a tight box around the center-line midpoint
     // rejects the actual overlap when a small body is deep inside a big one,
     // which is exactly how bodies used to phase through each other)
     let [S, Lb] = (A.gw * A.gh <= B.gw * B.gh) ? [A, B] : [B, A];
@@ -655,7 +655,7 @@ function _applyExplosion(scene: CollisteroidsScene, wx: number, wy: number, powe
         freeStrandedPgms(scene, body);
         const frag = checkFragmentation(scene, body, wx, wy);
         for (const ch of frag.children) { erodeThin(scene, ch); spawned.push(ch); }
-        // dust grains are gravelized at the point of production — the old
+        // dust grains are gravelized at the point of production: the old
         // `{ grain }` wrapper carried no x/y/vx/vy, so spawnGravel read
         // undefined and seeded invisible NaN grains that jammed GRAVEL_CAP
         for (const d of frag.dust) spawnGravel(scene, d.x, d.y, d.vx, d.vy, 2);

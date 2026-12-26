@@ -167,7 +167,7 @@ export class Predictor {
     // Both delegates below read lander.ts's ONE classifier — the live
     // touchdown and the prediction cannot disagree about a verdict.
 
-    /** The touchdown verdict (delegates to lander's one classifier — live and prediction cannot disagree). */
+    /** The touchdown verdict (delegates to lander's one classifier: live and prediction cannot disagree). */
     verdictAt(x: number, y: number, vx: number, vy: number, angle: number): number {
         return landingVerdict(this.scene.terrain, LEVELS[this.scene.level], x, y,
             vx, vy, Math.abs(angleNorm(angle)));

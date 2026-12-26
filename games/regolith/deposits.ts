@@ -171,7 +171,7 @@ export function resolveDeposits(run: RunState, seed: number, x0: number, x1: num
 
 // materialize a claim into the run: the returned object is THE stored one --
 // mutate it in place (drill drain, discovery) and the run remembers
-/** Materializes a claim into the run: the returned object is THE stored one — mutate it in place and the run remembers. */
+/** Materializes a claim into the run: the returned object is THE stored one: mutate it in place and the run remembers. */
 export function getDeposit(run: RunState, seed: number, id: string, world: WorldSpec, x0: number, x1: number): ResolvedDeposit | null {
     if (!run.depositState.has(id)) {
         const found = resolveDeposits(run, seed, x0, x1, world).find((d) => d.id === id);
@@ -191,7 +191,7 @@ export function getDeposit(run: RunState, seed: number, id: string, world: World
 // a pure read with no accumulator, so off-window claims drain identically
 // whether watched or not, reissue keeps them, and there is nothing to drift.
 // Sticky: a cracked pocket stays vented even if sand slumps back over it.
-/** The boil-off clock: a closed form of (exposedAtS, now) — inert while buried, draining at the half-life once the seal breaks. */
+/** The boil-off clock: a closed form of (exposedAtS, now): inert while buried, draining at the half-life once the seal breaks. */
 export function liveMassKg(d: Deposit, nowS: number): number {
     if (d.erupts || d.halfLifeS == null) return d.massKg;   // geodes: no clock
     if (d.exposedAtS == null) return d.massKg;              // inert until uncovered
