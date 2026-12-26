@@ -148,7 +148,7 @@
   .hub-row.soon .hub-name::after { content: " — COMING SOON"; color: #7a9bbd; font-size: 11px; }
   .hub-name { color: #c9d1d9; }
   #menu-actions { display: flex; gap: 8px; margin-top: 14px; }
-  #menu-fast, #menu-close, #menu-source { flex: 1; background: #0a141e; color: #7a9bbd; border: 1px solid #1c2c3c;
+  #menu-fast, #menu-close { flex: 1; background: #0a141e; color: #7a9bbd; border: 1px solid #1c2c3c;
              font-family: inherit; font-size: 13px; letter-spacing: 1px; padding: 10px; border-radius: 6px; cursor: pointer;
              text-decoration: none; text-align: center; }
   #menu-fast.ready { color: #00ffcc; border-color: #00ffcc; }
@@ -176,6 +176,23 @@
              color: #34d399; border: 1px solid #34d399; font-family: inherit; font-size: 13px;
              letter-spacing: 1px; padding: 10px; border-radius: 6px; cursor: pointer; }
   #hub-station button.act:hover { background: #34d399; color: #050a10; }
+  /* the HELP panel — the station dialog's twin, opened by the HELP system
+     button; the archive blurb, the hub explainer, the GitHub link */
+  #hub-help-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.94);
+                    width: min(430px, 92vw); background: rgba(5, 10, 16, 0.96); border: 1px solid #58a6ff;
+                    border-radius: 10px; padding: 20px; z-index: 45; opacity: 0; pointer-events: none;
+                    visibility: hidden;
+                    transition: opacity .18s ease-out, transform .18s ease-out, visibility 0s .18s; }
+  #hub-help-panel.open { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1);
+                         visibility: visible;
+                         transition: opacity .18s ease-out, transform .18s ease-out; }
+  #hub-help-panel h2 { font-size: 14px; letter-spacing: 3px; color: #58a6ff; margin: 0 0 12px; }
+  #hub-help-panel p { font-size: 12.5px; color: #c9d1d9; margin: 8px 0; line-height: 1.5; }
+  #hub-help-panel a { color: #00ffcc; }
+  #hub-help-panel button.act { display: block; width: 100%; margin-top: 12px; background: #0a141e;
+                    color: #58a6ff; border: 1px solid #58a6ff; font-family: inherit; font-size: 13px;
+                    letter-spacing: 1px; padding: 10px; border-radius: 6px; cursor: pointer; }
+  #hub-help-panel button.act:hover { background: #58a6ff; color: #050a10; }
   #fatal { display: none; position: fixed; inset: 0; background: #050a10; z-index: 99; padding: 48px; }
   /* the old fixed-position duplicate chip was removed — the parked chip lives
      in the contract's info block; QUIT rides the system grid */
@@ -225,6 +242,7 @@
   <div id="hub-soi-line"><span id="hub-soi-name">DEEP SPACE</span><span id="hub-soi-speed">0 px/s</span></div>
   <button id="hub-fast" class="sv-sbtn" type="button" title="open the fast-travel map">MAP</button>
   <a id="hub-list" class="sv-sbtn" href="#" title="the plain HTML game list" onclick="return simpleList(event)">HTML</a>
+  <button id="hub-help" class="sv-sbtn" type="button" title="about the archive and this hub">HELP</button>
   <div id="hub-session">
     <div class="sess-row">
       <span id="hub-overlay-title">GAME</span>
@@ -241,7 +259,6 @@
   <div id="menu-items"></div>
   <div id="menu-actions">
     <button id="menu-fast">FAST TRAVEL</button>
-    <a id="menu-source" href="https://github.com/leftcoastgames" target="_blank" rel="noopener" aria-label="Source code on GitHub — opens in a new tab">SOURCE</a>
     <button id="menu-close">CLOSE</button>
   </div>
 </nav>
@@ -253,6 +270,14 @@
   <label>SHIP COLOR</label>
   <div id="st-swatches" role="group" aria-label="Ship color"></div>
   <button class="act" id="st-close">BACK TO FLIGHT</button>
+</div>
+
+<div id="hub-help-panel" role="dialog" aria-modal="true" aria-labelledby="hp-title">
+  <h2 id="hp-title">HELP</h2>
+  <p><strong>The archive.</strong> Left Coast Games is an open archive of self-taught game development — every game plays free in the browser, no ads, no accounts, and the whole fleet is open source.</p>
+  <p><strong>This hub.</strong> The Solar System is the launcher: fly the ship between planets and open one — its game loads right here in the window. WASD flies, Q and E rotate, Shift fires the engine, Space or Escape opens the fast-travel map.</p>
+  <p><strong>The source.</strong> Everything lives on GitHub — <a href="https://github.com/leftcoastgames" target="_blank" rel="noopener">github.com/leftcoastgames</a>.</p>
+  <button class="act" id="hp-close">BACK TO FLIGHT</button>
 </div>
 
 <div id="fatal" role="alert">

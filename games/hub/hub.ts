@@ -131,6 +131,7 @@ class HubScene extends Phaser.Scene {
     declare menuSel: number;
     declare selectedId: string | null;
     declare stationOpen: boolean;
+    declare helpOpen: boolean;
     declare worldGfx: Phaser.GameObjects.Graphics;
     declare orbitGfx: Phaser.GameObjects.Graphics;
     declare labels: Array<{ name: Phaser.GameObjects.Text; sub: Phaser.GameObjects.Text }>;
@@ -174,6 +175,7 @@ class HubScene extends Phaser.Scene {
         this.menuSel = 0;
         this.selectedId = null;
         this.stationOpen = false;
+        this.helpOpen = false;
         this.promptBody = null;
         this.fpsSmooth = 60;
         this.perf = {};
@@ -263,7 +265,7 @@ class HubScene extends Phaser.Scene {
             const host = document.getElementById('sv-sysbtn-extra');
             if (el && host) host.appendChild(el);
         };
-        ['hub-fast', 'hub-list'].forEach(toGrid);
+        ['hub-fast', 'hub-list', 'hub-help'].forEach(toGrid);
         // PAUS: the contract builds it (hidden until a game is open, this CSS);
         // a tap forwards into the hosted frame — it never pauses the hub itself
         document.getElementById('sv-pause-btn')?.addEventListener('click', (): void => {
@@ -273,7 +275,7 @@ class HubScene extends Phaser.Scene {
         });
         // any system-button tap moves focus to the hub document; give it
         // straight back so the game's keyboard never goes dark
-        ['hub-fast', 'hub-list', 'sv-fs', 'sv-pad-toggle'].forEach((id): void => {
+        ['hub-fast', 'hub-list', 'hub-help', 'sv-fs', 'sv-pad-toggle'].forEach((id): void => {
             document.getElementById(id)?.addEventListener('click', (): void => {
                 if (this.overlayGame) this.focusGame();
             });
@@ -285,6 +287,15 @@ class HubScene extends Phaser.Scene {
         // FAST TRAVEL button are ordinary tappable elements)
         document.getElementById('hub-fast')?.addEventListener('click', (): void => {
             if (!this.stationOpen) this.toggleMenu();
+        });
+        // HELP: the archive blurb + the hub explainer + the GitHub link,
+        // opened in the game window (the station dialog's twin)
+        document.getElementById('hub-help')?.addEventListener('click', (): void => {
+            this.toggleHelp();
+        });
+        document.getElementById('hp-close')?.addEventListener('click', (): void => {
+            this.toggleHelp();
+            if (this.overlayGame) this.focusGame();
         });
         this.buildStationPanel();
         // a11y #28: name the canvas from the page's own label, then announce
@@ -541,6 +552,16 @@ class HubScene extends Phaser.Scene {
         window.svAnnounce?.(this.menuOpen                       // a11y #27
             ? 'Fast travel menu open. Arrow keys choose, Enter launches.'
             : 'Fast travel menu closed.');
+    }
+
+    /** Opens/closes the HELP panel (the archive blurb + the hub explainer). */
+    private toggleHelp(): void {
+        this.helpOpen = !this.helpOpen;
+        const el = document.getElementById('hub-help-panel');
+        if (el) el.classList.toggle('open', this.helpOpen);
+        window.svAnnounce?.(this.helpOpen
+            ? 'Help open. The archive blurb, the hub explainer, and the GitHub link.'
+            : 'Help closed.');
     }
 
     /** Re-renders the menu rows from the live body positions/distances. */
