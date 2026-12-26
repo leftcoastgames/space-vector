@@ -209,7 +209,6 @@ Consumes: system.ts (pure physics), render.ts, input.ts/sound.ts/names.ts, sv-co
 - `create()` — Builds the world, subsystems, the DOM HUD, the overlays and the debug handle.
 - `buildMenu()` — Builds the fast-travel menu DOM (one row per destination).
 - `toggleMenu()` — Opens/closes the fast-travel menu (refreshes it on open).
-- `toggleHelp()` — Opens/closes the HELP panel (the archive blurb + the hub explainer).
 - `refreshMenu()` — Re-renders the menu rows from the live body positions/distances.
 - `selectBody()` — Launches the autopilot at the menu's selected body.
 - `overlayFrame()` — The embedded game's iframe, or null when none is open.
