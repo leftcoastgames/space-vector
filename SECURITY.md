@@ -13,5 +13,5 @@ vulnerability*), or email **corey@dunaway.io** directly.
 ## Scope
 
 Fleet law (AGENTS.md §5): no credentials ever live in a repository. The
-gitleaks gate (pre-commit hook + CI) enforces it — a hit is a
+gitleaks gate (pre-commit hook + CI) enforces it.  A hit is a
 stop-everything event: revoke, rotate, scrub history, then resume.
