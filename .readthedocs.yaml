@@ -1,0 +1,12 @@
+# ReadTheDocs build config — the docs-site law (#44: RTD everywhere).
+# This file is the repo's half; the readthedocs.org project import is
+# the owner-side step (the badge slug comes from that import).
+version: 2
+
+build:
+  os: ubuntu-24.04
+  tools:
+    python: "3.13"
+
+mkdocs:
+  configuration: mkdocs.yml

@@ -1,0 +1,8 @@
+# The docs-site law (#44): MkDocs builds plain markdown — the memory
+# bank IS the site. Keep nav shallow; docs/PROJECT_MAP.md renders like
+# any page. The repo needs docs/index.md as the landing page.
+site_name: space-vector
+site_description: The LEFT COAST GAMES SOLAR SYSTEM hub and its free Phaser games, shipped from this repo through the deploy pipeline.
+theme:
+  name: readthedocs
+docs_dir: docs
