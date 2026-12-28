@@ -8,9 +8,21 @@ A website and a collection of free games made in Phaser.
 
 [![Documentation Status](https://readthedocs.org/projects/space-vector/badge/?version=latest)](https://space-vector.readthedocs.io/en/latest/)
 
-Status: shipped · the live arcade: v1.0.0 declares the hub–game contract stable
+Status: shipped
 
-## The games
+## CI/CD
+
+<!-- Put the exact commands to CI/CD the repo here. -->
+
+    npm ci
+    npm ci --prefix tools
+    npx --prefix tools playwright install chromium
+    npx --prefix tools playwright install-deps chromium
+    npm run check
+
+## Usage
+
+### The games
 
 | Folder | Game | Local (after `./serve.sh`) | Public |
 |---|---|---|---|
@@ -23,7 +35,7 @@ Status: shipped · the live arcade: v1.0.0 declares the hub–game contract stab
 | `site/` | HTML Game List | http://localhost:8000/ | https://dunaway.io |
 | `games/hub/` | **Left Coast Games Solar System** | http://localhost:8000/hub/ | https://dunaway.io (deploy: `./deploy.sh hub`; the list site serves as `/list/`) |
 
-## Screenshots
+### Screenshots
 
 | The hub | Phix | Point Defense |
 |:---|:---|:---|
@@ -33,7 +45,7 @@ Status: shipped · the live arcade: v1.0.0 declares the hub–game contract stab
 |:---|:---|:---|
 | ![PeriLune](docs/assets/screens/perilune.png) | ![Platinum Belt](docs/assets/screens/platinumbelt.png) | ![Numero](docs/assets/screens/numero.png) |
 
-## Quick start
+### Local development
 
 ```sh
 npm ci && npm run build # install toolchain, stage deploy/ (the build output)
@@ -50,4 +62,4 @@ npm ci && npm run build # install toolchain, stage deploy/ (the build output)
 
 ## Licenses
 
-All code is GPL-3.0-or-leter.  All creative work made by LCG is CC-BY-SA-4.0.
+All code is GPL-3.0-or-later.  All creative work made by LCG is CC-BY-SA-4.0.
