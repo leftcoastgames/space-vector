@@ -60,6 +60,10 @@ npm ci && npm run build # install toolchain, stage deploy/ (the build output)
 
 - PeriLune music: ["Lunar Joyride (8-Bit), v0.8"](https://opengameart.org/content/lunar-joyride-8-bit) by FoxSynergy, licensed [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/). (re-encoded for a web-friendly filesize)
 
+AI tooling: [GLM](https://z.ai) by z-ai: code and tooling assistance throughout.
+
+Special thanks to the originals this fleet re-imagines: Qix (Taito, 1981), Missile Command (Atari, 1980), Asteroids (Atari, 1979), Moon Patrol (Irem, 1982), Lunar Lander (Atari, 1979), and the Star Wars arcade cabinet (Atari, 1983).
+
 ## Licenses
 
 All code is GPL-3.0-or-later.  All creative work made by LCG is CC-BY-SA-4.0.
