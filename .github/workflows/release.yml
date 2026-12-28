@@ -4,6 +4,9 @@
 # ~/opt/web on the server — nginx serves it), so the copy IS the deploy.
 # Ruled 2026-12-19 (issue #23): releases are CI-driven, tag-triggered.
 # deploy.sh remains the manual override / rollback path.
+# §3 carve-out (2026-12-28): this lane stays self-hosted on purpose —
+# the runner lives on the serving host, so this is a deploy runner,
+# not a verdict; every verdict lane in this repo runs hosted.
 
 name: Release
 
