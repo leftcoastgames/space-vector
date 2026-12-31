@@ -32,9 +32,9 @@ const PORT = 8130;
 const DEPLOY = join(ROOT, 'deploy');
 
 const GAMES = [
-    { route: '/lunp/', game: 'perilune', aspect: 4 / 3, key: 'ArrowUp', hub: true, buttons: ['start'], tip: 'TOUCH SCREEN TO FIRE', remote: 'lunarpatrol' },
-    { route: '/cola/', game: 'platinumbelt', aspect: 4 / 3, key: 'w', hub: true, buttons: ['rotl', 'rotr', 'eng', 'fire', 'ping', 'friction'], tip: 'TAP SCREEN TO ROTATE + FIRE', remote: 'platinumbelt' },
-    { route: '/pdef/', game: 'pointdefense', aspect: 4 / 3, key: ' ', hub: true, buttons: ['start'], tip: 'TOUCH SCREEN TO FIRE', remote: 'pointdefense' },
+    { route: '/perilune/', game: 'perilune', aspect: 4 / 3, key: 'ArrowUp', hub: true, buttons: ['start'], tip: 'TOUCH SCREEN TO FIRE', remote: 'lunarpatrol' },
+    { route: '/platinumbelt/', game: 'platinumbelt', aspect: 4 / 3, key: 'w', hub: true, buttons: ['rotl', 'rotr', 'eng', 'fire', 'ping', 'friction'], tip: 'TAP SCREEN TO ROTATE + FIRE', remote: 'platinumbelt' },
+    { route: '/pointdefense/', game: 'pointdefense', aspect: 4 / 3, key: ' ', hub: true, buttons: ['start'], tip: 'TOUCH SCREEN TO FIRE', remote: 'pointdefense' },
     { route: '/phix/', game: 'phix', aspect: 4 / 3, key: 'ArrowLeft', hub: true, buttons: ['start', 'slow'], remote: 'phix' },
     { route: '/regolith/', game: 'regolith', aspect: 4 / 3, key: 'w', hub: false, buttons: ['rotl', 'eng', 'rotr', 'stab', 'drill'], remote: 'regolith' },
     { route: '/hivestrike/', game: 'hivestrike', aspect: 4 / 3, key: ' ', hub: false, buttons: ['fire', 'ping'], remote: 'hivestrike' },

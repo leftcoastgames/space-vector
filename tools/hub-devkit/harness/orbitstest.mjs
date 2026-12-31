@@ -121,9 +121,9 @@ ok('K6 four ghost planets named ????',
 ok('K6 inner four rocky, outer four gaseous',
    planets.slice(0, 4).every((p) => p.kind === 'rocky') && planets.slice(4).every((p) => p.kind === 'gas'));
 ok('K6 games land on the right worlds',
-   byId('pointdefense').hubPath === '/pdef/' && byId('phix').hubPath === '/phix/'
+   byId('pointdefense').hubPath === '/pointdefense/' && byId('phix').hubPath === '/phix/'
    && byId('regolith').soon === true && byId('hivestrike').soon === true
-   && byId('perilune').hubPath === '/lunp/');
+   && byId('perilune').hubPath === '/perilune/');
 ok('K6 the customization station orbits planet 3', customization.parent === 'pointdefense' && customization.kind === 'station');
 ok('K6 the numero station orbits planet 4', byId('numero').parent === 'regolith' && byId('numero').kind === 'station');
 const belt = byId('platinumbelt');

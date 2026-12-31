@@ -31,7 +31,7 @@ const ROOT = join(TOOLDIR, '..', '..', '..');
 const PORT = 8136;
 
 const GAMES = ['phix', 'pointdefense', 'perilune', 'platinumbelt', 'regolith', 'hivestrike'];
-const ROUTES = { phix: 'phix', pointdefense: 'pdef', perilune: 'lunp', platinumbelt: 'cola', regolith: 'regolith', hivestrike: 'hivestrike' };
+const ROUTES = { phix: 'phix', pointdefense: 'pointdefense', perilune: 'perilune', platinumbelt: 'platinumbelt', regolith: 'regolith', hivestrike: 'hivestrike' };
 const VIEWPORTS = [
     { name: 'desktop', vp: { width: 1280, height: 800 }, touch: false },
     { name: 'portrait', vp: { width: 430, height: 860 }, touch: true },
