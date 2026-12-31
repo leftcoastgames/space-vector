@@ -31,8 +31,8 @@ const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..', '..', '..');
 const PORT = 8136;
 
-const GAMES = ['phix', 'pointdefense', 'perilune', 'platinumbelt', 'regolith', 'hivestrike', 'schuss'];
-const ROUTES = { phix: 'phix', pointdefense: 'pointdefense', perilune: 'perilune', platinumbelt: 'platinumbelt', regolith: 'regolith', hivestrike: 'hivestrike', schuss: 'schuss' };
+const GAMES = ['phix', 'pointdefense', 'perilune', 'platinumbelt', 'regolith', 'hivestrike', 'schuss', 'rig'];
+const ROUTES = { phix: 'phix', pointdefense: 'pointdefense', perilune: 'perilune', platinumbelt: 'platinumbelt', regolith: 'regolith', hivestrike: 'hivestrike', schuss: 'schuss', rig: 'rig' };
 const VIEWPORTS = [
     { name: 'desktop', vp: { width: 1280, height: 800 }, touch: false },
     { name: 'portrait', vp: { width: 430, height: 860 }, touch: true },

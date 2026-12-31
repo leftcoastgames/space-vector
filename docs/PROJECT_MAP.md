@@ -1506,6 +1506,93 @@ Consumes: strata's pure generation + surfaceMatAt, the world spec's journals, th
   - `tick(plume: Plume | null)` — One CA pass over the active band: decay, plume deflection, low-g settling and drift.
   - `repaint()` — Repaints the dirty rect into the canvas texture (2x2 soft puffs) and resets the rect.
 
+## games/rig/car.ts
+
+car — the chrome wireframe dragster and its paper-doll driver, posed by the run.
+Produces: drawCar() — the side-on render (body, wheels, the driver silhouette) with the wobble and the lane tween.
+Consumes: a Phaser Graphics canvas and the pose inputs — the car reads no game state.
+
+- `drawCar(…)` — Draws the car at screen (px, py): lane position baked into py by the caller, wobble shakes it, lean lifts the nose with mph.
+
+## games/rig/config.ts
+
+rig/config — every RIG tunable: the gearbox, the sweet window, the heat rules, the strip and the palette.
+Produces: CONFIG (the constants the pure sim and the view share), STYLE (the ledger values) and MPH (the mph-to-SI factor).
+Consumes: nothing — pure data and arithmetic.
+
+
+## games/rig/controls.ts
+
+controls — throttle, lanes and shifts from the keyboard (the shared pad dispatches the same keys).
+Produces: Controls — the per-frame run input (the throttle hold, the shift direction, the lane edges, the restart), with the boot keys latched.
+Consumes: the scene's keyboard plugin — sv-embed's buttons and joystick dispatch real keydown/keyup pairs into it.
+
+- **class Controls** — The input aggregator: the throttle hold, the lane edges, the shift direction and the restart edge.
+  - `update()` — Reads one run input: the throttle hold (latched at boot), the lane and shift edges, R as the restart edge.
+- `addKeys(keyboard: Phaser.Input.Keyboard.KeyboardPlugin, keys: string)` — Wraps addKeys(): exactly one Key exists per name in the string.
+
+## games/rig/engine.ts
+
+engine — the Dragster core: RPM, the gearbox, the sweet window, heat and the blow.
+Produces: EngineState/EngineInput, initEngine(), stepEngine() and shiftEngine() — the pure M1 physics, no Phaser, no clock, no RNG.
+Consumes: config.ts only.
+
+- `initEngine()` — A fresh engine on the line: gear 1, cold, idle.
+- `span(gear: number)` — The gear's mph span in SI.
+- `stepEngine(s: EngineState, input: EngineInput, dt: number)` — Advances the engine one fixed step: the span fill, the red heat and the blow; returns the shift result if a shift landed.
+- `shiftEngine(s: EngineState, dir: number)` — Executes a shift: the sweet window pays the surge, low pays the bog; returns the flags for the ledger.
+
+## games/rig/hud.ts
+
+hud — the in-canvas instruments: the tach centerpiece and the ET clock.
+Produces: drawTach() and drawEtclock() — canvas instruments over the indigo night, the sweet window marked.
+Consumes: a Phaser Graphics canvas, the engine state and the ET — the instruments read, they never write.
+
+- `drawTach(g: Phaser.GameObjects.Graphics, cx: number, cy: number, r: number, rpm: number, heat: number)` — Draws the tach: an arc 0..100% with the sweet window (88-96) banded, the needle at the rpm, pink as heat builds.
+
+## games/rig/page.d.ts
+
+page — the RIG page's window-bridge declarations.
+Produces: the Window additions unique to the RIG page (the HUD callback, the scene handle).
+Consumes: the shared bridge declared once in ../shared/sv-core.ts.
+
+
+## games/rig/rig.ts
+
+rig — the entry scene: the countdown, the fixed-step loop, the strip render and the run lifecycle.
+Produces: the RigScene (the playable quarter mile: launch, shift, thread, finish or blow) and the svGame handle the embed contract drives.
+Consumes: config/engine/strip/sim (the pure game), controls.ts (the input), sv-core.ts (the high score), the URL's ?seed= and the shell's HUD bridge.
+
+- `hashSeed(code: string)` — Hashes a seed code string (djb2) so ?seed=anything works; empty maps to 1.
+- `initialSeed()` — The URL's ?seed= code (empty: the default strip).
+- `create()` — Boots the seed, the run, the controls, the canvas art and the text pools; flips the shell's load flag.
+- `update(_time: number, delta: number)` — The Phaser frame: accumulates real time into fixed sim steps, renders the strip, bridges the HUD.
+- `restart()` — A fresh run on the SAME strip (the rerun guarantee: the seed never changes mid-session).
+- `sx(worldX: number)` — Screens a world x (meters down the strip): the road scrolls left as the car runs right.
+- `sy(lane: number)` — Screens a lane (0..2): the three depth lanes step down the screen.
+- `render()` — Draws the whole view: the night, the grid road, the segment features, the car, the tach and the card.
+- `renderCard()` — The results card: the ET (or the blow), the style ledger and the restart hint.
+- `hud()` — Bridges the HUD rows, the ET clock and the announcer.
+
+## games/rig/sim.ts
+
+sim — the pure run state machine: the strip, the ET, the style ledger and the two endings.
+Produces: RunState/RunInput, initRun() and stepRun() — deterministic given (seed, input log); the results manifest carries the future hooks.
+Consumes: config.ts, engine.ts and strip.ts — no Phaser, no clock.
+
+- `initRun(seed: number)` — A fresh run on the line: the quarter, cold engine, clean ledgers.
+- `results(s: RunState)` — The results manifest: the hooks the bar integration will read (the spec's section 9).
+- `ledgerShift(s: RunState, result: ShiftResult | null)` — Applies one shift's ledger: the perfect shift pays, a bog is free.
+- `stepRun(s: RunState, input: RunInput, dt: number)` — Advances one fixed step: the engine, the lane, the segment features, the ledgers and both endings.
+
+## games/rig/strip.ts
+
+strip — the deterministic strip: 50 m segments rolled from the seed.
+Produces: Segment/Feature, segmentOf(seed, index) — pure, with the fairness rule (the fork never closes every lane).
+Consumes: sv-core.ts (mulberry32) and config.ts (the lane count and the ramp).
+
+- `segmentOf(seed: number, index: number)` — Rolls any segment on demand: hazards ramp with distance, and one lane always stays clean (the fairness rule).
+
 ## games/schuss/config.ts
 
 config — every Schuss tunable: the physics, the difficulty ramp, the mountain and the view.

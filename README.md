@@ -36,6 +36,7 @@ Status: shipped
 | `games/hub/` | **Left Coast Games Solar System** | http://localhost:8000/hub/ | https://dunaway.io (deploy: `./deploy.sh hub`; the list site serves as `/list/`) |
 | `games/encabulator/` | Encabulator Emulator | http://localhost:8000/encabulator/ | https://dunaway.io/encabulator (first draft, coming soon) |
 | `games/schuss/` | Schuss | http://localhost:8000/schuss/ | https://dunaway.io/schuss (first draft, coming soon) |
+| `games/rig/` | RIG | http://localhost:8000/rig/ | https://dunaway.io/rig (first draft, coming soon) |
 
 ### Screenshots
 
