@@ -716,7 +716,7 @@ try {
         const s = spawn('node', [script, ...args, String(port)], { stdio: 'ignore' });
         for (let i = 0; i < 60; i++) { try { await fetch(`http://127.0.0.1:${port}/hub/`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
         const out = [];
-        for (const r of ['/lunp/', '/cola/', '/pdef/', '/phix/']) {
+        for (const r of ['/perilune/', '/platinumbelt/', '/pointdefense/', '/phix/']) {
             const res = await fetch(`http://127.0.0.1:${port}${r}`).catch(() => ({ status: 0 }));
             out.push(`${r}=${res.status}`);
         }
