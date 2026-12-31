@@ -4,6 +4,117 @@
 > The comment law is AGENTS.md §2: every module carries the 3-line header,
 > every function/class/method a one-line purpose, with its location.
 
+## games/encabulator/encabulator.ts
+
+encabulator — the entry module: the page's game.
+Produces: the Game session (boot, the command router, the session state — lattice, dials, probes, tremmies, streak) and the COMMANDS table every button shares.
+Consumes: lattice.ts (the pure engine), terminal/panel/voice/swarm (the interfaces), sv-core.ts (fatal, storage) and the page fragment's DOM.
+
+- **class Game** — The session: boots the machine, owns the state and routes every command.
+  - `initialSeed()` — The seed requested in the URL (?seed=CODE), if it survives validation.
+  - `startSession(code: string | null)` — Builds the session's lattice: the daily fold, or a seeded practice fold.
+  - `printSession()` — The session header the terminal prints on boot and on every reseed.
+  - `printWelcome()` — The boot banner.
+  - `refreshChips()` — Refreshes the status chips (mode, orbit, streak, tremmies).
+  - `run(line: string)` — TerminalHost: runs one command line.
+  - `complete(token: string)` — TerminalHost: completion candidates for the last token.
+  - `dialIndex(name: string)` — The index of a dial by name, or -1.
+  - `parseStep(arg: string | undefined, dflt: number)` — Parses a dial argument: +n/-n relative, a bare number absolute, undefined = +1; null on garbage.
+  - `stepDial(idx: number, step: number | null, echo: boolean)` — Applies a relative step to one dial (wraps 0..15).
+  - `doSet(args: string[])` — `set <dial> <n>`: absolute set, clamped to 0..15.
+  - `doPress(args: string[])` — `press <dial>`: the chunky button's terminal twin.
+  - `onDialStep(dial: number)` — PanelHost: a dial button was pressed.
+  - `onCheck()` — PanelHost: CHECK button.
+  - `onFold()` — PanelHost: FOLD button.
+  - `doCheck(diff: boolean)` — CHECK: probe the lattice and print the signature.
+  - `doFold()` — FOLD: commit. Exact match or unfurl.
+  - `doReset()` — RESET: dials to zero, diff baseline cleared.
+  - `printDials()` — `dials`: the four settings.
+  - `printSky()` — `sky`: the (simulated) swarm status.
+  - `printGround()` — `ground`: the local machine state.
+  - `printNet()` — `net`: the coupling map measured so far.
+  - `doSeed(args: string[])` — `seed <code>|daily`: switch folds.
+  - `doVoice(args: string[])` — `voice on|off`.
+  - `printHelp()` — `help`: the manual.
+  - `printAbout()` — `about`: the lore and the honesty notes.
+- `loadRaw(key: string)` — Reads a raw localStorage string; blocked storage reads as null.
+- `saveRaw(key: string, value: string)` — Writes a raw localStorage string; blocked storage is silently skipped.
+- `isBlockedSeed(code: string)` — True when a seed code trips the hard filter.
+- `randomCode()` — A fresh 4-character seed code from the unambiguous alphabet.
+- `yesterdayKey()` — The day key for "yesterday" in UTC (streak continuity).
+- `boot()` — Boots the game; any boot failure lands in the shell's fatal panel.
+
+## games/encabulator/lattice.ts
+
+lattice — the puzzle engine: a tiny deterministic net plus the day's target search.
+Produces: the pure engine (buildLattice, evaluate, searchTarget, the amulite squash, the UTC day/orbit keys) and the tables (DIALS, CHANNELS, DETENTS, BINS).
+Consumes: sv-core.ts (mulberry32) and nothing environmental — no DOM, no storage, no wall clock (tools/encabtest.mjs runs this exact module).
+
+- `amulite(t: number)` — The amulite resonance curve: a smooth saturating squash whose plateaus make the wide basins.
+- `seedKeyHash(key: string)` — FNV-1a 32-bit over a string: the seed key -> PRNG seed step.
+- `dayKeyUTC(now: Date)` — 'YYYYMMDD' in UTC - the daily fold's canonical day key.
+- `orbitOfDayUTC(now: Date)` — The station's orbit index 0..47: the 30-minute orbit the sky readout breathes on.
+- `buildWeights(rng: ()` — The seeded weights: dominated own/cross gains sized for ~4-detent basins, every unit centered at mid-dial.
+- `hiddenActivations(weights: LatticeWeights, x: number[])` — The hidden layer's activations for a normalized input vector.
+- `channelActivations(weights: LatticeWeights, x: number[])` — Per-channel activations (0..1) for a normalized input vector.
+- `quantize(activation: number)` — Quantizes one activation to its bin: 0..BINS-1.
+- `outputString(activations: number[])` — The output string for a set of channel activations.
+- `preimageMargin(activations: number[])` — The dial setting's preimage margin in bins: 0 on an edge, 0.5 dead center (the basin shape).
+- `searchTarget(weights: LatticeWeights)` — The day's target: well-centered candidates with enough preimages first, else the most-preimaged string.
+- `buildLattice(seedKey: string)` — Builds the lattice for a seed key: weights from the seed, the target from the preimage search.
+- `targetDigits(target: string)` — Parses a target string into per-channel digits.
+- `evaluate(lattice: Lattice, dials: number[])` — Probes the lattice with dials: activations, the output string, in-bin flags, side-fumble and the verdict.
+- `preimagesOf(lattice: Lattice)` — The target's preimage count (the test asserts a real basin, not a fallback).
+
+## games/encabulator/panel.ts
+
+panel — the machine panel: the skeuomorphic view layer.
+Produces: the Panel view (four dials, the needle meters with their amber bins, the readout, the side-fumble bar, the LED column) from PanelHost state.
+Consumes: the page fragment's DOM and lattice.ts's tables — pure DOM + CSS transforms, no canvas, no Phaser, no game state of its own.
+
+- **class Panel** — The panel view: renders the machine from the state the session hands it.
+  - `setDials(dials: number[])` — Renders the current dial settings (values, tick dots, aria labels).
+  - `setTarget(targetDigits: number[])` — Marks each meter's target bin (the amber tick the needle must reach).
+  - `setProbe(probe: Probe)` — Renders one probe: needles, per-meter readouts, LEDs, the readout block.
+  - `setTargetString(target: string)` — Writes the target string into the readout block.
+  - `setChips(mode: string, orbit: number, streak: number, tremmies: number)` — Renders the status chips.
+  - `flash(ok: boolean)` — Plays the fold (green) or unfurl (red shake) machine animation.
+- `must(root: ParentNode, selector: string)` — Resolves one required element from the fragment (throws on a broken page).
+- `buildMeterFace(face: HTMLElement)` — Builds the 16 tick marks and the needle inside one meter face.
+
+## games/encabulator/swarm.ts
+
+swarm — the sky: the simulated swarm status readout.
+Produces: swarmStatus(now) — the deterministic headcount, orbit and fold picture the panel renders.
+Consumes: lattice.ts's UTC keys (dayKeyUTC, orbitOfDayUTC) and the clock only as a parameter; the real FAF/eigenstate swarm replaces this module.
+
+- `swarmStatus(now: Date)` — The simulated swarm for a moment: the day key seeds it, the minute drives the fold count.
+
+## games/encabulator/terminal.ts
+
+terminal — the terminal: the game's honest interface.
+Produces: the Terminal (the log, the input line, command history, tab completion) and TermClass, the log-line vocabulary.
+Consumes: the page fragment's DOM and the owner's TerminalHost (echo and completion) — every button is a command and every command is a button.
+
+- **class Terminal** — The terminal: the log, the input line, the history and the tab completion.
+  - `print(text: string, cls: TermClass = '')` — Appends one line to the log (cls defaults to plain).
+  - `printAll(lines: string[], cls: TermClass = '')` — Appends several lines at once, all with the same class.
+  - `clear()` — Clears the log.
+  - `focus()` — Puts the terminal's input back in focus (without scrolling the page).
+  - `onKey(e: KeyboardEvent)` — Handles one keydown on the input line.
+- `must(root: ParentNode, selector: string)` — Resolves one required element, or throws (the shell's fatal panel shows a broken fragment loudly).
+
+## games/encabulator/voice.ts
+
+voice — the voice: the opt-in speech channel behind the SAM seam.
+Produces: the Voice adapter (speechSynthesis, off by default) with the interface the real SAM integration would take over.
+Consumes: the browser's speechSynthesis and the terminal lines it reads — sam-js stays out by license (see games/encabulator/README.md).
+
+- **class Voice** — The opt-in speechSynthesis adapter (voice off by default; a screen reader is a speech channel too).
+  - `speak(text: string)` — Speaks one line (queued lines replace each other; the log stays).
+  - `setEnabled(on: boolean)` — Turns the voice on or off.
+  - `isEnabled()` — Whether the voice currently speaks.
+
 ## games/hivestrike/controls.ts
 
 controls — rail steer + fire + ping on desktop, touch and the shared pad.
