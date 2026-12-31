@@ -1506,6 +1506,77 @@ Consumes: strata's pure generation + surfaceMatAt, the world spec's journals, th
   - `tick(plume: Plume | null)` — One CA pass over the active band: decay, plume deflection, low-g settling and drift.
   - `repaint()` — Repaints the dirty rect into the canvas texture (2x2 soft puffs) and resets the rect.
 
+## games/schuss/config.ts
+
+config — every Schuss tunable: the physics, the difficulty ramp, the mountain and the view.
+Produces: CONFIG (the constants the sim and the view share) and difficulty() (the distance ramp D).
+Consumes: nothing — pure data and arithmetic.
+
+- `difficulty(distance: number)` — The difficulty ramp D(distance): 0 at the drop-in, 1 by 10 km — the mountain's only difficulty knob.
+
+## games/schuss/controls.ts
+
+controls — steer and tuck from the keyboard (the shared pad dispatches the same keys).
+Produces: Controls — the per-frame InputFrame plus the restart edge, with the boot keys latched off (the house discipline).
+Consumes: the scene's keyboard plugin — sv-embed's buttons and joystick dispatch real keydown/keyup pairs into it.
+
+- **class Controls** — The input aggregator: the steer/tuck frame and the restart edge, keyboard-shaped.
+  - `update()` — Reads one input frame: steer from the arrows and A/D, tuck from DOWN/S (latched at boot), R as the restart edge.
+- `addKeys(keyboard: Phaser.Input.Keyboard.KeyboardPlugin, keys: string)` — Wraps addKeys(): exactly one Key exists per name in the string.
+
+## games/schuss/mountain.ts
+
+mountain — the deterministic mountain: any band regenerates on demand from the seed.
+Produces: Band/Tree/Rock, bandOf(seed, index) (pure, no lookahead storage — the ghost/rerun guarantee) and hitsSolid for the wipe test.
+Consumes: sv-core.ts (mulberry32) and config.ts (the ramp and the densities).
+
+- `bandOf(seed: number, index: number)` — Rolls any band on demand: density ramps with difficulty, the layout is pure from (seed, index).
+- `hitsSolid(band: Band, bandIndex: number, sx: number, sy: number, radius: number)` — Whether a skier point hits a band's solids (a trunk is ~0.35 m; a rock is its radius), sy in absolute meters.
+
+## games/schuss/page.d.ts
+
+page — the Schuss page's window-bridge declarations.
+Produces: the Window additions unique to the Schuss page (the HUD callback, the scene handle).
+Consumes: the shared bridge declared once in ../shared/sv-core.ts.
+
+
+## games/schuss/schuss.ts
+
+schuss — the entry scene: the fixed-step loop, the mountain render and the run lifecycle.
+Produces: the SchussScene (the playable downhill: drop-in, carve, tuck, wipe, results) and the svGame handle the embed contract drives.
+Consumes: config/sim/mountain (the pure game), controls.ts (the input), sv-core.ts (the high score), the URL's ?seed= and the shell's HUD bridge.
+
+- `hashSeed(code: string)` — Hashes a seed code string (djb2) so ?seed=anything works; empty maps to 1.
+- `initialSeed()` — The URL's ?seed= code (empty: the default mountain).
+- `create()` — Boots the seed, the state, the controls, the render canvas and the text pools; flips the shell's load flag.
+- `update(_time: number, delta: number)` — The Phaser frame: accumulates real time into fixed sim steps, then renders one view and bridges the HUD.
+- `restart()` — Starts a fresh run on the SAME mountain (the rerun guarantee: the seed never changes mid-session).
+- `sx(worldX: number)` — Screens a world x: the camera pins the skier at center.
+- `sy(worldY: number)` — Screens a world y: the camera pins the skier on the upper-third line.
+- `render()` — Draws the whole view: the slope, the contours, the fog wall, the solids, the markers, the skier, the card.
+- `tree(g: Phaser.GameObjects.Graphics, tx: number, ty: number, hpx: number)` — One stacked-triangle pine at screen (tx, ty), hpx tall.
+- `renderCard()` — The results card: the outcome, the distance against the high line and the restart hint.
+- `hud()` — Bridges the HUD rows and the announcer: distance, speed, the high line, the seed and fps.
+
+## games/schuss/sim.ts
+
+sim — the pure run state machine: the fixed-step physics and the wipe rules.
+Produces: RunState, InputFrame, initState() and step() — the only physics in the game, no Phaser, no clock, no RNG.
+Consumes: config.ts (the tunables) and mountain.ts (the seeded solids for the wipe test).
+
+- `initState()` — A fresh run at the drop-in: centered, at cruise, upright.
+- `step(s: RunState, input: InputFrame, dt: number, seed: number)` — Advances one fixed step: the cap algebra, the fog wall, the descent, and the wipe when a solid lands.
+- `results(s: RunState)` — The run's results: the distance and whether the mountain won.
+
+## games/schuss/skier.ts
+
+skier — the paper-doll: the skier's stick figure, posed by the sim.
+Produces: drawSkier() — the only renderer of the one living thing on the mountain (carve lean, tuck crouch, wipe scatter).
+Consumes: a Phaser Graphics canvas and the pose inputs (steer, tuck, wipe progress) — the doll reads no game state.
+
+- `drawSkier(…)` — Draws the skier at screen (px, py): lean by the steer, crouch by the tuck, a line scatter when wiping.
+- `drawWipe(g: Phaser.GameObjects.Graphics, px: number, py: number, t: number)` — The wipe pose: the doll's lines scattered by the tumble progress (t 0..1).
+
 ## shared/sv-core.ts
 
 sv-core — the helpers every game (and the hub) share.
