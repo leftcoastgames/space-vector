@@ -76,12 +76,13 @@ for (const tgt of TARGETS) {
         // on every playable page — regressions gate here, no baseline
         if (tgt.booted) {
             const invars = await page.evaluate(() => {
-                const root = document.querySelector('[data-sv-root]');
+                const root = document.querySelector('[data-sv-root]') ?? document.querySelector('[data-sv-game-region]');
+                    //   ^ the game surface: the canvas contract's root, or a DOM game's own labeled region
+                    //     (data-sv-game-region is a pure gate marker — sv-embed never re-parents it)
                 window.svAnnounce?.('gate probe');   // materializes the live region
                 return {
                     announce: typeof window.svAnnounce === 'function',
-                    canvasNamed: !!root && root.getAttribute('role') === 'img'
-                        && (root.getAttribute('aria-label') || '').length > 10,
+                    canvasNamed: !!root && (root.getAttribute('aria-label') || '').length > 10,
                     fatalAlert: !!document.querySelector('#fatal[role="alert"]'),
                     liveRegion: !!document.querySelector('[aria-live]'),
                     hubButtons: document.querySelectorAll('#hub-menu button').length,
