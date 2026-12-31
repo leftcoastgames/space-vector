@@ -228,7 +228,7 @@ deploy_hub() {
       nginx:alpine"
   fi
   echo "    smoke checks: hub index, /list/, and two proxied game routes..."
-  for path in / /list/ /perilune/ /phix/; do
+  for path in / /list/ /perilune/ /phix/ /encabulator/; do
     if ssh "$HOST" "docker exec 'hub-web' wget -q -O /dev/null 'http://127.0.0.1${path}'"; then
       echo "    ${path} -> ok"
     else
