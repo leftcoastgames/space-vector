@@ -1,29 +1,8 @@
-// ENCABULATOR EMULATOR - the lattice (the puzzle engine)
-//
-// A tiny deterministic neural net whose weights derive from the day seed, plus
-// the target search that guarantees the day's fold is solvable with a known
-// number of preimages. Pure functions only - no DOM, no storage - so the same
-// module runs in the page and in the conformance test (tools/encabtest.mjs),
-// and the same golden vectors will one day gate the hardware firmware.
-//
-// The architecture is the design doc's "Fold Machine v2":
-//
-//   dials (4, 0..15)  ->  hidden layer (4, canon-named)  ->  channels (4)
-//                        amulite squash                     amulite squash
-//
-// Diagonal dominance is a BUILD INVARIANT, not a hope: each hidden unit's
-// own-dial weight strictly exceeds the sum of its cross weights, and each
-// channel's own-hidden weight strictly exceeds its cross sum. Consequence:
-// every needle is a monotone function of its own dial with the others held
-// fixed, so coordinate descent always converges - the puzzle is solvable by
-// tuning, and cross-talk only adds compensation work (the fun part).
-//
-// Difficulty = basin width. The own-gains are sized so one full dial sweep
-// moves a channel about a quarter of its range (four bins of sixteen), which
-// makes preimage basins roughly four detents wide. The target search then
-// picks the day's string by PREIMAGE COUNT (the difficulty knob) and by basin
-// centering (no solutions balanced on a bin edge - the frustration source we
-// design out). Apprentice tier: >= MIN_PREIMAGES settings solve the day.
+/**
+ * lattice — the puzzle engine: a tiny deterministic net plus the day's target search.
+ * Produces: the pure engine (buildLattice, evaluate, searchTarget, the amulite squash, the UTC day/orbit keys) and the tables (DIALS, CHANNELS, DETENTS, BINS).
+ * Consumes: sv-core.ts (mulberry32) and nothing environmental — no DOM, no storage, no wall clock (tools/encabtest.mjs runs this exact module).
+ */
 
 import { mulberry32 } from './sv-core.js';
 
@@ -103,11 +82,7 @@ interface Candidate {
     margin: number;
 }
 
-/**
- * The amulite resonance curve: a smooth saturating squash onto (0, 1). Its
- * plateaus are what make wide basins - neighborhoods of dial settings that
- * all quantize to the same digit.
- */
+/** The amulite resonance curve: a smooth saturating squash whose plateaus make the wide basins. */
 export function amulite(t: number): number {
     return 0.5 * (1 + Math.tanh(t));
 }
@@ -130,36 +105,13 @@ export function dayKeyUTC(now: Date): string {
     return `${y}${m}${d}`;
 }
 
-/**
- * The SVE's orbit index 0..47 - the station's 30-minute orbit, 48 a day. The
- * lattice is pinned per session but the orbit counter still breathes in the
- * sky readout, and the daily fold resets at periapsis of orbit 47/48.
- */
+/** The station's orbit index 0..47: the 30-minute orbit the sky readout breathes on. */
 export function orbitOfDayUTC(now: Date): number {
     const mins = now.getUTCHours() * 60 + now.getUTCMinutes();
     return Math.floor(mins / 30);
 }
 
-/**
- * The lattice's weights for a seed key. Every draw goes through one PRNG so
- * the whole machine is a pure function of the key.
- *
- * Gains, and why (the numbers are derived, not guessed):
- *   own w1 in [0.80, 1.00]  - a full dial sweep drives its hidden unit's
- *                             pre-squash input across roughly +-0.45, and
- *                             with the operating point CENTERED (b1 cancels
- *                             the own contribution at mid-dial) that sweeps
- *                             the needle about 0.23 of full scale - three to
- *                             four bins, i.e. basins ~4 detents wide.
- *   cross w1 in [0.02, 0.05] - strictly summed below the own gain, so
- *                             dominance (and monotone needles) holds; still
- *                             visible as cross-talk (~0.3 bins per sweep).
- *   own w2 in [1.00, 1.20]  - the channel reads its hidden unit directly.
- *   cross w2 in [0.02, 0.06] - visible cross-talk, still dominated.
- *   biases                 - center every unit at mid-dial (t = 0 there, the
- *                             steepest part of the amulite curve), plus a
- *                             small seeded jitter so days don't feel identical.
- */
+/** The seeded weights: dominated own/cross gains sized for ~4-detent basins, every unit centered at mid-dial. */
 function buildWeights(rng: () => number): LatticeWeights {
     const w1: number[][] = [];
     const b1: number[] = [];
@@ -232,10 +184,7 @@ function outputString(activations: number[]): string {
     return s;
 }
 
-/**
- * The preimage margin of one dial setting, in bin units: how far its worst
- * channel sits from the nearest bin edge (0 = on an edge, 0.5 = dead center).
- */
+/** The dial setting's preimage margin in bins: 0 on an edge, 0.5 dead center (the basin shape). */
 function preimageMargin(activations: number[]): number {
     let m = 0.5;
     for (let k = 0; k < CHANNEL_COUNT; k++) {
@@ -245,17 +194,7 @@ function preimageMargin(activations: number[]): number {
     return m;
 }
 
-/**
- * The target search: enumerate the whole (tiny) input space, histogram the
- * image, and pick the day's target by preimage count and basin centering.
- * Deterministic - the same seed always picks the same target.
- *
- * Preference order:
- *   1. candidates with >= MIN_PREIMAGES preimages AND >= MIN_MARGIN centering
- *      (maximize margin, then count, then lexicographic);
- *   2. failing that, the string with the most preimages (the day must stay
- *      solvable even on an unlucky seed).
- */
+/** The day's target: well-centered candidates with enough preimages first, else the most-preimaged string. */
 export function searchTarget(weights: LatticeWeights): Candidate {
     const byOutput = new Map<string, Candidate>();
     const total = Math.pow(DETENTS, DIAL_COUNT);
@@ -296,10 +235,7 @@ export function searchTarget(weights: LatticeWeights): Candidate {
     return fallback;
 }
 
-/**
- * Builds the day's (or a seeded fold's) lattice: weights from the seed key,
- * target from the preimage search. Pure and deterministic.
- */
+/** Builds the lattice for a seed key: weights from the seed, the target from the preimage search. */
 export function buildLattice(seedKey: string): Lattice {
     const rng = mulberry32(seedKeyHash(seedKey) ^ 0x9e3779b9);
     const weights = buildWeights(rng);
@@ -323,10 +259,7 @@ export function targetDigits(target: string): number[] {
     return digits;
 }
 
-/**
- * Pushes a set of dials through the lattice: activations, the output string,
- * per-channel in-bin flags, the side-fumble index and the fold verdict.
- */
+/** Probes the lattice with dials: activations, the output string, in-bin flags, side-fumble and the verdict. */
 export function evaluate(lattice: Lattice, dials: number[]): Probe {
     const x: number[] = [];
     for (let i = 0; i < DIAL_COUNT; i++) {
@@ -355,10 +288,7 @@ export function evaluate(lattice: Lattice, dials: number[]): Probe {
     };
 }
 
-/**
- * The maximum preimage count a seed's target can claim (used by the test to
- * assert the search actually found a basin, not a fallback).
- */
+/** The target's preimage count (the test asserts a real basin, not a fallback). */
 export function preimagesOf(lattice: Lattice): number {
     return lattice.preimages;
 }

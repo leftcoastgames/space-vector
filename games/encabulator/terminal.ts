@@ -1,9 +1,8 @@
-// ENCABULATOR EMULATOR - the terminal
-//
-// A log, an input line, command history and tab completion. The terminal is
-// the game's honest interface: every button has a command, every command has a
-// button, and the log is the transcript (the screen-reader path reads the same
-// lines SAM would speak - the subtitles ARE the transcript).
+/**
+ * terminal — the terminal: the game's honest interface.
+ * Produces: the Terminal (the log, the input line, command history, tab completion) and TermClass, the log-line vocabulary.
+ * Consumes: the page fragment's DOM and the owner's TerminalHost (echo and completion) — every button is a command and every command is a button.
+ */
 
 /** What the terminal needs from its owner. */
 export interface TerminalHost {
@@ -20,11 +19,7 @@ export interface TerminalHost {
 /** One log line's look: plain by default, one of the semantic classes else. */
 export type TermClass = 'cmd' | 'ok' | 'warn' | 'err' | 'dim' | 'head' | '';
 
-/**
- * Resolves one required element. Throws instead of returning null so a broken
- * fragment fails loudly during boot (the shell's fatal panel shows the
- * message) rather than silently half-working.
- */
+/** Resolves one required element, or throws (the shell's fatal panel shows a broken fragment loudly). */
 function must<T extends Element>(root: ParentNode, selector: string): T {
     const found = root.querySelector(selector);
     if (found === null) throw new Error(`encabulator: fragment is missing ${selector}`);
@@ -32,6 +27,7 @@ function must<T extends Element>(root: ParentNode, selector: string): T {
     return found as T;
 }
 
+/** The terminal: the log, the input line, the history and the tab completion. */
 export class Terminal {
     private readonly log: HTMLElement;
     private readonly input: HTMLInputElement;
