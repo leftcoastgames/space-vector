@@ -29,13 +29,16 @@ standardized map) → feature issues (the atoms) → a feature branch
 
 ## Next
 
-- [ ] the path scheme (#62): `dunaway.io/<folder>/` replaces the game
-      subdomains — slugs are the repo folder names, the four-letter
-      shorts retire outright, and the subdomains 301 at the edge (the
-      owner runbook; the accepted save reset makes the release v2.0.0)
-- [ ] the three new cabinets (#60/#61/#59/#63): the encabulator
-      revival, the Schuss and RIG first drafts — live unlisted at
-      their paths, COMING SOON planets in the hub until code-locked
+- [ ] the coming-soon rule (#70/#71/#72): a deployed game is publicly
+      reachable only through its hub-web route — the encabulator route
+      ships back out today (it leaked live), the hub bodies rebuild to
+      the vision (the encabulator station in solar orbit with solar
+      panels; the Schuss and RIG moon pair around Phix), and the
+      sitemap/structured data stop advertising coming-soon titles
+- [ ] the three new cabinets (#60/#61/#59/#63): the encabulator revival
+      (landed, now unrouted), the Schuss first draft (gated green, PR
+      open), the RIG first draft — all coming soon until launch routes
+      ship
 
 ## Later
 
