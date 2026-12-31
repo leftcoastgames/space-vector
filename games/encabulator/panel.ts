@@ -111,7 +111,7 @@ export class Panel {
         for (let i = 0; i < DIALS.length; i++) {
             const v = dials[i];
             this.dialVals[i].textContent = String(v);
-            this.dialButtons[i].setAttribute('aria-label', `${DIALS[i].toUpperCase()} dial, ${v} of ${DETENTS - 1}`);
+            this.dialButtons[i].setAttribute('aria-label', `${DIALS[i].toUpperCase()}${v} of ${DETENTS - 1} on the dial`);
             const ticks = this.dialTicks[i];
             for (let d = 0; d < DETENTS; d++) {
                 ticks[d].className = d <= v ? 'on' : '';
