@@ -22,6 +22,7 @@
 //   node tools/hub-devkit/harness/standardizetest.mjs   (needs playwright)
 import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -30,8 +31,8 @@ const TOOLDIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(TOOLDIR, '..', '..', '..');
 const PORT = 8136;
 
-const GAMES = ['phix', 'pointdefense', 'perilune', 'platinumbelt', 'regolith', 'hivestrike'];
-const ROUTES = { phix: 'phix', pointdefense: 'pointdefense', perilune: 'perilune', platinumbelt: 'platinumbelt', regolith: 'regolith', hivestrike: 'hivestrike' };
+const GAMES = ['phix', 'pointdefense', 'perilune', 'platinumbelt', 'regolith', 'hivestrike', 'schuss'];
+const ROUTES = { phix: 'phix', pointdefense: 'pointdefense', perilune: 'perilune', platinumbelt: 'platinumbelt', regolith: 'regolith', hivestrike: 'hivestrike', schuss: 'schuss' };
 const VIEWPORTS = [
     { name: 'desktop', vp: { width: 1280, height: 800 }, touch: false },
     { name: 'portrait', vp: { width: 430, height: 860 }, touch: true },
@@ -61,6 +62,18 @@ for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${PORT}/hub/`
 // reach gameLoaded — and --enable-unsafe-swiftshader keeps boots off the
 // driver's GL state entirely, so CI never inherits the machine's GPU mood
 const launch = () => chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader'] });
+
+// the hub-playable set, from the staged hub build (one source of truth): a
+// game is hosted in the matrix only when its body carries a hubPath — the
+// COMING SOON worlds (soon: true, hubPath null) have no overlay to open yet
+const hubPlayable = await (async () => {
+    try {
+        const sys = await import(pathToFileURL(join(ROOT, 'deploy', 'hub', 'system.js')).href);
+        return new Set((sys.BODIES ?? []).filter((b) => b.hubPath && b.dir).map((b) => b.dir));
+    } catch {
+        return new Set(GAMES);   // no staged hub build: keep the old host-everything behavior
+    }
+})();
 
 // geometry facts for one page: where the GAME rows and the SYSTEM set sit
 // relative to the game root, and whether the canvas tracks the root. Hosted:
@@ -292,6 +305,10 @@ for (const v of VIEWPORTS) {
         await page.waitForFunction(() => window.solarBooted === true, null, { timeout: 20000 });
         await page.waitForTimeout(800);
         for (const game of GAMES) {
+            if (!hubPlayable.has(game)) {
+                console.log(`  skip  ${v.name} ${padOn ? 'pad-on' : 'pad-off'} ${game} hosted — not hub-playable (coming soon)`);
+                continue;
+            }
             const label = `${v.name} ${padOn ? 'pad-on' : 'pad-off'} ${game} hosted`;
             try {
                 await page.evaluate((id) => {
