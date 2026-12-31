@@ -125,7 +125,7 @@ const THETA0 = [0.3, 1.1, 2.0, 2.9, 3.8, 4.7, 5.6, 0.7];
 type PlanetSpec = Pick<BodyDef, 'id' | 'name' | 'dir' | 'hubPath' | 'bestKey' | 'url' | 'kind' | 'r' | 'colors' | 'seed' | 'soon'>;
 
 /** Seeded two-tone palette for the unclaimed ghost planets: hue walks the
- * golden angle so the four differ; hex because Phaser parses hex strings. */
+ * golden angle so the ghosts differ; hex because Phaser parses hex strings. */
 /** The two phosphor colors of a synthetic ghost, hashed from its seed. */
 function ghostColors(seed: number): [string, string] {
     const h = (seed * 137.508) % 360;
@@ -144,8 +144,9 @@ function ghostColors(seed: number): [string, string] {
 }
 
 const PLANETS: PlanetSpec[] = [
-    { id: 'ghost1', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 60, colors: ghostColors(101), seed: 101, soon: true },
-    { id: 'ghost2', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 65, colors: ghostColors(102), seed: 102, soon: true },
+    // the coming-soon cabinets (#60): named and navigable, hubPath stays null until each is ruled code-locked
+    { id: 'encabulator', name: 'ENCABULATOR', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 60, colors: ghostColors(101), seed: 101, soon: true },
+    { id: 'schuss', name: 'SCHUSS', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 65, colors: ghostColors(102), seed: 102, soon: true },
     { id: 'pointdefense', name: 'POINT DEFENSE', dir: 'pointdefense', hubPath: '/pointdefense/', bestKey: 'pdHighScore', url: null, kind: 'rocky', r: 70,
       colors: ['#66ffff', '#ffff66'], seed: 33 },
     { id: 'regolith', name: 'REGOLITH', dir: 'regolith', hubPath: '/regolith/', bestKey: null, url: null, kind: 'rocky', r: 60,
@@ -154,7 +155,7 @@ const PLANETS: PlanetSpec[] = [
       colors: ['#ff00ff', '#ff5500'], seed: 44 },
     { id: 'hivestrike', name: 'HIVESTRIKE', dir: 'hivestrike', hubPath: '/hivestrike/', bestKey: null, url: null, kind: 'gas', r: 90,
       colors: ['#d7ff5e', '#7fe0ff'], seed: 66, soon: true },
-    { id: 'ghost3', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 105, colors: ghostColors(103), seed: 103, soon: true },
+    { id: 'rig', name: 'RIG', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 105, colors: ghostColors(103), seed: 103, soon: true },
     { id: 'ghost4', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 115, colors: ghostColors(104), seed: 104, soon: true },
 ];
 
