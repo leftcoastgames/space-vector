@@ -144,9 +144,8 @@ function ghostColors(seed: number): [string, string] {
 }
 
 const PLANETS: PlanetSpec[] = [
-    // the coming-soon cabinets (#60): named and navigable, hubPath stays null until each is ruled code-locked
-    { id: 'encabulator', name: 'ENCABULATOR', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 60, colors: ghostColors(101), seed: 101, soon: true },
-    { id: 'schuss', name: 'SCHUSS', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 65, colors: ghostColors(102), seed: 102, soon: true },
+    { id: 'ghost1', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 60, colors: ghostColors(101), seed: 101, soon: true },
+    { id: 'ghost2', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 65, colors: ghostColors(102), seed: 102, soon: true },
     { id: 'pointdefense', name: 'POINT DEFENSE', dir: 'pointdefense', hubPath: '/pointdefense/', bestKey: 'pdHighScore', url: null, kind: 'rocky', r: 70,
       colors: ['#66ffff', '#ffff66'], seed: 33 },
     { id: 'regolith', name: 'REGOLITH', dir: 'regolith', hubPath: '/regolith/', bestKey: null, url: null, kind: 'rocky', r: 60,
@@ -155,7 +154,7 @@ const PLANETS: PlanetSpec[] = [
       colors: ['#ff00ff', '#ff5500'], seed: 44 },
     { id: 'hivestrike', name: 'HIVESTRIKE', dir: 'hivestrike', hubPath: '/hivestrike/', bestKey: null, url: null, kind: 'gas', r: 90,
       colors: ['#d7ff5e', '#7fe0ff'], seed: 66, soon: true },
-    { id: 'rig', name: 'RIG', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 105, colors: ghostColors(103), seed: 103, soon: true },
+    { id: 'ghost3', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 105, colors: ghostColors(103), seed: 103, soon: true },
     { id: 'ghost4', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 115, colors: ghostColors(104), seed: 104, soon: true },
 ];
 
@@ -214,6 +213,35 @@ export const BODIES: BodyDef[] = (() => {
         url: 'https://bj21.dunaway.io', kind: 'station', r: 28, colors: ['#ffd76e', '#ffffff'], seed: 8,
         parent: 'regolith', orbitR: 240, omega: satOmega(muOf('regolith'), 240), theta0: 4.0,
         soi: 0, mu: 0, lowOrbit: 28 + TUNE.ST_DOCK_DIST + 20,
+    });
+    // THE ENCABULATOR STATION: in SOLAR orbit — the clear gap between
+    // hivestrike (8h, SOI edge 11260) and the outermost ghost (12h, SOI from
+    // 12459): orbitR 11800 never touches either. Massless (soi 0), so it
+    // never captures; it toasts COMING SOON on interact (#71). Coming soon:
+    // the station's panels bake like the customization wings (its colors).
+    out.push({
+        id: 'encabulator', name: 'ENCABULATOR', dir: '', hubPath: null, bestKey: null, url: null,
+        kind: 'station', r: 24, colors: ['#3d5a80', '#8fc1e3'], seed: 9, soon: true,
+        parent: 'sun', orbitR: 11800, omega: Math.sqrt(MU_SUN / (11800 * 11800 * 11800)), theta0: 2.2,
+        soi: 0, mu: 0, lowOrbit: 24 + TUNE.ST_DOCK_DIST + 20,
+    });
+    // THE SCHUSS AND RIG MOONS: a pair around PHIX (the 6h gas giant — an
+    // empty SOI of 600). Coming soon: both toast on interact (#71). Small
+    // and dense (100 r^2), orbits clear of phix's landing pump (its
+    // lowOrbit is 270): schuss rides 340 (SOI 60, inner edge 280) and rig
+    // rides 480 (SOI 70, inner edge 410), so a phix landing orbit never
+    // enters either well, and the pair never touches (400 vs 410).
+    out.push({
+        id: 'schuss', name: 'SCHUSS', dir: '', hubPath: null, bestKey: null, url: null,
+        kind: 'rocky', r: 16, colors: ['#bcd8ee', '#ffffff'], seed: 12, soon: true,
+        parent: 'phix', orbitR: 340, omega: satOmega(muOf('phix'), 340), theta0: 1.6,
+        soi: 60, mu: 100 * 16 * 16, lowOrbit: 16 * 2 + 80,
+    });
+    out.push({
+        id: 'rig', name: 'RIG', dir: '', hubPath: null, bestKey: null, url: null,
+        kind: 'rocky', r: 18, colors: ['#ff9ec7', '#e6d9ff'], seed: 13, soon: true,
+        parent: 'phix', orbitR: 480, omega: satOmega(muOf('phix'), 480), theta0: 3.4,
+        soi: 70, mu: 100 * 18 * 18, lowOrbit: 18 * 2 + 80,
     });
     // THE ASTEROID BELT: between planets 4 and 5 — a PLACE, not a body. The
     // entry carries the game wiring plus a guide radius for menu/minimap;
