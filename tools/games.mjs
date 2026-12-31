@@ -49,7 +49,8 @@ export const GAMES = [
         description: 'Tune a living neural lattice onto the target fold at Encabulator Station.',
     },
     {
-        dir: 'games/schuss', name: 'Schuss', remote: 'schuss', container: 'schuss-web', url: 'https://dunaway.io/schuss', entry: 'schuss.js',
+        dir: 'games/schuss', name: 'Schuss', remote: 'schuss', container: 'schuss-web', url: 'https://dunaway.io/schuss', entry: 'schuss.js', soon: true,
+        description: 'Take a break from flying through space to enjoy skiing at a high end planetside resort.',
         description: 'Take a break from flying through space to enjoy skiing at a high end planetside resort.',
     },
 ];
