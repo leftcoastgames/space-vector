@@ -266,7 +266,7 @@ Deploy macros for the SPACE_VECTOR arcade -> home lab (ssh alias: server).
   ./deploy.sh --dry-run <target>     rsync preview only; changes nothing
   ./deploy.sh --no-build <target>    ship the existing deploy/ staging as-is
 
-Games: $(printf '%s ' "${GAMES[@]%%|*}")
+Games: $(printf '%s ' "${GAMES[@]%%|*}" | sed 's|games/||g')
 
 Target: deploy.local.json (git-ignored, per machine) overrides the built-in
 server defaults — copy deploy.local.example.json beside it to customize.
@@ -292,11 +292,11 @@ case "${1:-}" in
     deploy_hub
     ;;
   *)
-    # any game dir in the table
+    # any game dir in the table — the full dir form (games/phix) or the folder name (phix)
     matched=""
     for spec in "${GAMES[@]}"; do
       IFS='|' read -r d r c u <<< "$spec"
-      if [ "$d" = "$1" ]; then
+      if [ "$d" = "$1" ] || [ "${d#games/}" = "$1" ]; then
         deploy_game "$d" "$r" "$c" "$u"
         matched=1
       fi
