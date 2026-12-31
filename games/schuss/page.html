@@ -1,0 +1,25 @@
+<meta name="sv-loading-text" content="DROPPING IN...">
+<!-- Schuss page fragment — build.mjs wraps this in the shared shell
+     (tools/page.mjs). -->
+<title>Schuss</title>
+<style>
+  #stats { color: #9fb4c8; font-size: 14px; letter-spacing: 1px; display: flex; gap: 18px;
+           flex-wrap: wrap; justify-content: center; width: var(--sv-root-w, 800px); box-sizing: border-box; }
+  #stats b { color: #e6edf3; font-weight: normal; }
+  #game-outer { position: relative; }
+  #game-container { width: 100%; aspect-ratio: 4 / 3; position: relative; }
+</style>
+<body data-sv-game="schuss" data-sv-buttons="again:SKI:R,tuck:TUCK:DOWN">
+<div id="page">
+  <div id="stats" data-sv-hud>
+    <span>DIST <b id="dist" data-sv-stat>0</b>m</span>
+    <span>SPEED <b id="speed" data-sv-stat>0</b>m/s</span>
+    <span>HI <b id="hi" data-sv-stat>0</b>m</span>
+    <span>SEED <b id="seedrow" data-sv-stat>daily</b></span>
+    <span id="fps-wrap">FPS <b id="fps" data-sv-stat>--</b></span>
+  </div>
+  <div id="game-outer">
+    <div id="game-container" data-sv-root data-sv-aspect="4/3" data-sv-canvas-label="Schuss — the vector downhill, the skier descends the mountain"></div>
+  </div>
+</div>
+</body>
