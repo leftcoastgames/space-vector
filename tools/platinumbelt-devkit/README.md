@@ -2,7 +2,7 @@
 
 Development kit and session history for **Platinum Belt** (`platinumbelt/`, the
 Collisteroids-style rock-mining game — code-locked, live at
-https://cola.dunaway.io). Everything here is left over from that game's
+https://dunaway.io/platinumbelt). Everything here is left over from that game's
 development: perf harnesses, regression tests, measurement results, screenshots,
 and pre-change source snapshots. It lives in its own folder so it can't be
 confused with kit that serves the whole arcade (`tools/smoke.mjs`,

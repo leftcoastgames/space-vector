@@ -94,28 +94,33 @@ Admin UI: https://admin.dunaway.io (Portainer).
 
 ## 3. Deployment map
 
+The public URLs are **paths on the apex** (ruled 2026-12-31, #62): every
+game lives at `dunaway.io/<folder>/` — the slug is the repo folder name,
+lowercase single words. The old four-letter hostnames (`pdef`, `lunp`,
+`cola`, `rego`, `hist`; `phix` was already its folder name) are retired:
+Cloudflare Redirect Rules 301 each subdomain to its path, and the tunnel
+public hostnames behind them can then be removed. hub-web already
+reverse-proxied the same files onto same-origin routes for the hub's
+overlay iframes (see §9), so a path and a subdomain were always the same
+bytes — only the canonical address changed.
+
 | Local dir | Remote dir | Container | Public URL | Status |
 |---|---|---|---|---|
-| `phix/` | `~/opt/web/phix` | `phix-web` | https://phix.dunaway.io | live |
-| `pointdefense/` | `~/opt/web/pointdefense` | `pointdefense-web` | https://pdef.dunaway.io | live |
-| `perilune/` | `~/opt/web/lunarpatrol` | `lunp-web` | https://lunp.dunaway.io | live (unlisted) |
-| `platinumbelt/` | `~/opt/web/platinumbelt` | `cola-web` | https://cola.dunaway.io | live (unlisted) |
-| `regolith/` | `~/opt/web/regolith` | `rego-web` | https://rego.dunaway.io | live (unlisted) |
-| `hivestrike/` | `~/opt/web/hivestrike` | `hist-web` | https://hist.dunaway.io | live (unlisted) |
+| `phix/` | `~/opt/web/phix` | `phix-web` | https://dunaway.io/phix | live |
+| `pointdefense/` | `~/opt/web/pointdefense` | `pointdefense-web` | https://dunaway.io/pointdefense | live |
+| `perilune/` | `~/opt/web/lunarpatrol` | `lunp-web` | https://dunaway.io/perilune | live (unlisted) |
+| `platinumbelt/` | `~/opt/web/platinumbelt` | `cola-web` | https://dunaway.io/platinumbelt | live (unlisted) |
+| `regolith/` | `~/opt/web/regolith` | `rego-web` | https://dunaway.io/regolith | live (unlisted) |
+| `hivestrike/` | `~/opt/web/hivestrike` | `hist-web` | https://dunaway.io/hivestrike | live (unlisted) |
 | `site/` | `~/opt/web/site` | `site` | https://dunaway.io | live |
 | `hub/` | `~/opt/web/hub` | `hub-web` | https://dunaway.io (**the SOLAR SYSTEM front door**) | **the hub** — see §9 |
 | — | `~/opt/web/site` served by **hub-web** at `/list/` | — | https://dunaway.io/list/ | the plain list (the fallback) |
 
-Note the **naming asymmetry** — folder ≠ container ≠ hostname. This is baked
-into `deploy.sh`'s `GAMES=()` table:
-
-| folder | container | hostname |
-|---|---|---|
-| `pointdefense` | `pointdefense-web` | `pdef` |
-| `perilune` | `lunp-web` | `lunp` |
-| `platinumbelt` | `cola-web` | `cola` |
-| `regolith` | `rego-web` | `rego` |
-| `hivestrike` | `hist-web` | `hist` |
+The **naming asymmetry** now runs folder = path ≠ container (and, server-side
+only, `perilune` still ships as the `lunarpatrol` folder): the container
+names keep their legacy letters (`lunp-web`, `cola-web`, `rego-web`,
+`hist-web`) — renaming running containers buys nothing, and the ONE table
+(`tools/games.mjs`) maps every name exactly once.
 
 "Live (unlisted)" = deployed at its public URL (five games on 2026-11-14,
 Hive Strike on 2026-11-17) but not listed on the landing page. Tiles are
@@ -142,6 +147,14 @@ lives on Cloudflare's side, not on the server). Snapshot:
 | 10 | `cola.dunaway.io` | `http://cola-web:80` | Platinum Belt (deployed) |
 | 11 | `rego.dunaway.io` | `http://rego-web:80` | Regolith (deployed) |
 | 12 | `hist.dunaway.io` | `http://hist-web:80` | Hive Strike (deployed) |
+
+**2026-12-31 (the path scheme, #62):** rows 6, 7 and 9-12 retire — each
+game subdomain 301s to `dunaway.io/<folder>/` via a Cloudflare Redirect
+Rule (the rules live in the dashboard; the table above is the pre-reorg
+record), and the tunnel public hostnames behind them are removed once the
+redirects verify. A NEW game needs **no** dashboard rule: its apex route
+ships from `games/hub/nginx.conf` (§9). Genuinely separate services
+(gitea, admin, box, mail, bj21) keep their hostnames.
 
 To point a hostname at a new game: Zero Trust → Networks → Tunnels →
 public hostname → service `http://<container>:80`.
@@ -317,13 +330,15 @@ deploy unnoticed.
 1. **Create the folder** `./<name>/` with `index.html`, TypeScript modules
    (`*.ts`), and a local `phaser4.min.js`. Bundle Phaser locally (all games
    here do) — no CDNs, works offline, consistent with the rest.
-2. **Register it** in `deploy.sh`: add
-   `"local|remote|<container>-web|https://<sub>.dunaway.io"` to `GAMES=()`;
-   add the same row to `tools/games.mjs` and the `serve.sh` URL map.
+2. **Register it**: one row in `tools/games.mjs` — the ONE table
+   (`deploy.sh`, `serve.sh` and the build all read it; url is
+   `https://dunaway.io/<folder>`).
 3. **Deploy:** `./deploy.sh --dry-run <name>`, then `./deploy.sh <name>`
    (creates the container).
-4. **Tunnel rule:** Cloudflare dashboard → public hostname
-   `<sub>.dunaway.io` → `http://<container>:80`.
+4. **The apex route:** add the `location /<folder>/` block to
+   `games/hub/nginx.conf` and ship it with `./deploy.sh hub` — the game
+   is live at `dunaway.io/<folder>/` with no dashboard work. A subdomain
+   is only for genuinely separate services now.
 5. **Landing page (only when code-locked):** the tile is pre-staged, commented
    out, in `site/index.html` — uncomment it, then `./deploy.sh site`. For a
    brand-new game, add the cell + icon CSS first.
@@ -390,7 +405,8 @@ with the plain CSS site kept underneath it as the fallback:
   the SIMPLE LIST target and the automatic no-JS / reduced-motion /
   boot-failure fallback).
 - **Same-origin game routes**: the hub's overlay iframes load
-  `/lunp/ /cola/ /pdef/ /phix/ /rego/ /hist/`, which hub-web reverse-proxies
+  `/phix/ /pointdefense/ /perilune/ /platinumbelt/ /regolith/ /hivestrike/`,
+  which hub-web reverse-proxies
   onto the game containers (request-time Docker DNS, so a down game
   container never blocks nginx startup). Same-origin is what lets the hub
   drive the games' pause shim and read their scores.
