@@ -1,0 +1,34 @@
+# SOURCE: vintage radio & engineering prose, verbatim from fetched pages | https://en.wikipedia.org/wiki/Antique_radio
+A Klystron is a vacuum tube that is used to oscillate and amplify microwave frequency signals.
+A tube with two grids is called a tetrode.
+A third grid is often added to the vacuum tube, turning it into a pentode.
+Bakelite is a very brittle plastic, and dropping a radio could easily crack or break the case.
+A "condenser" is just an old-fashioned name for "capacitor."
+Your old tube radio uses 4 types of capacitors: variable (tuning) capacitors, mica capacitors, paper capacitors and electrolytic (filter) capacitors.
+The grid-dip oscillator is a very useful piece of test equipment.
+Selenium rectifier, 130 volts at 65 ma; 2 crystal sockets; 1 aluminum panel.
+I bought two new galena crystals already mounted and cat whiskers to go with them.
+These early radio receivers were one step above the crystal sets that used a galena crystal set in potted lead also known as a "whisker."
+The "cat's whisker" was a crucial component in early crystal radios, allowing users to tune into radio frequencies.
+Galena, a lead sulfide mineral, was the key component in early crystal radio sets from the 1910s-1930s.
+Do Not Fold, Spindle or Mutilate.
+Remotely detonating specific machines or explosives.
+Intercepting and conducting teleportation.
+Regenerating barbed wire on a fence.
+Resonating concrete.
+Hijacking traffic lights.
+
+# SOURCE: generator-style sample lines composed only from harvested terms | https://en.wikipedia.org/wiki/Vacuum_tube
+The ganged tuning condenser is way out of alignment again.
+Bypass the selenium rectifier and reroute through the grid-dip oscillator.
+Her vacuum tube bank hums like a pentode about to blow.
+Hand-crank the flywheel until the governor catches.
+The cat's whisker slipped off the galena; tune the crystal set by ear.
+Another loctal socket cracked; the octal sockets are potted in bakelite.
+Superheterodyne front end, regenerative detector, and a rheostat for the filament.
+Feed the punch cards to the tabulator and let the relay logic sort the deck.
+Steam pressure is up; the slide valve and the centrifugal governor agree at last.
+Key the wireless telegraph; the telegraph sounder clatters in the next room.
+Dial in the local oscillator; the IF transformer needs realignment.
+Loosen the gib-head key and tap the bushing off the shaft.
+Ream the bushing, shim the ways, and tension the leadscrew.

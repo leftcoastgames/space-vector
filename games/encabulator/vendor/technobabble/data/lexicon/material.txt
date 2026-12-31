@@ -1,0 +1,7 @@
+# compiled by tools/compile-data.mjs — sources in ATTRIBUTION.md
+# flavor: encabulator (5)
+amulite
+drammock oil
+phenylhydrobenzamine
+smortch
+tetraiodohexamine

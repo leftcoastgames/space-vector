@@ -1,0 +1,342 @@
+# compiled by tools/compile-data.mjs — sources in ATTRIBUTION.md
+# flavor: encabulator (23)
+barescent skor motion
+base plate
+Chomondeley's annual grillage coefficient
+differential girdle spring
+drawn reciprocating dingle arm
+gyro-controlled anti-gravic marzel-vane
+inverse reactive current
+kyptonastic boiling shim
+logarithmic casing
+lunar waneshaft
+Milford trunnions
+modial interaction
+nofer trunnions
+panametric fam
+panametric fan
+pentametric fan
+retro encabulator
+Shure Stat
+spiral decommutator
+transcendental hopper dadoscope
+turbo encabulator
+unilateral phase detractor
+wennel-sprocket
+# flavor: startrek (123)
+anabolic protoplaser
+annular confinement beam
+antimatter injector
+antimatter pod
+articulation frame
+baryon sweep
+benamite crystal
+bio-matter resequencer
+bio-neural gel pack
+Bussard ramscoop
+captain's yacht
+chroniton radiation
+chronometric node
+cloaking device
+communicator badge
+core breach
+decompression chamber
+deflector dish
+deflector geometry
+deflector shield
+delta-wave inducer
+dermal regenerator
+dilithium crystal
+dyson sphere
+EPS power trunk
+EPS relay
+food synthesizer
+force beam
+fusion reactor
+hyperonic radiation
+impulse drive
+impulse engine
+impulse fusion reactor
+impulse-ion trail
+inertial damper
+inertial damping system
+instrumented probe
+intermix chamber
+isolinear memory chip
+isolinear optical chip
+isotropic restraint
+lateral sensor array
+long-range sensor
+main deflector
+main deflector dish
+matter stream
+matter/antimatter reaction
+mind-meld
+molecular imaging scanner
+morphogenic enzyme
+myelin regenerator
+navigational deflector
+navigational sensor
+neural caliper
+neural stimulator
+neutrino bombardment
+omicron radiation
+optical data network
+parasitic capacitance
+pattern buffer
+phase correction
+phase inducer
+phase lock
+phase transition coil
+phase variance
+phaser array
+phaser bank
+phaser emitter
+photon torpedo
+photon torpedo launcher
+piloting beam
+plasma surge
+plasma-transfer conduit
+positron bombardment
+power coil
+power transfer conduit
+pressure map
+prime directive
+protein resequencer
+quantum matrix
+quantum slipstream
+quantum slipstream drive
+RCS thruster
+replicator waveguide
+sarium power loop
+sensor platform
+slipstream threshold
+space-time continuum
+spatial gradient
+structural integrity field
+subspace communication
+subspace field
+subspace radio
+subspace transceiver
+subspace transceiver assembly
+subthreshold leakage
+tachyon beam
+targeting scanner
+tetryon radiation
+torpedo launcher
+tractor beam
+tractor beam emitter
+translink frequency
+transparent aluminum
+transport chamber
+transporter buffer
+transporter emitter
+transporter relay
+universal translator
+variable geometry pylon
+warp bubble
+warp coil
+warp core
+warp drive
+warp engine core
+warp factor
+warp field
+warp field generator
+warp fields
+warp matrix
+warp nacelle
+warp nacelle pylon
+warp speed
+# flavor: retrotech (103)
+aperture card
+arbor press
+back gear
+ball bearing
+ballast resistor
+beat frequency oscillator
+card deck
+card sorter
+cat's whisker
+centrifugal governor
+change gears
+compound rest
+cone pulley
+connecting rod
+cross slide
+crystal detector
+crystal set
+dead center
+dial belt
+draw bar
+drive shaft
+edge-notched card
+electron tube
+electrostatic generator
+engine order telegraph
+fire-tube boiler
+focus coil
+frequency converter
+fusible plug
+ganged tuning condenser
+gear train
+geissler tube
+gib-head key
+grid-dip oscillator
+gudgeon pin
+harmonic telegraph
+hertzian waves
+i/o jack
+if transformer
+index plate
+intermediate frequency
+jacquard loom
+key jack
+lace card
+lathe dog
+lead screw
+leyden jar
+line shafting
+live center
+local oscillator
+magnetic core
+mark sense card
+morse key
+morse taper
+needle bearing
+needle telegraph
+neutron flux
+octal socket
+paper tape
+piston rod
+pith balls
+poppet valve
+pressure gauge
+punch card
+punched card
+punched tape
+reduction gear
+relay logic
+relay station
+rf choke
+safety valve
+selenium rectifier
+set screw
+seven-segment display
+sight glass
+signal lamp
+sleeve bearing
+slide valve
+slip ring
+spark gap
+spark-gap transmitter
+steady rest
+steam chest
+step pulley
+stuffing box
+superheterodyne receiver
+tabulating machine
+tape reader
+telegraph sounder
+tesla coil
+thermic syphon
+ticker tape
+toggle switch
+tool post
+tuned radio-frequency receiver
+tuning condenser
+unit record machine
+vacuum tube
+valve gear
+water-tube boiler
+wireless telegraphy
+woodruff key
+wrist pin
+# flavor: scifi (88)
+artificial gravity
+astromech droid
+baryon sweep
+battle droid
+chameleon circuit
+cloaking device
+command pod
+console room
+control cable
+deadlock seal
+deflector shield
+deflector shield generator
+diagnostic console
+emergency medical hologram
+flux capacitor
+flux dispersal
+flux synchronizer
+force field
+fusion furnace
+gonk droid
+gravimetric field displacement manifold
+HoloNet transceiver
+home energy reactor
+hover conversion
+hyperdrive motivator
+hyperdrive ring
+hyperspace control unit
+impulse drive
+interdiction field
+intermix chamber
+interrogation droid
+ion coil
+ion engine
+isomorphic controls
+Jefferies tube
+laser cannon
+laser screwdriver
+matter-antimatter reaction
+memory wipe
+Mr. Fusion
+navigational computer
+particle shield
+perception filter
+phonic disruptor
+photon torpedo
+pit droid
+plutonium chamber
+power coupling
+power droid
+power generator
+probe droid
+protocol droid
+psychic interface
+quad laser cannon
+quantum singularity
+quantum slipstream drive
+repulsorlift engine
+restraining bolt
+self-destruct mechanism
+solar sailer
+sonic blaster
+sonic lance
+sonic lipstick
+sonic modulator
+sonic probe
+sonic screwdriver
+spore drive
+sub-ether time-tracking scanner
+subspace corridor
+tachyon beam
+targeting computer
+temporal energy
+temporal field capacitor
+time circuits
+time rotor
+time slice
+tractor beam
+tractor beam projector
+transfer circuit
+translation circuit
+transwarp conduit
+universal translator
+warp bubble
+warp core
+warp drive
+warp field
+warp nacelle
+wormhole emitter

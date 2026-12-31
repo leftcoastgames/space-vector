@@ -1,0 +1,17 @@
+encabulator|Rockwell Automation
+encabulator|General Electric
+encabulator|Ford–GM–Skoda Works
+encabulator|TM/Fimo Manufacturing
+encabulator|Allen-Bradley
+encabulator|Reliance Electric
+encabulator|Milford Instruments
+encabulator|Dodge Bearing Division
+startrek|Daystrom Institute
+startrek|Starfleet Corps of Engineers
+startrek|Vulcan Science Academy
+retrotech|Heath Company
+retrotech|Hallicrafters
+retrotech|General Radio Works
+scifi|Incom Corporation
+scifi|Cygnus Hyperworks
+scifi|Alliance Timepiece Co.

@@ -85,3 +85,7 @@ firmware port must pass.
 Code GPL-3.0-or-later (repo `LICENSE`). Self-made art and text CC-BY-SA-4.0
 (`LICENSE.ASSETS`). The encabulator is a engineering-horror tradition (Quick
 1944, Rockwell/Haggart 1977) — the jargon is affectionate pastiche.
+
+The terminal's future flavor voice vendors in at `vendor/technobabble/`: the
+deterministic technobabble generator (v0.2.0, GPL-3.0-or-later, unwired) —
+same-seed-same-text, so a puzzle day can pin its babble.

@@ -1,0 +1,1413 @@
+adj	retrotech	acorn
+adj	startrek	adjunct
+adj	startrek	ambient
+adj	encabulator	ambifacient
+adj	startrek	anaphasic
+adj	startrek	anisotropic
+adj	startrek	annular
+adj	startrek	anomalous
+adj	encabulator	anti-gravic
+adj	scifi	antimatter
+adj	startrek,scifi	artificial
+adj	startrek	astrophysical
+adj	startrek	asymmetrical
+adj	startrek	atmospheric
+adj	startrek	auxiliary
+adj	startrek	back-up
+adj	retrotech	bakelite
+adj	startrek	balanced
+adj	encabulator	barescent
+adj	startrek	bidirectional
+adj	startrek	bitwise
+adj	startrek	boolean-valued
+adj	retrotech	braided
+adj	startrek	callable
+adj	startrek	cellular
+adj	retrotech	centrifugal
+adj	scifi	chronal
+adj	startrek	chronometric
+adj	startrek	circuit
+adj	startrek	clustered
+adj	retrotech	cold-cathode
+adj	scifi	cold-fusion
+adj	startrek	communicative
+adj	startrek	complementary
+adj	startrek	composite
+adj	startrek	computational
+adj	startrek	covariant
+adj	startrek	cybernetic
+adj	startrek	cyclic
+adj	encabulator	diathecial
+adj	startrek	digital
+adj	scifi	dimensionally transcendental
+adj	startrek	dimensionless
+adj	startrek	directional
+adj	startrek	diverted
+adj	startrek	dorsal
+adj	startrek	duotronic
+adj	retrotech	eccentric
+adj	retrotech	electrolytic
+adj	scifi	electromagnetic
+adj	startrek	emergency
+adj	retrotech	enameled
+adj	startrek	energising
+adj	startrek	floating-point
+adj	startrek	functional
+adj	retrotech	galvanized
+adj	startrek	gamma
+adj	retrotech	ganged
+adj	retrotech	gas-filled
+adj	startrek	geometric
+adj	startrek	global
+adj	startrek	granular
+adj	startrek	graphical
+adj	startrek,scifi	gravimetric
+adj	scifi	gravitational
+adj	startrek	gravitic
+adj	retrotech	hardened
+adj	retrotech	heterodyne
+adj	startrek,scifi	holographic
+adj	retrotech	hydraulic
+adj	encabulator	hydrocoptic
+adj	startrek	hyper-thermic
+adj	startrek	hyperonic
+adj	startrek	hyperthreaded
+adj	startrek	industrial
+adj	startrek,scifi	inertial
+adj	startrek	infrared
+adj	retrotech	insulated
+adj	startrek	integrated
+adj	startrek	interphase
+adj	startrek	inverted
+adj	startrek	ionic
+adj	startrek	isolinear
+adj	startrek	isometric
+adj	scifi	isomorphic
+adj	startrek	isotropic
+adj	retrotech	knurled
+adj	encabulator	kyptonastic
+adj	startrek	lateral
+adj	startrek	linear
+adj	retrotech	loctal
+adj	encabulator	lotus-o-delta
+adj	startrek	macroscopic
+adj	startrek	magnatomic
+adj	startrek	magnetic
+adj	startrek	master
+adj	startrek	mechanical
+adj	encabulator	metapolar
+adj	retrotech	mica
+adj	startrek	microscopic
+adj	retrotech	miniature
+adj	startrek	mixed
+adj	encabulator	modial
+adj	startrek	modular
+adj	startrek	modulated
+adj	startrek	multi-spacial
+adj	startrek	multilayered
+adj	startrek	multiphase
+adj	startrek	multiphasic
+adj	startrek	multivariant
+adj	startrek	multivector
+adj	encabulator	nagling
+adj	startrek	nano
+adj	startrek	nanotech
+adj	startrek	navigational
+adj	startrek	near-field
+adj	startrek	negative
+adj	startrek	neural
+adj	retrotech	neutrodyne
+adj	startrek	non-linear
+adj	retrotech	noval
+adj	startrek,scifi	nuclear
+adj	startrek	nucleonic
+adj	retrotech	octal
+adj	startrek	omicron
+adj	startrek	optical
+adj	startrek	orthographic
+adj	startrek	oscillating
+adj	startrek	overclocked
+adj	retrotech	oxide-coated
+adj	encabulator	panametric
+adj	encabulator	panendermic
+adj	retrotech	paper
+adj	encabulator	pentametric
+adj	startrek	phased
+adj	startrek	photolithographed
+adj	scifi	photon
+adj	startrek	photonic
+adj	startrek	plasma
+adj	scifi	plutonium-fueled
+adj	retrotech	pneumatic
+adj	startrek	polarizing
+adj	startrek	polygonal
+adj	startrek	polymorphic
+adj	startrek	polynodal
+adj	startrek	positive
+adj	retrotech	potted
+adj	encabulator	prefabulated
+adj	encabulator	prefamulated
+adj	startrek	primary
+adj	scifi	psychic
+adj	startrek	pulsed
+adj	startrek,scifi	quantum
+adj	encabulator	quasi-pietic
+adj	startrek	rapid
+adj	startrek	raster
+adj	startrek,retrotech	reciprocating
+adj	retrotech	reflex
+adj	retrotech	regenerative
+adj	startrek	regulated
+adj	startrek	relational
+adj	startrek	relativistic
+adj	encabulator	reminative
+adj	retrotech	reversible
+adj	retrotech	rotary
+adj	startrek	salient
+adj	startrek	scanline
+adj	startrek	secondary
+adj	retrotech	selenium
+adj	retrotech	shielded
+adj	startrek,scifi	sonic
+adj	startrek	static
+adj	retrotech	stranded
+adj	startrek	structured
+adj	startrek	sub-atomic
+adj	scifi	sub-ether
+adj	scifi	sublight
+adj	retrotech	subminiature
+adj	startrek	subspace
+adj	startrek	subsurface
+adj	encabulator	superaminative
+adj	retrotech	superheterodyne
+adj	retrotech	superregenerative
+adj	scifi	supralight
+adj	startrek	synthetic
+adj	retrotech	tapered
+adj	startrek,scifi	temporal
+adj	startrek	temporary
+adj	startrek	tertiary
+adj	startrek	thermal
+adj	startrek,retrotech	thermionic
+adj	retrotech	thoriated
+adj	startrek,retrotech	threaded
+adj	startrek	three-dimensional
+adj	startrek	trans-warp
+adj	startrek	tri-fold
+adj	retrotech	tuned
+adj	startrek	ubiquitous
+adj	startrek	unknown
+adj	retrotech	variable
+adj	retrotech	varnished
+adj	startrek	volumetric
+adv	startrek	absolutely
+adv	startrek	actively
+adv	startrek	affirmatively
+adv	startrek	annually
+adv	startrek	boldly
+adv	startrek	briefly
+adv	startrek	certainly
+adv	startrek	compactly
+adv	startrek	consequently
+adv	startrek	consistently
+adv	startrek	constantly
+adv	startrek	continually
+adv	startrek	continuously
+adv	startrek	covertly
+adv	startrek	daily
+adv	startrek	digitally
+adv	startrek	directly
+adv	startrek	efficiently
+adv	startrek	endlessly
+adv	startrek	eventually
+adv	startrek	evocatively
+adv	startrek	exclusively
+adv	startrek	extensively
+adv	startrek	externally
+adv	startrek	finitely
+adv	startrek	freely
+adv	startrek	frequently
+adv	startrek	gradually
+adv	startrek	hastily
+adv	startrek	hourly
+adv	startrek	identifiably
+adv	startrek	immeasurably
+adv	startrek	immediately
+adv	startrek	immensely
+adv	startrek	incorrectly
+adv	startrek	independently
+adv	startrek	indubitably
+adv	startrek	inevitably
+adv	startrek	infinitely
+adv	startrek	infrequently
+adv	startrek	instantly
+adv	startrek	intermittently
+adv	startrek	internally
+adv	startrek	invariably
+adv	startrek	irritably
+adv	startrek	laterally
+adv	startrek	magically
+adv	encabulator	manestically
+adv	startrek	mechanically
+adv	startrek	mockingly
+adv	startrek	monthly
+adv	startrek	negatively
+adv	startrek	never
+adv	startrek	nightly
+adv	startrek	normally
+adv	startrek	now
+adv	startrek	occasionally
+adv	startrek	periodically
+adv	startrek	perpetually
+adv	startrek	persistently
+adv	startrek	physically
+adv	startrek	positively
+adv	startrek	possibly
+adv	startrek	potentially
+adv	startrek	presumably
+adv	startrek	promptly
+adv	startrek	properly
+adv	startrek	quickly
+adv	startrek	quietly
+adv	startrek	randomly
+adv	startrek	rapidly
+adv	startrek	rarely
+adv	startrek	readily
+adv	startrek	regularly
+adv	startrek	repeatedly
+adv	startrek	routinely
+adv	startrek	scientifically
+adv	startrek	securely
+adv	startrek	seemingly
+adv	startrek	selectively
+adv	startrek	separately
+adv	startrek	significantly
+adv	startrek	sometimes
+adv	startrek	spasmodically
+adv	startrek	specifically
+adv	startrek	sporadically
+adv	startrek	structurally
+adv	startrek	subsequently
+adv	startrek	successfully
+adv	startrek	suddenly
+adv	startrek	superficially
+adv	startrek	systematically
+adv	startrek	temporarily
+adv	startrek	ultimately
+adv	startrek	unanimously
+adv	startrek	unemotionally
+adv	startrek	unethically
+adv	startrek	unexpectedly
+adv	startrek	unfailingly
+adv	startrek	unilaterally
+adv	startrek	universally
+adv	startrek	vertically
+adv	startrek	visibly
+adv	startrek	weekly
+adv	startrek	widely
+adv	startrek	yearly
+compound	startrek	anabolic protoplaser
+compound	startrek	annular confinement beam
+compound	startrek	antimatter injector
+compound	startrek	antimatter pod
+compound	retrotech	aperture card
+compound	retrotech	arbor press
+compound	startrek	articulation frame
+compound	scifi	artificial gravity
+compound	scifi	astromech droid
+compound	retrotech	back gear
+compound	retrotech	ball bearing
+compound	retrotech	ballast resistor
+compound	encabulator	barescent skor motion
+compound	startrek,scifi	baryon sweep
+compound	encabulator	base plate
+compound	scifi	battle droid
+compound	retrotech	beat frequency oscillator
+compound	startrek	benamite crystal
+compound	startrek	bio-matter resequencer
+compound	startrek	bio-neural gel pack
+compound	startrek	Bussard ramscoop
+compound	startrek	captain's yacht
+compound	retrotech	card deck
+compound	retrotech	card sorter
+compound	retrotech	cat's whisker
+compound	retrotech	centrifugal governor
+compound	scifi	chameleon circuit
+compound	retrotech	change gears
+compound	encabulator	Chomondeley's annual grillage coefficient
+compound	startrek	chroniton radiation
+compound	startrek	chronometric node
+compound	startrek,scifi	cloaking device
+compound	scifi	command pod
+compound	startrek	communicator badge
+compound	retrotech	compound rest
+compound	retrotech	cone pulley
+compound	retrotech	connecting rod
+compound	scifi	console room
+compound	scifi	control cable
+compound	startrek	core breach
+compound	retrotech	cross slide
+compound	retrotech	crystal detector
+compound	retrotech	crystal set
+compound	retrotech	dead center
+compound	scifi	deadlock seal
+compound	startrek	decompression chamber
+compound	startrek	deflector dish
+compound	startrek	deflector geometry
+compound	startrek,scifi	deflector shield
+compound	scifi	deflector shield generator
+compound	startrek	delta-wave inducer
+compound	startrek	dermal regenerator
+compound	scifi	diagnostic console
+compound	retrotech	dial belt
+compound	encabulator	differential girdle spring
+compound	startrek	dilithium crystal
+compound	retrotech	draw bar
+compound	encabulator	drawn reciprocating dingle arm
+compound	retrotech	drive shaft
+compound	startrek	dyson sphere
+compound	retrotech	edge-notched card
+compound	retrotech	electron tube
+compound	retrotech	electrostatic generator
+compound	scifi	emergency medical hologram
+compound	retrotech	engine order telegraph
+compound	startrek	EPS power trunk
+compound	startrek	EPS relay
+compound	retrotech	fire-tube boiler
+compound	scifi	flux capacitor
+compound	scifi	flux dispersal
+compound	scifi	flux synchronizer
+compound	retrotech	focus coil
+compound	startrek	food synthesizer
+compound	startrek	force beam
+compound	scifi	force field
+compound	retrotech	frequency converter
+compound	retrotech	fusible plug
+compound	scifi	fusion furnace
+compound	startrek	fusion reactor
+compound	retrotech	ganged tuning condenser
+compound	retrotech	gear train
+compound	retrotech	geissler tube
+compound	retrotech	gib-head key
+compound	scifi	gonk droid
+compound	scifi	gravimetric field displacement manifold
+compound	retrotech	grid-dip oscillator
+compound	retrotech	gudgeon pin
+compound	encabulator	gyro-controlled anti-gravic marzel-vane
+compound	retrotech	harmonic telegraph
+compound	retrotech	hertzian waves
+compound	scifi	HoloNet transceiver
+compound	scifi	home energy reactor
+compound	scifi	hover conversion
+compound	scifi	hyperdrive motivator
+compound	scifi	hyperdrive ring
+compound	startrek	hyperonic radiation
+compound	scifi	hyperspace control unit
+compound	retrotech	i/o jack
+compound	retrotech	if transformer
+compound	startrek,scifi	impulse drive
+compound	startrek	impulse engine
+compound	startrek	impulse fusion reactor
+compound	startrek	impulse-ion trail
+compound	retrotech	index plate
+compound	startrek	inertial damper
+compound	startrek	inertial damping system
+compound	startrek	instrumented probe
+compound	scifi	interdiction field
+compound	retrotech	intermediate frequency
+compound	startrek,scifi	intermix chamber
+compound	scifi	interrogation droid
+compound	encabulator	inverse reactive current
+compound	scifi	ion coil
+compound	scifi	ion engine
+compound	startrek	isolinear memory chip
+compound	startrek	isolinear optical chip
+compound	scifi	isomorphic controls
+compound	startrek	isotropic restraint
+compound	retrotech	jacquard loom
+compound	scifi	Jefferies tube
+compound	retrotech	key jack
+compound	encabulator	kyptonastic boiling shim
+compound	retrotech	lace card
+compound	scifi	laser cannon
+compound	scifi	laser screwdriver
+compound	startrek	lateral sensor array
+compound	retrotech	lathe dog
+compound	retrotech	lead screw
+compound	retrotech	leyden jar
+compound	retrotech	line shafting
+compound	retrotech	live center
+compound	retrotech	local oscillator
+compound	encabulator	logarithmic casing
+compound	startrek	long-range sensor
+compound	encabulator	lunar waneshaft
+compound	retrotech	magnetic core
+compound	startrek	main deflector
+compound	startrek	main deflector dish
+compound	retrotech	mark sense card
+compound	startrek	matter stream
+compound	scifi	matter-antimatter reaction
+compound	startrek	matter/antimatter reaction
+compound	scifi	memory wipe
+compound	encabulator	Milford trunnions
+compound	startrek	mind-meld
+compound	encabulator	modial interaction
+compound	startrek	molecular imaging scanner
+compound	startrek	morphogenic enzyme
+compound	retrotech	morse key
+compound	retrotech	morse taper
+compound	scifi	Mr. Fusion
+compound	startrek	myelin regenerator
+compound	scifi	navigational computer
+compound	startrek	navigational deflector
+compound	startrek	navigational sensor
+compound	retrotech	needle bearing
+compound	retrotech	needle telegraph
+compound	startrek	neural caliper
+compound	startrek	neural stimulator
+compound	startrek	neutrino bombardment
+compound	retrotech	neutron flux
+compound	encabulator	nofer trunnions
+compound	retrotech	octal socket
+compound	startrek	omicron radiation
+compound	startrek	optical data network
+compound	encabulator	panametric fam
+compound	encabulator	panametric fan
+compound	retrotech	paper tape
+compound	startrek	parasitic capacitance
+compound	scifi	particle shield
+compound	startrek	pattern buffer
+compound	encabulator	pentametric fan
+compound	scifi	perception filter
+compound	startrek	phase correction
+compound	startrek	phase inducer
+compound	startrek	phase lock
+compound	startrek	phase transition coil
+compound	startrek	phase variance
+compound	startrek	phaser array
+compound	startrek	phaser bank
+compound	startrek	phaser emitter
+compound	scifi	phonic disruptor
+compound	startrek,scifi	photon torpedo
+compound	startrek	photon torpedo launcher
+compound	startrek	piloting beam
+compound	retrotech	piston rod
+compound	scifi	pit droid
+compound	retrotech	pith balls
+compound	startrek	plasma surge
+compound	startrek	plasma-transfer conduit
+compound	scifi	plutonium chamber
+compound	retrotech	poppet valve
+compound	startrek	positron bombardment
+compound	startrek	power coil
+compound	scifi	power coupling
+compound	scifi	power droid
+compound	scifi	power generator
+compound	startrek	power transfer conduit
+compound	retrotech	pressure gauge
+compound	startrek	pressure map
+compound	startrek	prime directive
+compound	scifi	probe droid
+compound	startrek	protein resequencer
+compound	scifi	protocol droid
+compound	scifi	psychic interface
+compound	retrotech	punch card
+compound	retrotech	punched card
+compound	retrotech	punched tape
+compound	scifi	quad laser cannon
+compound	startrek	quantum matrix
+compound	scifi	quantum singularity
+compound	startrek	quantum slipstream
+compound	startrek,scifi	quantum slipstream drive
+compound	startrek	RCS thruster
+compound	retrotech	reduction gear
+compound	retrotech	relay logic
+compound	retrotech	relay station
+compound	startrek	replicator waveguide
+compound	scifi	repulsorlift engine
+compound	scifi	restraining bolt
+compound	encabulator	retro encabulator
+compound	retrotech	rf choke
+compound	retrotech	safety valve
+compound	startrek	sarium power loop
+compound	retrotech	selenium rectifier
+compound	scifi	self-destruct mechanism
+compound	startrek	sensor platform
+compound	retrotech	set screw
+compound	retrotech	seven-segment display
+compound	encabulator	Shure Stat
+compound	retrotech	sight glass
+compound	retrotech	signal lamp
+compound	retrotech	sleeve bearing
+compound	retrotech	slide valve
+compound	retrotech	slip ring
+compound	startrek	slipstream threshold
+compound	scifi	solar sailer
+compound	scifi	sonic blaster
+compound	scifi	sonic lance
+compound	scifi	sonic lipstick
+compound	scifi	sonic modulator
+compound	scifi	sonic probe
+compound	scifi	sonic screwdriver
+compound	startrek	space-time continuum
+compound	retrotech	spark gap
+compound	retrotech	spark-gap transmitter
+compound	startrek	spatial gradient
+compound	encabulator	spiral decommutator
+compound	scifi	spore drive
+compound	retrotech	steady rest
+compound	retrotech	steam chest
+compound	retrotech	step pulley
+compound	startrek	structural integrity field
+compound	retrotech	stuffing box
+compound	scifi	sub-ether time-tracking scanner
+compound	startrek	subspace communication
+compound	scifi	subspace corridor
+compound	startrek	subspace field
+compound	startrek	subspace radio
+compound	startrek	subspace transceiver
+compound	startrek	subspace transceiver assembly
+compound	startrek	subthreshold leakage
+compound	retrotech	superheterodyne receiver
+compound	retrotech	tabulating machine
+compound	startrek,scifi	tachyon beam
+compound	retrotech	tape reader
+compound	scifi	targeting computer
+compound	startrek	targeting scanner
+compound	retrotech	telegraph sounder
+compound	scifi	temporal energy
+compound	scifi	temporal field capacitor
+compound	retrotech	tesla coil
+compound	startrek	tetryon radiation
+compound	retrotech	thermic syphon
+compound	retrotech	ticker tape
+compound	scifi	time circuits
+compound	scifi	time rotor
+compound	scifi	time slice
+compound	retrotech	toggle switch
+compound	retrotech	tool post
+compound	startrek	torpedo launcher
+compound	startrek,scifi	tractor beam
+compound	startrek	tractor beam emitter
+compound	scifi	tractor beam projector
+compound	encabulator	transcendental hopper dadoscope
+compound	scifi	transfer circuit
+compound	scifi	translation circuit
+compound	startrek	translink frequency
+compound	startrek	transparent aluminum
+compound	startrek	transport chamber
+compound	startrek	transporter buffer
+compound	startrek	transporter emitter
+compound	startrek	transporter relay
+compound	scifi	transwarp conduit
+compound	retrotech	tuned radio-frequency receiver
+compound	retrotech	tuning condenser
+compound	encabulator	turbo encabulator
+compound	encabulator	unilateral phase detractor
+compound	retrotech	unit record machine
+compound	startrek,scifi	universal translator
+compound	retrotech	vacuum tube
+compound	retrotech	valve gear
+compound	startrek	variable geometry pylon
+compound	startrek,scifi	warp bubble
+compound	startrek	warp coil
+compound	startrek,scifi	warp core
+compound	startrek,scifi	warp drive
+compound	startrek	warp engine core
+compound	startrek	warp factor
+compound	startrek,scifi	warp field
+compound	startrek	warp field generator
+compound	startrek	warp fields
+compound	startrek	warp matrix
+compound	startrek,scifi	warp nacelle
+compound	startrek	warp nacelle pylon
+compound	startrek	warp speed
+compound	retrotech	water-tube boiler
+compound	encabulator	wennel-sprocket
+compound	retrotech	wireless telegraphy
+compound	retrotech	woodruff key
+compound	scifi	wormhole emitter
+compound	retrotech	wrist pin
+material	encabulator	amulite
+material	encabulator	drammock oil
+material	encabulator	phenylhydrobenzamine
+material	encabulator	smortch
+material	encabulator	tetraiodohexamine
+noun	startrek	accelerator
+noun	startrek	actuator
+noun	startrek	adapter
+noun	retrotech	aeolipile
+noun	retrotech	aerial
+noun	startrek	algorithm
+noun	retrotech	amplifier
+noun	startrek	analysis
+noun	scifi	android
+noun	retrotech	anode
+noun	retrotech	antenna
+noun	startrek,scifi	antideuterium
+noun	scifi	antigrav
+noun	scifi	antigravity
+noun	startrek	antimatter
+noun	startrek	antiproton
+noun	startrek	application
+noun	retrotech	apron
+noun	startrek	architecture
+noun	startrek	archive
+noun	retrotech	armature
+noun	startrek	array
+noun	startrek	assembly
+noun	scifi	astromech
+noun	retrotech	audion
+noun	startrek	automaton
+noun	retrotech	ballast
+noun	startrek	bank
+noun	retrotech	barretter
+noun	startrek,scifi	baryon
+noun	startrek	beam
+noun	retrotech	bearing
+noun	retrotech	bed
+noun	retrotech	bellows
+noun	retrotech	belt
+noun	startrek	benamite
+noun	startrek	bilitrium
+noun	startrek	biobed
+noun	startrek	biofilter
+noun	scifi	blaster
+noun	retrotech	boiler
+noun	retrotech	bolt
+noun	startrek	Borg
+noun	startrek	bridge
+noun	retrotech	broach
+noun	retrotech	brush
+noun	retrotech	bushing
+noun	startrek	bypass
+noun	retrotech	cabinet
+noun	retrotech	cable
+noun	retrotech	cablegram
+noun	startrek	cache
+noun	retrotech	cam
+noun	retrotech	camshaft
+noun	startrek	cannon
+noun	startrek	capacitance
+noun	startrek,retrotech	capacitor
+noun	retrotech	carriage
+noun	startrek	catalyst
+noun	retrotech	cathode
+noun	startrek	cell
+noun	retrotech	chad
+noun	startrek	chamber
+noun	retrotech	chassis
+noun	retrotech	choke
+noun	startrek	chroniton
+noun	retrotech	chuck
+noun	retrotech	circlip
+noun	startrek	clamp
+noun	retrotech	clapper
+noun	startrek	cluster
+noun	scifi	coaxium
+noun	startrek	code
+noun	startrek	codec
+noun	retrotech	coherer
+noun	startrek,retrotech	coil
+noun	startrek	collector
+noun	retrotech	collet
+noun	startrek	communicator
+noun	retrotech	commutator
+noun	retrotech	compactron
+noun	startrek	compensator
+noun	startrek	complexity
+noun	startrek	computer
+noun	retrotech	condenser
+noun	startrek,scifi	conduit
+noun	startrek	configuration
+noun	startrek	console
+noun	startrek	continuum
+noun	startrek	controller
+noun	startrek	conversion
+noun	startrek	coolant
+noun	startrek	cordrazine
+noun	startrek,retrotech	core
+noun	startrek	coupler
+noun	startrek	coupling
+noun	retrotech	crank
+noun	retrotech	crankpin
+noun	retrotech	crankshaft
+noun	retrotech	crosshead
+noun	startrek	cryptograph
+noun	retrotech	cylinder
+noun	encabulator	dadoscope
+noun	scifi	Dalek
+noun	startrek,scifi	dampener
+noun	startrek	dampening
+noun	startrek	damper
+noun	startrek	data
+noun	startrek	databanks
+noun	startrek	database
+noun	startrek	debugger
+noun	retrotech	decoherer
+noun	encabulator	decommutator
+noun	startrek,scifi	deflector
+noun	startrek	delay
+noun	startrek,scifi	dematerialization
+noun	encabulator	deplenariation
+noun	encabulator	depleneration
+noun	startrek	dermaline
+noun	startrek	design
+noun	retrotech	detector
+noun	startrek,scifi	deuterium
+noun	startrek	device
+noun	retrotech	dial
+noun	startrek	dikironium
+noun	startrek,scifi	dilithium
+noun	retrotech	diode
+noun	encabulator	directance
+noun	startrek,retrotech	discriminator
+noun	startrek	disk
+noun	startrek	displacement
+noun	startrek	distortion
+noun	startrek	disturbance
+noun	startrek	document
+noun	startrek	domain
+noun	retrotech	dowel
+noun	startrek	drive
+noun	startrek	driver
+noun	scifi	droid
+noun	scifi	droideka
+noun	retrotech	duplex
+noun	encabulator	duractance
+noun	startrek	duranium
+noun	startrek	dylovene
+noun	retrotech	dynamo
+noun	retrotech	dynatron
+noun	startrek	dynoscanner
+noun	retrotech	earphone
+noun	startrek	effect
+noun	retrotech	electrode
+noun	retrotech	electromagnet
+noun	startrek	emission
+noun	startrek	emitter
+noun	startrek	emulator
+noun	encabulator	encabulator
+noun	startrek	energizer
+noun	startrek	energy
+noun	startrek	engine
+noun	retrotech	envelope
+noun	startrek	EPS
+noun	startrek	equalizer
+noun	startrek	ethorin
+noun	startrek	exigency
+noun	startrek	extension
+noun	retrotech	faceplate
+noun	startrek	Federation
+noun	startrek	feed
+noun	startrek	feedback
+noun	startrek	field
+noun	startrek,retrotech	filament
+noun	retrotech	filings
+noun	retrotech	firebox
+noun	startrek	flow
+noun	startrek	fluctuation
+noun	startrek,retrotech	flux
+noun	retrotech	flywheel
+noun	startrek	fragmentation
+noun	startrek	framework
+noun	startrek	frequency
+noun	startrek	function
+noun	retrotech	furnace
+noun	retrotech	fuse
+noun	startrek	fusion
+noun	retrotech	galena
+noun	retrotech	galvanometer
+noun	startrek	gas
+noun	startrek	gate
+noun	retrotech	gauge
+noun	startrek,retrotech	gear
+noun	startrek,retrotech	generator
+noun	retrotech	gimbal
+noun	encabulator	girdlespring
+noun	retrotech	gland
+noun	retrotech	governor
+noun	startrek	gradient
+noun	encabulator	grammeter
+noun	startrek	graviton
+noun	startrek,retrotech	grid
+noun	retrotech	ground
+noun	retrotech	gudgeon
+noun	startrek	hardware
+noun	startrek	harmonic
+noun	startrek	harmonizer
+noun	retrotech	headphone
+noun	retrotech	headstock
+noun	retrotech	heater
+noun	retrotech	heliograph
+noun	retrotech	heptode
+noun	retrotech	hexode
+noun	startrek,scifi	holodeck
+noun	scifi	hologram
+noun	scifi	HoloNet
+noun	startrek	holosuite
+noun	retrotech	hopper
+noun	retrotech	hub
+noun	startrek	hydrogen
+noun	scifi	hyperdrive
+noun	scifi	hypermatter
+noun	scifi	hyperradio
+noun	scifi	hyperspace
+noun	scifi	hyperwave
+noun	startrek,scifi	hypospray
+noun	startrek	IDF
+noun	retrotech	ignitron
+noun	startrek	imaging
+noun	startrek	inducer
+noun	startrek	induction
+noun	retrotech	inductor
+noun	scifi	inertial dampener
+noun	startrek	infrastructure
+noun	startrek	infuser
+noun	startrek	inhibitor
+noun	startrek,retrotech	injector
+noun	startrek	input
+noun	startrek	inquiry
+noun	retrotech	insulator
+noun	retrotech	intercom
+noun	startrek	intercooler
+noun	scifi	interdiction
+noun	startrek	interface
+noun	startrek	interference
+noun	startrek	intermix
+noun	startrek	interpreter
+noun	startrek	invariance
+noun	startrek	inversion
+noun	startrek,retrotech	inverter
+noun	retrotech	ionosphere
+noun	retrotech	jack
+noun	retrotech	journal
+noun	startrek	juncture
+noun	startrek	kelotane
+noun	retrotech	key
+noun	retrotech	keypunch
+noun	retrotech	keyseat
+noun	retrotech	keyway
+noun	startrek	kit
+noun	retrotech	klystron
+noun	retrotech	knob
+noun	retrotech	kovar
+noun	retrotech	krytron
+noun	retrotech	lamp
+noun	startrek	latinum
+noun	scifi	LCARS
+noun	retrotech	leadscrew
+noun	retrotech	lever
+noun	startrek	lexorin
+noun	startrek	lifeboat
+noun	startrek	logic
+noun	startrek	loop
+noun	startrek	machine
+noun	retrotech	magnet
+noun	encabulator	magneto-reluctance
+noun	retrotech	magnetron
+noun	retrotech	mandrel
+noun	startrek	manifold
+noun	startrek	matrix
+noun	startrek	matter
+noun	startrek	memory
+noun	startrek	metadata
+noun	startrek	metamaterial
+noun	retrotech	meter
+noun	startrek	methodology
+noun	startrek	metreon
+noun	scifi	microchip
+noun	retrotech	microphone
+noun	startrek	microprocessor
+noun	retrotech	mixer
+noun	startrek	modulator
+noun	startrek	monitor
+noun	scifi	motivator
+noun	retrotech	motor
+noun	retrotech	multiplex
+noun	startrek	multiprocessor
+noun	startrek,scifi	nacelle
+noun	startrek	nadion
+noun	scifi	navicomputer
+noun	startrek	network
+noun	startrek	neutrino
+noun	startrek	nitrium
+noun	encabulator	nivelsheave
+noun	retrotech	nozzle
+noun	startrek	nutation
+noun	retrotech	nuvistor
+noun	retrotech	octode
+noun	startrek	ODN
+noun	startrek	optic
+noun	retrotech	oscillator
+noun	startrek	output
+noun	retrotech	packing
+noun	startrek	PADD
+noun	startrek	paradigm
+noun	startrek	particle
+noun	startrek	partition
+noun	startrek	patch
+noun	startrek	pathway
+noun	startrek	pattern
+noun	retrotech	pentagrid
+noun	retrotech	pentode
+noun	startrek	peripheral
+noun	startrek	phase
+noun	startrek	phaser
+noun	retrotech	phenolic
+noun	startrek	phenomenon
+noun	retrotech	photomultiplier
+noun	startrek	photon
+noun	retrotech	phototube
+noun	encabulator	pilfrometer
+noun	retrotech	piston
+noun	scifi	plasma
+noun	retrotech	plate
+noun	startrek	platform
+noun	retrotech	pliotron
+noun	retrotech	plunger
+noun	startrek	polaron
+noun	startrek	port
+noun	startrek	positron
+noun	retrotech	potentiometer
+noun	startrek	power
+noun	scifi	probot
+noun	startrek	processor
+noun	startrek	program
+noun	retrotech	propeller
+noun	startrek	protocol
+noun	startrek	proton
+noun	startrek	proxy
+noun	encabulator	pulferometer
+noun	retrotech	pulley
+noun	startrek	pulse
+noun	retrotech	pump
+noun	encabulator	purwell
+noun	startrek	quandary
+noun	startrek	ray
+noun	startrek	RCS
+noun	startrek	reaction
+noun	startrek,retrotech	reactor
+noun	startrek,retrotech	receiver
+noun	retrotech	rectifier
+noun	startrek	redshirt
+noun	startrek	regeneration
+noun	startrek	register
+noun	startrek	regulator
+noun	startrek,retrotech	relay
+noun	startrek	rematerialization
+noun	startrek	renderer
+noun	encabulator	repleneration
+noun	startrek,scifi	replicator
+noun	scifi	repulsorlift
+noun	startrek,retrotech	resistor
+noun	startrek	resonance
+noun	retrotech	retrorocket
+noun	retrotech	rheostat
+noun	startrek	Romulan
+noun	startrek	Romulus
+noun	retrotech	rotor
+noun	startrek	ruleset
+noun	retrotech	saddle
+noun	startrek	sarium
+noun	startrek	schema
+noun	retrotech	screw
+noun	retrotech	semaphore
+noun	encabulator	semi-boloid
+noun	startrek	semiconductor
+noun	startrek	sensor
+noun	startrek	sequencer
+noun	startrek	setting
+noun	retrotech	shaft
+noun	startrek	shift
+noun	retrotech	shim
+noun	startrek,scifi	shuttlecraft
+noun	startrek	SIF
+noun	startrek	signal
+noun	startrek	simulator
+noun	startrek,scifi	singularity
+noun	encabulator	skor
+noun	startrek	slice
+noun	startrek,scifi	slipstream
+noun	retrotech	socket
+noun	retrotech	solenoid
+noun	scifi	sonics
+noun	retrotech	sorter
+noun	retrotech	sounder
+noun	encabulator	spamshaft
+noun	scifi	speedometer
+noun	retrotech	spindle
+noun	retrotech	spline
+noun	retrotech	spring
+noun	startrek	stabilizer
+noun	startrek	stardate
+noun	scifi	starfighter
+noun	startrek	Starfleet
+noun	retrotech	stator
+noun	startrek	stream
+noun	startrek	subdivision
+noun	startrek	subprocessor
+noun	scifi	subspace
+noun	retrotech	superheater
+noun	startrek	sustainer
+noun	retrotech	swarf
+noun	startrek	system
+noun	startrek	table
+noun	retrotech	tabulator
+noun	startrek,scifi	tachyon
+noun	retrotech	tailstock
+noun	retrotech	tapper
+noun	scifi	TARDIS
+noun	retrotech	telegram
+noun	retrotech	telegraph
+noun	scifi	telepathy
+noun	scifi	teleportation
+noun	retrotech	teletype
+noun	retrotech	telex
+noun	retrotech	tetrode
+noun	startrek	tetryon
+noun	scifi	thruster
+noun	retrotech	thyratron
+noun	scifi	Time Lord
+noun	scifi	time machine
+noun	scifi	time travel
+noun	retrotech	toolpost
+noun	startrek,scifi	torpedo
+noun	startrek	tracer
+noun	retrotech	transceiver
+noun	retrotech	transformer
+noun	startrek	transistor
+noun	retrotech	transmitter
+noun	startrek,scifi	transporter
+noun	startrek,scifi	transwarp
+noun	startrek	trellium-D
+noun	startrek	trianaline
+noun	startrek	tricobalt
+noun	startrek,scifi	tricorder
+noun	startrek	trilithium
+noun	retrotech	triode
+noun	startrek	tritanium
+noun	retrotech	trunnion
+noun	retrotech	turbine
+noun	startrek	turbolift
+noun	retrotech	turret
+noun	startrek	unit
+noun	startrek	valence
+noun	startrek,retrotech	valve
+noun	startrek	variable
+noun	startrek	variance
+noun	startrek	vector
+noun	retrotech	vernier
+noun	startrek	verteron
+noun	scifi	VISOR
+noun	scifi	vortex
+noun	startrek	Vulcan
+noun	startrek,scifi	warp
+noun	startrek	wave
+noun	startrek	wavefront
+noun	retrotech	ways
+noun	encabulator	wending
+noun	retrotech	wire
+noun	retrotech	wirephoto
+noun	startrek	workstation
+noun	scifi	wormhole
+noun-pl	startrek	algorithms
+noun-pl	startrek	arrays
+noun-pl	startrek	buffers
+noun-pl	startrek	caches
+noun-pl	startrek	coils
+noun-pl	startrek	components
+noun-pl	startrek	conduits
+noun-pl	startrek	connections
+noun-pl	startrek	crystals
+noun-pl	startrek	databases
+noun-pl	startrek	emitters
+noun-pl	startrek	flares
+noun-pl	startrek	gel packs
+noun-pl	startrek	gradients
+noun-pl	encabulator	grammeters
+noun-pl	encabulator	gremlin studs
+noun-pl	startrek	indexes
+noun-pl	startrek	libraries
+noun-pl	startrek	logs
+noun-pl	encabulator	marzel vanes
+noun-pl	encabulator	marzelvanes
+noun-pl	encabulator	marzlevanes
+noun-pl	startrek	metrics
+noun-pl	startrek	models
+noun-pl	startrek	modules
+noun-pl	startrek	nacelles
+noun-pl	encabulator	nagling pins
+noun-pl	encabulator	nophotrunions
+noun-pl	encabulator	novertrunnions
+noun-pl	startrek	operations
+noun-pl	startrek	packets
+noun-pl	startrek	parameters
+noun-pl	startrek	pathways
+noun-pl	encabulator	pericosities
+noun-pl	startrek	predictions
+noun-pl	startrek	probes
+noun-pl	startrek	queries
+noun-pl	startrek	queues
+noun-pl	startrek	reactors
+noun-pl	startrek	records
+noun-pl	startrek	relays
+noun-pl	encabulator	roffit bars
+noun-pl	startrek	sensors
+noun-pl	startrek	shields
+noun-pl	startrek	sockets
+noun-pl	encabulator	spurving bearings
+noun-pl	startrek	starships
+noun-pl	startrek	tasks
+noun-pl	startrek	torpedoes
+noun-pl	startrek	vessels
+prefix	startrek	anti-
+prefix	startrek	astro-
+prefix	startrek	bi-
+prefix	startrek	bio-
+prefix	startrek	chrono-
+prefix	startrek	contra-
+prefix	startrek	de-
+prefix	startrek	duo-
+prefix	startrek	giga-
+prefix	startrek	hyper-
+prefix	startrek	hypo-
+prefix	startrek	infra-
+prefix	startrek	inter-
+prefix	startrek	intra-
+prefix	startrek	iso-
+prefix	startrek	macro-
+prefix	startrek	meta-
+prefix	startrek	micro-
+prefix	startrek	multi-
+prefix	startrek	nano-
+prefix	startrek	non-
+prefix	startrek	omni-
+prefix	startrek	poly-
+prefix	startrek	post-
+prefix	startrek	pre-
+prefix	startrek	re-
+prefix	startrek	semi-
+prefix	startrek	sub-
+prefix	startrek	trans-
+prefix	startrek	tri-
+prefix	startrek	ultra-
+prefix	startrek	uni-
+verb	startrek	accept
+verb	startrek,retrotech	actuate
+verb	startrek	add
+verb	startrek	adjust
+verb	startrek	aggregate
+verb	retrotech	align
+verb	startrek	allow
+verb	startrek	alter
+verb	startrek,retrotech	amplify
+verb	startrek	analyze
+verb	retrotech	anneal
+verb	startrek	attain
+verb	startrek	audit
+verb	startrek	authenticate
+verb	startrek	authorize
+verb	startrek	balance
+verb	startrek	benchmark
+verb	retrotech	bias
+verb	retrotech	bleed
+verb	startrek	boost
+verb	retrotech	bore
+verb	retrotech	braze
+verb	retrotech	broach
+verb	startrek	broadcast
+verb	startrek	calculate
+verb	startrek,retrotech	calibrate
+verb	retrotech	chamfer
+verb	scifi	cloak
+verb	retrotech	commutate
+verb	startrek	compact
+verb	startrek	compensate
+verb	startrek	compile
+verb	startrek	compress
+verb	startrek	conflict with
+verb	startrek	connect
+verb	startrek	convert
+verb	retrotech	countersink
+verb	retrotech	couple
+verb	startrek	crawl
+verb	scifi	deactivate
+verb	startrek	debug
+verb	startrek	decloak
+verb	startrek	decode
+verb	retrotech	decohere
+verb	startrek	decompress
+verb	startrek	deconstruct
+verb	startrek	decontaminate
+verb	startrek	decouple
+verb	startrek	decrypt
+verb	startrek	defrag
+verb	retrotech	degauss
+verb	startrek	demagnetize
+verb	scifi	dematerialize
+verb	retrotech	demodulate
+verb	startrek	deploy
+verb	startrek	desaturate
+verb	startrek	descramble
+verb	startrek	deserialize
+verb	scifi	detonate
+verb	scifi	digitize
+verb	scifi	disarm
+verb	startrek	disassemble
+verb	startrek	disconnect
+verb	scifi	displace
+verb	startrek	download
+verb	retrotech	drill
+verb	startrek	embed
+verb	startrek	enable
+verb	startrek	encode
+verb	startrek	encrypt
+verb	startrek,scifi	energize
+verb	startrek	evaluate
+verb	startrek	export
+verb	startrek	extend
+verb	startrek	extract
+verb	startrek	extrapolate
+verb	retrotech	face
+verb	startrek	facilitate
+verb	startrek	filter
+verb	startrek	find
+verb	startrek	fine-tune
+verb	startrek	fluctuate
+verb	startrek	focus
+verb	scifi	fold
+verb	startrek	freeze
+verb	encabulator	fromage
+verb	retrotech	galvanize
+verb	startrek	generate
+verb	retrotech	grind
+verb	retrotech	ground
+verb	encabulator	grunch
+verb	scifi	hack
+verb	startrek	handle
+verb	scifi	hijack
+verb	retrotech	hone
+verb	scifi	hyperjump
+verb	startrek	import
+verb	startrek	incorporate
+verb	startrek	index
+verb	startrek	infer
+verb	startrek	initialize
+verb	startrek	inspect
+verb	retrotech	insulate
+verb	startrek	intensify
+verb	startrek	interact with
+verb	startrek	interpolate
+verb	startrek	invalidate
+verb	startrek	invert
+verb	retrotech	key
+verb	retrotech	knurl
+verb	retrotech	lap
+verb	startrek	load
+verb	startrek	log
+verb	retrotech	magnetize
+verb	startrek	match
+verb	startrek	merge
+verb	startrek	migrate
+verb	retrotech	mill
+verb	startrek	modify
+verb	startrek,retrotech	modulate
+verb	startrek	normalize
+verb	startrek	nullify
+verb	startrek	optimize
+verb	startrek,retrotech	oscillate
+verb	startrek	overhaul
+verb	startrek	overload
+verb	startrek	parse
+verb	startrek	predict
+verb	startrek	profile
+verb	startrek	provide a context for
+verb	retrotech	punch
+verb	retrotech	quench
+verb	startrek	query
+verb	startrek	rank
+verb	startrek	realign
+verb	retrotech	ream
+verb	startrek	recalibrate
+verb	startrek	receive
+verb	startrek	recommend
+verb	startrek	reconfigure
+verb	startrek,scifi	reconstruct
+verb	startrek	recouple
+verb	retrotech	rectify
+verb	startrek	redirect
+verb	startrek	refactor
+verb	startrek	refocus
+verb	scifi	regenerate
+verb	startrek	reinitialize
+verb	scifi	rematerialize
+verb	encabulator	remiss
+verb	startrek	remodulate
+verb	startrek	remove
+verb	startrek	render
+verb	startrek	replicate
+verb	startrek	request
+verb	startrek	reroute
+verb	startrek	reset
+verb	startrek	resize
+verb	startrek	resolve
+verb	scifi	resonate
+verb	startrek	respond
+verb	startrek	restart
+verb	startrek	restrict
+verb	startrek	retrain
+verb	startrek	retrieve
+verb	startrek	reverse
+verb	retrotech	rivet
+verb	startrek	route
+verb	startrek	sample
+verb	startrek	scale
+verb	startrek,scifi	scan
+verb	startrek	schedule
+verb	startrek	search for
+verb	startrek	serialize
+verb	startrek	set
+verb	scifi	shatter
+verb	retrotech	shim
+verb	startrek	shuffle
+verb	startrek	sign
+verb	startrek	simulate
+verb	startrek	smooth
+verb	startrek,retrotech	solder
+verb	startrek,retrotech	sort
+verb	retrotech	splice
+verb	startrek	split
+verb	startrek	start
+verb	startrek	store
+verb	startrek	synchronize
+verb	retrotech	tabulate
+verb	encabulator	tanker
+verb	retrotech	tap
+verb	scifi	teleport
+verb	retrotech	temper
+verb	retrotech	tension
+verb	startrek	test
+verb	retrotech	thread
+verb	retrotech	torque
+verb	startrek	track
+verb	startrek	train
+verb	startrek	transcode
+verb	startrek	transform
+verb	startrek	transition into
+verb	scifi	translate
+verb	startrek	transmit
+verb	startrek	transpose
+verb	retrotech	tune
+verb	retrotech	turn
+verb	startrek	typecast
+verb	startrek	unclog
+verb	scifi	unlock
+verb	startrek	upgrade
+verb	startrek	upload
+verb	startrek	utilize
+verb	startrek	validate
+verb	retrotech	vent
+verb	startrek	verify
+verb	startrek	visualize
+verb	retrotech	wire

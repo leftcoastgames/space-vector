@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Technobabble Lab — v0.2</title>
+<style>
+  :root{
+    --bg:#0f131a; --panel:#171d27; --panel2:#1d2531; --line:#2a3546;
+    --ink:#d6e1e8; --dim:#8394a7; --markov:#6ee7a0; --grammar:#f5b431;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--mono);line-height:1.5}
+  .wrap{max-width:1100px;margin:0 auto;padding:clamp(12px,3vw,28px)}
+  header h1{font-size:clamp(1.3rem,4.5vw,2.2rem);letter-spacing:.12em;margin:0;color:#fff}
+  header h1 .lab{color:var(--grammar)}
+  .chip{display:inline-block;border:1px solid var(--grammar);color:var(--grammar);border-radius:999px;
+        padding:0 .6em;font-size:.8em;vertical-align:middle;margin-left:.5em}
+  .sub{color:var(--dim);font-size:clamp(.75rem,2.2vw,.9rem);margin:.4em 0 0}
+  .controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;margin:18px 0 6px;
+            padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+  .field{display:flex;flex-direction:column;gap:4px;min-width:120px;flex:1 1 150px}
+  .field.grow{flex:2 1 260px}
+  label{font-size:.68rem;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+  input[type=text]{background:#0c1016;color:var(--ink);border:1px solid var(--line);border-radius:6px;
+        padding:8px 10px;font:inherit;width:100%}
+  input[type=text]:focus{outline:1px solid var(--grammar)}
+  .seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .seg button{background:transparent;color:var(--dim);border:0;padding:8px 12px;font:inherit;cursor:pointer}
+  .seg button.active{background:var(--panel2);color:#fff}
+  .seg button.eng-markov.active{color:var(--markov)}
+  .seg button.eng-grammar.active{color:var(--grammar)}
+  select{background:#0c1016;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:inherit}
+  .sliderfield{display:flex;flex-direction:column;gap:2px;min-width:150px;flex:1 1 170px}
+  .sliderfield .val{color:var(--ink);font-size:.8rem}
+  input[type=range]{width:100%;accent-color:var(--grammar)}
+  #go{background:var(--grammar);color:#14100a;border:0;border-radius:6px;padding:10px 22px;
+      font:inherit;font-weight:700;letter-spacing:.08em;cursor:pointer}
+  #go:hover{filter:brightness(1.1)}
+  #dice{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 12px;cursor:pointer;font:inherit}
+  #results{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px}
+  @media (max-width:700px){#results{grid-template-columns:1fr}}
+  .card{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+  .card header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .eng-name{font-weight:700;letter-spacing:.08em;font-size:.8rem}
+  .eng-markov .dot,.eng-markov .eng-name{color:var(--markov)} .eng-markov .dot{background:var(--markov)}
+  .eng-grammar .dot,.eng-grammar .eng-name{color:var(--grammar)} .eng-grammar .dot{background:var(--grammar)}
+  .eng-hybrid .dot,.eng-hybrid .eng-name{color:#7dd3fc} .eng-hybrid .dot{background:#7dd3fc}
+  .seedtag{color:var(--dim);font-size:.72rem;border:1px dashed var(--line);border-radius:4px;padding:1px 6px;word-break:break-all}
+  .copy{margin-left:auto;background:transparent;border:1px solid var(--line);color:var(--dim);border-radius:5px;padding:3px 9px;font:inherit;font-size:.72rem;cursor:pointer}
+  .copy:hover{color:var(--ink);border-color:var(--dim)}
+  .babble{white-space:pre-wrap;word-wrap:break-word;min-width:0;font-size:clamp(.85rem,2.5vw,.95rem)}
+  .babble .ds-name{color:#fff;font-weight:700;font-size:1.02em}
+  .babble .ds-tag{color:var(--dim);font-style:italic}
+  .babble .ds-sec{color:var(--dim);font-size:.72rem;letter-spacing:.14em;margin-top:.6em}
+  .babble table{border-collapse:collapse;width:100%;font-size:.85em;margin-top:.3em}
+  .babble td{border-top:1px dotted var(--line);padding:3px 2px;vertical-align:top}
+  .babble td:last-child{text-align:right;white-space:nowrap}
+  .warn{color:#ff8f6b;font-size:.82em;margin-top:.6em}
+  .meta{color:var(--dim);font-size:.7rem}
+  #history{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
+  #history .h{background:var(--panel);border:1px solid var(--line);color:var(--dim);border-radius:999px;
+             padding:3px 11px;font:inherit;font-size:.74rem;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  #history .h:hover{color:var(--ink)}
+  footer{margin-top:26px;padding-top:12px;border-top:1px solid var(--line);color:var(--dim);
+         font-size:clamp(.68rem,2vw,.78rem)}
+  footer b{color:var(--ink);font-weight:600}
+  .hint{color:var(--dim);font-size:.72rem;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>TECHNOBABBLE<span class="lab">·LAB</span><span class="chip">v0.2</span></h1>
+    <p class="sub">a SMALL language model — deterministic, seed-driven, zero neural networks.
+       Vocabulary mined from the Turbo-Encabulator canon, Star Trek, vintage electronics and sci-fi.</p>
+  </header>
+
+  <section class="controls">
+    <div class="field grow">
+      <label for="seed">Seed (same seed ⇒ same output, forever)</label>
+      <input type="text" id="seed" value="retro-encabulator" spellcheck="false">
+    </div>
+    <div class="field">
+      <label>Engine</label>
+      <div class="seg" id="engineSeg">
+        <button data-v="markov" class="eng-markov">Markov</button>
+        <button data-v="grammar" class="eng-grammar">Grammar</button>
+        <button data-v="hybrid" class="eng-hybrid">Hybrid</button>
+        <button data-v="all" class="active">All</button>
+      </div>
+    </div>
+    <div class="field">
+      <label>Mode</label>
+      <div class="seg" id="modeSeg">
+        <button data-v="sentence" class="active">Sentence</button>
+        <button data-v="paragraph">Paragraph</button>
+        <button data-v="datasheet">Datasheet</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="flavor">Flavor</label>
+      <select id="flavor">
+        <option value="all">all (mixed)</option>
+        <option value="encabulator">encabulator</option>
+        <option value="startrek">star trek</option>
+        <option value="retrotech">retro tech</option>
+        <option value="scifi">sci-fi</option>
+      </select>
+    </div>
+    <div class="sliderfield">
+      <label>Markov word remix <span class="val" id="subVal">0.12</span></label>
+      <input type="range" id="sub" min="0" max="0.4" step="0.01" value="0.12">
+    </div>
+    <div class="sliderfield">
+      <label>Grammar depth <span class="val" id="depthVal">2</span></label>
+      <input type="range" id="depth" min="1" max="3" step="1" value="2">
+    </div>
+    <div class="sliderfield" id="paraField" style="display:none">
+      <label>Paragraph length <span class="val" id="paraVal">3</span></label>
+      <input type="range" id="para" min="2" max="8" step="1" value="3">
+    </div>
+    <button id="go">GENERATE</button>
+    <button id="dice" title="random seed">🎲</button>
+  </section>
+
+  <section id="results"></section>
+  <section id="history"></section>
+  <p class="hint">Determinism contract: the output depends only on (seed, engine, flavor, mode, sliders).
+     The 🎲 button only picks a new seed — given the seed shown in the box, anyone can reproduce your result.</p>
+  <footer id="stats"></footer>
+</div>
+
+<script>/*__BUNDLE__*/</script>
+<script>
+'use strict';
+const T = window.Technobabble;
+const G = T.createGenerator();
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const state = { seed:'retro-encabulator', engine:'all', mode:'sentence', flavor:'all', sub:0.12, depth:2, para:3 };
+let last = [];
+
+function seg(id, key, cb) {
+  $(id).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    for (const x of $(id).querySelectorAll('button')) x.classList.toggle('active', x === b);
+    state[key] = b.dataset.v; if (cb) cb(); generate();
+  });
+}
+seg('engineSeg', 'engine'); seg('modeSeg', 'mode', () => {
+  $('paraField').style.display = state.mode === 'paragraph' ? '' : 'none';
+});
+$('flavor').addEventListener('change', () => { state.flavor = $('flavor').value; generate(); });
+$('sub').addEventListener('input', () => { state.sub = +$('sub').value; $('subVal').textContent = state.sub.toFixed(2); });
+$('sub').addEventListener('change', generate);
+$('depth').addEventListener('input', () => { state.depth = +$('depth').value; $('depthVal').textContent = state.depth; });
+$('depth').addEventListener('change', generate);
+$('para').addEventListener('input', () => { state.para = +$('para').value; $('paraVal').textContent = state.para; });
+$('para').addEventListener('change', generate);
+$('go').addEventListener('click', () => { state.seed = $('seed').value.trim() || 'encabulator'; generate(); });
+$('seed').addEventListener('keydown', e => { if (e.key === 'Enter') { state.seed = $('seed').value.trim() || 'encabulator'; generate(); } });
+$('dice').addEventListener('click', () => {
+  const w = ['amulite','marzlevane','grammeter','waneshaft','dingle-arm','tachyon','nacelle','pentode','governor','flux','motivator','dilithium','vernier','thyratron'];
+  $('seed').value = w[Math.floor(Math.random()*w.length)] + '-' + Math.floor(Math.random()*9000+1000);
+  state.seed = $('seed').value; generate();
+});
+
+function datasheetHTML(ds) {
+  const rows = ds.specs.map(s => `<tr><td>${esc(s.label)}</td><td>${esc(s.value)}</td></tr>`).join('');
+  return `<span class="ds-name">${esc(ds.model)}</span>\n<span class="meta">${esc(ds.finish)} · ${esc(ds.weight)}</span>\n`
+    + `<span class="ds-tag">“${esc(ds.tagline)}”</span>\n<span class="ds-sec">SPECIFICATIONS</span>\n`
+    + `<table>${rows}</table>\n<span class="meta">PRICE ${esc(ds.price)}</span>\n<span class="warn">${esc(ds.warning)}</span>`;
+}
+
+function generate() {
+  const engines = state.engine === 'all' ? ['markov', 'grammar', 'hybrid'] : [state.engine];
+  last = engines.map(engine => G.generate({
+    seed: state.seed, engine, mode: state.mode, flavor: state.flavor,
+    sentences: state.para, subRate: state.sub, depth: state.depth,
+  }));
+  $('results').innerHTML = last.map((r, i) => {
+    const body = r.mode === 'datasheet' ? datasheetHTML(r.datasheet) : esc(r.text);
+    return `<div class="card eng-${r.engine}">
+      <header><span class="dot"></span><span class="eng-name">${r.engine.toUpperCase()} ENGINE</span>
+        <span class="seedtag">seed: ${esc(r.seed)}</span>${r.fixes && r.fixes.length ? '<span class="seedtag" title="' + esc(r.fixes.join('; ')) + '">&#10003; ' + r.fixes.length + ' polish</span>' : ''}
+        <button class="copy" data-i="${i}">COPY</button></header>
+      <div class="babble">${body}</div>
+    </div>`;
+  }).join('');
+  pushHistory();
+}
+
+$('results').addEventListener('click', e => {
+  const b = e.target.closest('.copy'); if (!b) return;
+  const r = last[+b.dataset.i];
+  const doIt = () => { b.textContent = 'COPIED'; setTimeout(() => { b.textContent = 'COPY'; }, 1200); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r.text).then(doIt, doIt);
+  else doIt();
+});
+
+const hist = [];
+function pushHistory() {
+  const key = state.seed + '|' + state.engine + '|' + state.mode + '|' + state.flavor;
+  if (!hist.some(h => h.key === key)) hist.unshift({ key, ...state });
+  if (hist.length > 8) hist.pop();
+  $('history').innerHTML = '<span class="meta">recent:</span> ' + hist.map((h, i) =>
+    `<button class="h" data-i="${i}">${esc(h.seed)} · ${h.engine} · ${h.mode}</button>`).join('');
+}
+$('history').addEventListener('click', e => {
+  const b = e.target.closest('.h'); if (!b) return;
+  const h = hist[+b.dataset.i];
+  Object.assign(state, { seed: h.seed, engine: h.engine, mode: h.mode, flavor: h.flavor });
+  $('seed').value = h.seed; $('flavor').value = h.flavor;
+  for (const x of $('engineSeg').querySelectorAll('button')) x.classList.toggle('active', x.dataset.v === h.engine);
+  for (const x of $('modeSeg').querySelectorAll('button')) x.classList.toggle('active', x.dataset.v === h.mode);
+  $('paraField').style.display = h.mode === 'paragraph' ? '' : 'none';
+  generate();
+});
+
+const s = G.stats();
+$('stats').innerHTML = `<b>${s.lexiconTerms}</b> lexicon terms (${Object.entries(s.byFlavor).map(([k,v])=>k+': '+v).join(', ')})
+ · <b>${s.corpusSentences}</b> corpus sentences · <b>${s.markovStates}</b> markov states · <b>${s.templates}</b> grammar templates
+ · engines: markov (trigram + unigram backoff) / grammar (slot-filling CFG) / hybrid (corpus NP grafts) · polish pass: determiner + a/an repair · v${s.version}
+ <br>Lineage: J. H. Quick 1944 → Bud Haggart 1977 → Rockwell “Retro Encabulator” 1997. Terms mined from real sources — see ATTRIBUTION.md.`;
+
+generate();
+</script>
+</body>
+</html>

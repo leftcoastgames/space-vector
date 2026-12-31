@@ -1,0 +1,34 @@
+# compiled by tools/compile-data.mjs — sources in ATTRIBUTION.md
+# flavor: startrek (32)
+anti-
+astro-
+bi-
+bio-
+chrono-
+contra-
+de-
+duo-
+giga-
+hyper-
+hypo-
+infra-
+inter-
+intra-
+iso-
+macro-
+meta-
+micro-
+multi-
+nano-
+non-
+omni-
+poly-
+post-
+pre-
+re-
+semi-
+sub-
+trans-
+tri-
+ultra-
+uni-

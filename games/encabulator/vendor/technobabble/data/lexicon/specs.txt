@@ -1,0 +1,24 @@
+Marzlevane flow|marzel/min|0.4|9.9|1
+Prefabulation index|amulite|1|9|1
+Sinusoidal depleneration|delsius|2|14|1
+Annular reliancy|AR|1|9|1
+Inverse reactive current|A|3|94|0
+Hydrocoptic tolerance|mm|0.02|0.40|2
+Side fumbling coefficient|sm|0|4|1
+Grid bias|V|-180|180|0
+Plate voltage|V|90|450|0
+Filament current|A|0.15|1.20|2
+Deflector gain|dB|12|48|0
+Warp field coherence|cochranes|120|9800|0
+Plasma throughput|L/s|4|220|0
+Tachyon flux|p/cm2s|100|9000|0
+EPS conduit pressure|kPa|50|2000|0
+Isolinear access time|ns|2|90|0
+Vernier resolution|arcsec|0.5|30|1
+Spurving bearing clearance|thou|1|24|0
+Pentametric fan speed|rpm|120|9800|0
+Magneto-reluctance|gorps|0.1|5.0|1
+Phase detractor offset|deg|0|45|1
+Dingle arm travel|mm|10|600|0
+Capacitive directance|farad|0.02|4.50|2
+Grammeter sync drift|ppm|1|99|0

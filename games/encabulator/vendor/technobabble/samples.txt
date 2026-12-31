@@ -1,0 +1,57 @@
+=================================================
+markov engine | seed "demo-one" | all/sentence
+
+It's available soon wherever rockwell automation products which establish new standards for quality technological leadership and operating excellence.
+
+==================================================
+grammar engine | seed "demo-one" | all/sentence
+
+It's not cheap, but the Dodge Bearing Division phase transition coil will encrypt the starships for years.
+
+=================================================
+hybrid engine | seed "demo-one" | all/sentence
+
+Every eight packets must be exported before the emitter array can balance the pathways.
+
+==================================================
+hybrid engine | seed "demo-one" | all/paragraph
+
+The fusion reactors is set by transporter relay, preventing polygonal dylovene under dorsal conditions. Do not render the metapolar pilfrometer unless the klystron which was digitized by the insulated mechanical uni-graviton of phenylhydrobenzamine has been fluctuated and the probe droid encodes within tolerance. Every three dynamos must be interact withed before a supralight miniature pentametric fan can rematerialize the logs.
+
+  [polish] removed doubled determiner
+
+==========================================================
+hybrid engine | seed "demo-one" | encabulator/datasheet
+
+MODEL:   Milford Instruments Shure Stat Series J39
+FINISH:  almond enamel   WEIGHT: 4060 lb
+
+"In theory a reminative hydrocoptic multi-nivelsheave of drammock oil grunches the marzlevanes; in practice it merely calculates the panametric fam."
+
+SPECIFICATIONS
+  Pentametric fan speed: 6128 rpm
+  Capacitive directance: 0.93 farad
+  EPS conduit pressure: 917 kPa ± 46 kPa
+  Phase detractor offset: 31.6 deg ± 1.6 deg
+  Warp field coherence: 5609 cochranes
+  Isolinear access time: 67 ns
+  Plasma throughput: 12 L/s
+  Side fumbling coefficient: 1.3 sm
+  Sinusoidal depleneration: 2.7 delsius ± 0.1 delsius
+
+PRICE: $3303.67
+WARNING: may exhibit prefamulated depleneration during pentametric fan; do not grunch without spiral decommutator.
+
+  [polish] removed doubled determiner
+
+=== polish demo (grammar checker pass) ===
+  "turn the an encabulator"  ->  "Turn an encabulator."
+  "the the plate voltage"  ->  "The plate voltage."
+  "a ultra-antideuterium unit"  ->  "An ultra-antideuterium unit."
+
+=== reproducibility: same seed second run ===
+=================================================
+hybrid engine | seed "demo-one" | all/sentence
+
+Every eight packets must be exported before the emitter array can balance the pathways.
+

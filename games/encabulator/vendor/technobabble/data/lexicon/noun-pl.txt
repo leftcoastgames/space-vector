@@ -1,0 +1,53 @@
+# compiled by tools/compile-data.mjs — sources in ATTRIBUTION.md
+# flavor: encabulator (11)
+grammeters
+gremlin studs
+marzel vanes
+marzelvanes
+marzlevanes
+nagling pins
+nophotrunions
+novertrunnions
+pericosities
+roffit bars
+spurving bearings
+# flavor: startrek (39)
+algorithms
+arrays
+buffers
+caches
+coils
+components
+conduits
+connections
+crystals
+databases
+emitters
+flares
+gel packs
+gradients
+indexes
+libraries
+logs
+metrics
+models
+modules
+nacelles
+operations
+packets
+parameters
+pathways
+predictions
+probes
+queries
+queues
+reactors
+records
+relays
+sensors
+shields
+sockets
+starships
+tasks
+torpedoes
+vessels
