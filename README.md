@@ -26,12 +26,12 @@ Status: shipped
 
 | Folder | Game | Local (after `./serve.sh`) | Public |
 |---|---|---|---|
-| `games/phix/` | Phix | http://localhost:8000/phix/ | https://phix.dunaway.io |
-| `games/pointdefense/` | Point Defense | http://localhost:8000/pointdefense/ | https://pdef.dunaway.io |
-| `games/perilune/` | PeriLune | http://localhost:8000/lunarpatrol/ (ships as `lunarpatrol`) | https://lunp.dunaway.io (live) |
-| `games/platinumbelt/` | Platinum Belt | http://localhost:8000/platinumbelt/ | https://cola.dunaway.io (live) |
-| `games/regolith/` | Regolith | http://localhost:8000/regolith/ | https://rego.dunaway.io (coming soon) |
-| `games/hivestrike/` | Hive Strike | http://localhost:8000/hivestrike/ | https://hist.dunaway.io (coming soon) |
+| `games/phix/` | Phix | http://localhost:8000/phix/ | https://dunaway.io/phix |
+| `games/pointdefense/` | Point Defense | http://localhost:8000/pointdefense/ | https://dunaway.io/pointdefense |
+| `games/perilune/` | PeriLune | http://localhost:8000/perilune/ (ships as `lunarpatrol`) | https://dunaway.io/perilune (live) |
+| `games/platinumbelt/` | Platinum Belt | http://localhost:8000/platinumbelt/ | https://dunaway.io/platinumbelt (live) |
+| `games/regolith/` | Regolith | http://localhost:8000/regolith/ | https://dunaway.io/regolith (coming soon) |
+| `games/hivestrike/` | Hive Strike | http://localhost:8000/hivestrike/ | https://dunaway.io/hivestrike (coming soon) |
 | `site/` | HTML Game List | http://localhost:8000/ | https://dunaway.io |
 | `games/hub/` | **Left Coast Games Solar System** | http://localhost:8000/hub/ | https://dunaway.io (deploy: `./deploy.sh hub`; the list site serves as `/list/`) |
 

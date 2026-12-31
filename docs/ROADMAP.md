@@ -24,13 +24,18 @@ standardized map) → feature issues (the atoms) → a feature branch
       stable; the unified game is a separate product with its own line
 - [x] v1.1.0 (#44): every gate family on — credits (#13), tests (#15),
       the universal comment-law audit (#25), the source loop (#22)
+- [x] the README/docs-site pass (#19/#21): the hero law, the capture,
+      the docs site (the RTD pipeline fixed in #48)
 
 ## Next
 
-- [ ] the README/docs-site pass (#19/#21): the hero law (play link up
-      top, the capture under docs/assets/), the NUMERO row's facts, the
-      docs site (.readthedocs.yaml + mkdocs.yml) — which also settles
-      the advisory readthedocs PR check
+- [ ] the path scheme (#62): `dunaway.io/<folder>/` replaces the game
+      subdomains — slugs are the repo folder names, the four-letter
+      shorts retire outright, and the subdomains 301 at the edge (the
+      owner runbook; the accepted save reset makes the release v2.0.0)
+- [ ] the three new cabinets (#60/#61/#59/#63): the encabulator
+      revival, the Schuss and RIG first drafts — live unlisted at
+      their paths, COMING SOON planets in the hub until code-locked
 
 ## Later
 
