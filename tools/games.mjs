@@ -51,7 +51,10 @@ export const GAMES = [
     {
         dir: 'games/schuss', name: 'Schuss', remote: 'schuss', container: 'schuss-web', url: 'https://dunaway.io/schuss', entry: 'schuss.js', soon: true,
         description: 'Take a break from flying through space to enjoy skiing at a high end planetside resort.',
-        description: 'Take a break from flying through space to enjoy skiing at a high end planetside resort.',
+    },
+    {
+        dir: 'games/rig', name: 'RIG', remote: 'rig', container: 'rig-web', url: 'https://dunaway.io/rig', entry: 'rig.js', soon: true,
+        description: "Set a track record or crash and burn in the solar system's most dangerous sport!",
     },
 ];
 
