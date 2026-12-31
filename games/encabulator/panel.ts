@@ -1,10 +1,8 @@
-// ENCABULATOR EMULATOR - the machine panel
-//
-// The skeuomorphic layer: four chunky dials, four needle meters with their
-// target bins marked in amber, the output/target readout, the side-fumble bar
-// and the LED column. Pure DOM + CSS transforms - no canvas, no Phaser. The
-// panel is a view: it owns no game state, it only renders what the entry
-// module hands it.
+/**
+ * panel — the machine panel: the skeuomorphic view layer.
+ * Produces: the Panel view (four dials, the needle meters with their amber bins, the readout, the side-fumble bar, the LED column) from PanelHost state.
+ * Consumes: the page fragment's DOM and lattice.ts's tables — pure DOM + CSS transforms, no canvas, no Phaser, no game state of its own.
+ */
 
 import { CHANNELS, DETENTS, DIALS } from './lattice.js';
 import type { Probe } from './lattice.js';
@@ -44,6 +42,7 @@ function buildMeterFace(face: HTMLElement): { ticks: HTMLElement[]; needle: HTML
     return { ticks, needle };
 }
 
+/** The panel view: renders the machine from the state the session hands it. */
 export class Panel {
     private readonly machine: HTMLElement;
     private readonly dialVals: HTMLElement[] = [];

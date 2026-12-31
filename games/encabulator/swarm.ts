@@ -1,11 +1,8 @@
-// ENCABULATOR EMULATOR - the sky (simulated swarm status)
-//
-// In the fiction the lattice's weights come from the live swarm; that needs a
-// backend the v1 demo does not have. This module stands in with a DETERMINISTIC
-// simulated swarm - every player sees the same sky for the same UTC minute, so
-// the readout is honest about being a simulation but never random. The real
-// swarm (FAF frames, eigenstate consensus, pinned snapshots) replaces this
-// module without touching the terminal commands.
+/**
+ * swarm — the sky: the simulated swarm status readout.
+ * Produces: swarmStatus(now) — the deterministic headcount, orbit and fold picture the panel renders.
+ * Consumes: lattice.ts's UTC keys (dayKeyUTC, orbitOfDayUTC) and the clock only as a parameter; the real FAF/eigenstate swarm replaces this module.
+ */
 
 import { dayKeyUTC, orbitOfDayUTC, seedKeyHash } from './lattice.js';
 
@@ -27,10 +24,7 @@ export interface SwarmStatus {
     echoes: number;
 }
 
-/**
- * The simulated swarm for a moment in time. Deterministic: the day key seeds
- * the headcount and the jitter, the minute of day drives the fold count.
- */
+/** The simulated swarm for a moment: the day key seeds it, the minute drives the fold count. */
 export function swarmStatus(now: Date): SwarmStatus {
     const dayKey = dayKeyUTC(now);
     const orbit = orbitOfDayUTC(now);

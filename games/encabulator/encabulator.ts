@@ -1,17 +1,8 @@
-// ENCABULATOR EMULATOR - the entry module (the page's game)
-//
-// Boots the machine, owns the session state (lattice, dials, probes, tremmies,
-// streak), and routes terminal commands. Everything the player can do is a
-// command; the chunky buttons are the same commands with bigger targets.
-//
-// v0.1 scope (see games/encabulator/README.md):
-//   - Apprentice tier only: 4 dials x 16 detents, 4 hex target digits,
-//     preimage count guaranteed by the target search in lattice.ts.
-//   - Daily fold (UTC) and seeded folds (?seed=CODE / `seed CODE`).
-//   - Simulated swarm sky (swarm.ts) - the real FAF/consensus swarm replaces
-//     that module later without touching this file's commands.
-//   - Voice: speechSynthesis adapter, opt-in (voice.ts explains why SAM is a
-//     deliberate non-shippable dependency for now).
+/**
+ * encabulator — the entry module: the page's game.
+ * Produces: the Game session (boot, the command router, the session state — lattice, dials, probes, tremmies, streak) and the COMMANDS table every button shares.
+ * Consumes: lattice.ts (the pure engine), terminal/panel/voice/swarm (the interfaces), sv-core.ts (fatal, storage) and the page fragment's DOM.
+ */
 
 import { buildLattice, evaluate, targetDigits, dayKeyUTC, orbitOfDayUTC, DIALS, CHANNELS, DETENTS, BINS } from './lattice.js';
 import type { Lattice, Probe } from './lattice.js';
@@ -85,6 +76,7 @@ function yesterdayKey(): string {
 /** The session's mode: the UTC daily fold, or a shared/practice code. */
 type Mode = 'daily' | 'seeded';
 
+/** The session: boots the machine, owns the state and routes every command. */
 export class Game implements TerminalHost, PanelHost {
     private readonly term: Terminal;
     private readonly panel: Panel;
@@ -246,11 +238,7 @@ export class Game implements TerminalHost, PanelHost {
         return -1;
     }
 
-    /**
-     * Parses a dial argument: '+n' and '-n' are relative steps, a bare number
-     * is an absolute set (returned via the absolute flag), undefined = +1.
-     * Returns null when the argument is not a clean integer.
-     */
+    /** Parses a dial argument: +n/-n relative, a bare number absolute, undefined = +1; null on garbage. */
     private parseStep(arg: string | undefined, dflt: number): number | null {
         if (arg === undefined) return dflt;
         const m = /^([+-]?)(\d{1,2})$/.exec(arg);

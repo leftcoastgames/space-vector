@@ -1,18 +1,10 @@
-// ENCABULATOR EMULATOR - the voice
-//
-// The design calls for SAM, the 1982 Software Automatic Mouth, reading the
-// terminal. That integration is deliberately NOT shipped here: sam-js (the
-// browser port) is abandonware whose author explicitly releases it under no
-// open license ("use it at your own risk"), so vendoring it into a GPL-3.0
-// tree is a licensing decision, not a code decision. This module is the seam:
-// a speechSynthesis adapter with the same interface, zero dependencies, so
-// swapping in sam-js later is a one-file change plus a page-shell script tag
-// plus a deliberate license call.
-//
-// Opt-in only (voice off by default): a screen reader is a speech channel
-// too, and the rule "no information by voice alone" holds regardless - every
-// spoken line is already a terminal line.
+/**
+ * voice — the voice: the opt-in speech channel behind the SAM seam.
+ * Produces: the Voice adapter (speechSynthesis, off by default) with the interface the real SAM integration would take over.
+ * Consumes: the browser's speechSynthesis and the terminal lines it reads — sam-js stays out by license (see games/encabulator/README.md).
+ */
 
+/** The opt-in speechSynthesis adapter (voice off by default; a screen reader is a speech channel too). */
 export class Voice {
     private enabled: boolean;
 
