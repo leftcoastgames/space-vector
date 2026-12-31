@@ -1205,6 +1205,11 @@ class HubScene extends Phaser.Scene {
         if (this.stationOpen) { this.closeStation(); return; }
         const b = this.dockedTo ? bodyById(this.dockedTo) : this.promptBody;
         if (!b) return;
+        if (b.soon) {
+            // coming soon beats everything: no docking, no panels, no launch
+            this.toast(`${b.name}: COMING SOON`);
+            return;
+        }
         if (b.kind === 'station') {
             this.dockAt(b);                      // interacting docks you
             if (b.id === 'numero') {
@@ -1215,10 +1220,6 @@ class HubScene extends Phaser.Scene {
                 return;
             }
             this.openStation();
-            return;
-        }
-        if (b.soon) {
-            this.toast(`${b.name}: COMING SOON`);
             return;
         }
         if (b.hubPath) {

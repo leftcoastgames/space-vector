@@ -116,10 +116,12 @@ ok('K5 spawn: planet-3 circular orbit, station in view, moon clear, stable 10 mi
 
 // K6 system structure
 ok('K6 eight planets, R_MAX 22000', planets.length === 8 && R_MAX === 22000);
-ok('K6 one ghost planet left beside the three named soon worlds',
-   planets.filter((p) => p.name === '????').length === 1
-   && byId('encabulator').soon === true && byId('schuss').soon === true
-   && byId('rig').soon === true);
+ok('K6 four ghost planets named ????',
+   planets.filter((p) => p.name === '????').length === 4);
+ok('K6 the coming-soon bodies: the encabulator station and the schuss and rig moons',
+   byId('encabulator').kind === 'station' && byId('encabulator').parent === 'sun' && byId('encabulator').soon === true
+   && byId('schuss').parent === 'phix' && byId('schuss').soon === true
+   && byId('rig').parent === 'phix' && byId('rig').soon === true);
 ok('K6 inner four rocky, outer four gaseous',
    planets.slice(0, 4).every((p) => p.kind === 'rocky') && planets.slice(4).every((p) => p.kind === 'gas'));
 ok('K6 games land on the right worlds',
