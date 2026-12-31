@@ -126,6 +126,18 @@ names keep their legacy letters (`lunp-web`, `cola-web`, `rego-web`,
 Hive Strike on 2026-11-17) but not listed on the landing page. Tiles are
 added one at a time as games get code-locked — see §6 step 5.
 
+**The coming-soon mechanic (ruled 2026-12-31, #70):** a deployed game is
+publicly reachable ONLY through its hub-web proxy route. A coming-soon
+game deploys dark — `deploy.sh <game>` stages `deploy/<name>/` and
+creates its `<name>-web` container (the files are ready for launch day),
+but NO nginx location ships for it, so the apex path 404s and no
+subdomain points at it. The route block in `games/hub/nginx.conf` is
+the launch-day atom: adding it and running `./deploy.sh hub` is what
+makes a coming-soon game playable in public. Coming-soon rows also wear
+`soon: true` in the table so the build keeps them out of the sitemap
+and the structured data (#72). The encabulator and Schuss are staged
+dark right now; RIG joins them.
+
 ---
 
 ## 4. Cloudflare tunnel public hostnames

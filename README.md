@@ -34,7 +34,7 @@ Status: shipped
 | `games/hivestrike/` | Hive Strike | http://localhost:8000/hivestrike/ | https://dunaway.io/hivestrike (coming soon) |
 | `site/` | HTML Game List | http://localhost:8000/ | https://dunaway.io |
 | `games/hub/` | **Left Coast Games Solar System** | http://localhost:8000/hub/ | https://dunaway.io (deploy: `./deploy.sh hub`; the list site serves as `/list/`) |
-| `games/encabulator/` | Encabulator Emulator | http://localhost:8000/encabulator/ | https://dunaway.io/encabulator (first draft, live unlisted) |
+| `games/encabulator/` | Encabulator Emulator | http://localhost:8000/encabulator/ | https://dunaway.io/encabulator (first draft, coming soon) |
 
 ### Screenshots
 
