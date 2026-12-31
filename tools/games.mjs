@@ -45,9 +45,8 @@ export const GAMES = [
         description: 'Fly a ship through a living solar system of arcade cabinets — the Left Coast Games hub. Free browser arcade games.',
     },
     {
-        dir: 'games/encabulator', name: 'Encabulator Emulator', remote: 'encabulator', container: 'encabulator-web', url: 'https://dunaway.io/encabulator', entry: 'encabulator.js',
+        dir: 'games/encabulator', name: 'Encabulator Emulator', remote: 'encabulator', container: 'encabulator-web', url: 'https://dunaway.io/encabulator', entry: 'encabulator.js', soon: true,
         description: 'Tune a living neural lattice onto the target fold at Encabulator Station.',
-        description: 'Tune a living neural lattice onto the day\'s target fold at a docking-bay terminal — the Encabulator Emulator, a free browser puzzle. No ads, no accounts.',
     },
 ];
 

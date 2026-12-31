@@ -147,7 +147,7 @@ function stampGamesLD(outDir) {
     if (!existsSync(htmlPath)) return;
     const html = readFileSync(htmlPath, 'utf8');
     if (!html.includes('id="sv-games-ld"')) return;
-    const games = GAMES.filter((g) => g.dir !== 'games/hub');
+    const games = GAMES.filter((g) => g.dir !== 'games/hub' && !g.soon);   // coming-soon rows stay out of the crawlable list (#72)
     const items = games.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.name, url: `${g.url}/` }));
     items.push({ '@type': 'ListItem', position: items.length + 1, name: 'Numero', url: 'https://bj21.dunaway.io/' });
     const ld = JSON.stringify({ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Left Coast Games', itemListElement: items });
@@ -361,7 +361,7 @@ if (failed === 0 && games.length === GAMES.length) {
 if (failed === 0 && games.length === GAMES.length) {
     const xml = (urls) => `<?xml version="1.0" encoding="UTF-8"?>\n<!-- "Coming soon" titles (not yet live) are intentionally not listed. -->\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`;
     const robots = (sitemapUrl) => `User-agent: *\nAllow: /\n\nSitemap: ${sitemapUrl}\n`;
-    const gameUrls = GAMES.filter((g) => g.dir !== 'games/hub').map((g) => `${g.url}/`);
+    const gameUrls = GAMES.filter((g) => g.dir !== 'games/hub' && !g.soon).map((g) => `${g.url}/`);   // coming-soon rows stay unadvertised (#72)
     // Numero (bj21) is live and listed on the plain site; it ships from the
     // server only, so its URL is pinned here beside the table.
     const hubUrls = ['https://dunaway.io/', 'https://dunaway.io/list/', 'https://dunaway.io/list/terms.html', 'https://dunaway.io/list/privacy.html', ...gameUrls, 'https://bj21.dunaway.io/'];
@@ -369,7 +369,7 @@ if (failed === 0 && games.length === GAMES.length) {
     writeFileSync(join(DEPLOY, 'hub', 'robots.txt'), robots('https://dunaway.io/sitemap.xml'));
     let n = 0;
     for (const g of GAMES) {
-        if (g.dir === 'hub') continue;
+        if (g.dir === 'games/hub' || g.soon) continue;   // the hub's sitemap was written above; coming-soon deploys stay unadvertised (#72)
         const outDir = join(DEPLOY, g.remote);
         if (!existsSync(outDir)) continue;
         writeFileSync(join(outDir, 'sitemap.xml'), xml([`${g.url}/`]));
