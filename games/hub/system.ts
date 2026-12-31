@@ -146,13 +146,13 @@ function ghostColors(seed: number): [string, string] {
 const PLANETS: PlanetSpec[] = [
     { id: 'ghost1', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 60, colors: ghostColors(101), seed: 101, soon: true },
     { id: 'ghost2', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'rocky', r: 65, colors: ghostColors(102), seed: 102, soon: true },
-    { id: 'pointdefense', name: 'POINT DEFENSE', dir: 'pointdefense', hubPath: '/pdef/', bestKey: 'pdHighScore', url: null, kind: 'rocky', r: 70,
+    { id: 'pointdefense', name: 'POINT DEFENSE', dir: 'pointdefense', hubPath: '/pointdefense/', bestKey: 'pdHighScore', url: null, kind: 'rocky', r: 70,
       colors: ['#66ffff', '#ffff66'], seed: 33 },
-    { id: 'regolith', name: 'REGOLITH', dir: 'regolith', hubPath: '/rego/', bestKey: null, url: null, kind: 'rocky', r: 60,
+    { id: 'regolith', name: 'REGOLITH', dir: 'regolith', hubPath: '/regolith/', bestKey: null, url: null, kind: 'rocky', r: 60,
       colors: ['#c9a86a', '#f2e3c1'], seed: 55, soon: true },
     { id: 'phix', name: 'PHIX', dir: 'phix', hubPath: '/phix/', bestKey: 'phixHighScore', url: null, kind: 'gas', r: 95,
       colors: ['#ff00ff', '#ff5500'], seed: 44 },
-    { id: 'hivestrike', name: 'HIVESTRIKE', dir: 'hivestrike', hubPath: '/hist/', bestKey: null, url: null, kind: 'gas', r: 90,
+    { id: 'hivestrike', name: 'HIVESTRIKE', dir: 'hivestrike', hubPath: '/hivestrike/', bestKey: null, url: null, kind: 'gas', r: 90,
       colors: ['#d7ff5e', '#7fe0ff'], seed: 66, soon: true },
     { id: 'ghost3', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 105, colors: ghostColors(103), seed: 103, soon: true },
     { id: 'ghost4', name: '????', dir: '', hubPath: null, bestKey: null, url: null, kind: 'gas', r: 115, colors: ghostColors(104), seed: 104, soon: true },
@@ -192,7 +192,7 @@ export const BODIES: BodyDef[] = (() => {
     // 3's SOI with margin; the moon's own landing orbits coast at <= 128
     // (measured), well inside 200. Leads to the Perilune game.
     out.push({
-        id: 'perilune', name: 'PERILUNE', dir: 'perilune', hubPath: '/lunp/', bestKey: 'lpHighScore', url: null,
+        id: 'perilune', name: 'PERILUNE', dir: 'perilune', hubPath: '/perilune/', bestKey: 'lpHighScore', url: null,
         kind: 'rocky', r: 30, colors: ['#9fdcff', '#ffffff'], seed: 11,
         parent: 'pointdefense', orbitR: 545, omega: satOmega(muOf('pointdefense'), 545), theta0: 2.4,
         soi: 200, mu: 200 * 30 * 30, lowOrbit: 30 * 2 + 80,
@@ -218,7 +218,7 @@ export const BODIES: BodyDef[] = (() => {
     // entry carries the game wiring plus a guide radius for menu/minimap;
     // fast travel aims at a per-trip virtual point on the annulus (beltTarget).
     out.push({
-        id: 'platinumbelt', name: 'PLATINUM BELT', dir: 'platinumbelt', hubPath: '/cola/', bestKey: 'collisteroidsHighScore', url: null,
+        id: 'platinumbelt', name: 'PLATINUM BELT', dir: 'platinumbelt', hubPath: '/platinumbelt/', bestKey: 'collisteroidsHighScore', url: null,
         kind: 'belt', r: 0, colors: ['#00ffcc', '#ff8800'], seed: 22,
         parent: 'sun', orbitR: BELT_MID, omega: Math.sqrt(MU_SUN / (BELT_MID * BELT_MID * BELT_MID)), theta0: 0,
         soi: 0, mu: 0, lowOrbit: 0,
