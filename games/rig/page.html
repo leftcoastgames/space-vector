@@ -1,1 +1,26 @@
+<meta name="sv-loading-text" content="STAGING THE QUARTER...">
+<!-- RIG page fragment — build.mjs wraps this in the shared shell
+     (tools/page.mjs). -->
+<title>RIG</title>
+<style>
+  #stats { color: #9fb4c8; font-size: 14px; letter-spacing: 1px; display: flex; gap: 18px;
+           flex-wrap: wrap; justify-content: center; width: var(--sv-root-w, 800px); box-sizing: border-box; }
+  #stats b { color: #e6edf3; font-weight: normal; }
+  #game-outer { position: relative; }
+  #game-container { width: 100%; aspect-ratio: 4 / 3; position: relative; }
+</style>
 <body data-sv-game="rig" data-sv-buttons="run:RUN:R,gas:GAS:SPACE">
+<div id="page">
+  <div id="stats" data-sv-hud>
+    <span>MPH <b id="mph" data-sv-stat>0</b></span>
+    <span>GEAR <b id="gear" data-sv-stat>1</b></span>
+    <span>DIST <b id="dist" data-sv-stat>0</b>m</span>
+    <span>STYLE <b id="style" data-sv-stat>0</b></span>
+    <span>SEED <b id="seedrow" data-sv-stat>daily</b></span>
+    <span id="fps-wrap">FPS <b id="fps" data-sv-stat>--</b></span>
+  </div>
+  <div id="game-outer">
+    <div id="game-container" data-sv-root data-sv-aspect="4/3" data-sv-canvas-label="RIG — the vaporwave dragster, the quarter mile time trial"></div>
+  </div>
+</div>
+</body>
