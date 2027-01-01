@@ -2,6 +2,61 @@
 
 Append-only. Dated entries: what changed and why — evidence, not law.
 
+## 2026-12-31 — the path scheme, the coming-soon rule, and the three new cabinets (#59-#63, #70-#72)
+
+- **The path scheme (#62, #73)**: every game lives at dunaway.io/<folder>/
+  — slugs are the repo folder names, the four-letter shorts retire outright
+  (no apex aliases), and the subdomains are reserved for genuinely separate
+  services (bj21/gitea/admin/box/mail stay). hub-web proxies the canonical
+  paths; the ONE table drives canonical/og/sitemap/LD everywhere.
+- **The coming-soon rule (#70, ruled)**: a deployed game is publicly
+  reachable ONLY through its hub-web route — deploy = staged container;
+  public = the route, on launch day. The encabulator shipped with its
+  route by mistake (it served 200 for a stretch) and shipped back out.
+  The localStorage save reset on the origin move is accepted (ruled), so
+  the wave closes as v2.0.0 per the v1.0.0 saves ruling. Documented in
+  website-setup.md section 3.
+- **The hub bodies (#71, #65 redone)**: the coming-soon cabinets appear as
+  ruled — the ENCABULATOR station in solar orbit (massless, orbitR 11800
+  in the clear gap; the ISS-style panel-array bake reused) and the SCHUSS +
+  RIG moon pair around Phix (orbits 340/480, clear of the landing pump and
+  of each other); the four '????' ghosts return. interact() toasts COMING
+  SOON before any docking or launching (the soon check now precedes the
+  station branch).
+- **Discovery hygiene (#72, #74)**: a soon flag on coming-soon rows keeps
+  them out of the hub sitemap, the per-game sitemaps and the ItemList LD;
+  the per-game sitemap loop's hub guard (games/hub vs hub) never matched,
+  so it was overwriting the hub sitemap with an apex-only copy every build
+  — the one-URL live sitemap anomaly, explained and fixed.
+- **The encabulator revival (#61, #66)**: the lattice puzzle lands dark.
+  The stale sv-core copy became the ../../shared/sv-core.ts symlink;
+  encab:test (2346 checks) joined check; the duplicate-description bug was
+  found on main (the last duplicate key won, serving the old AI-drafted
+  draft sentence) and fixed to the ruled sentence.
+- **Schuss (#59, #69)**: the endless downhill first draft (M1+M2, classic
+  wipes ruled): seeded 100 m bands on demand, the cap algebra with tuck
+  and carve bleed, the fog wall, the paper-doll skier, ?seed= support.
+  Deferred: gates, yeti, moguls/ramps, audio, replays (M3-M5).
+- **RIG (#63, #77)**: the dragster core first draft (M1+M2-lite): the
+  five-gear RPM engine with the sweet window (perfect shifts + the redline
+  blow at 0.6 s cumulative), the holeshot wheelspin, the seeded strip with
+  pads/bumps/the fork and the fairness rule, the tach centerpiece, ET +
+  style, ?seed= support. The draft ships the quarter only. Deferred:
+  ramps, air, flips, the ghost, audio (M3-M5).
+- **The live bug the local gates could not see (#76)**: hub-web's absolute
+  redirect headers read http:// behind the tunnel, and the CSP blocked the
+  redirected phaser/sv-embed scripts — five of the six live games died
+  with "Phaser is not defined" for fresh visitors (phix survived on cache
+  luck). absolute_redirect off + an edge purge (run with the real token
+  from the machine-shared config — the zone id placeholder had been
+  silently no-oping every deploy purge) closed it, verified by a
+  fresh-browser probe of all six. Fix and lesson: the redirect fleet needs
+  a live-mode check; webcheck has one, the gate does not run it.
+- **Deploy fix (#68)**: the single-game deploy had matched only the full
+  dir form since the table migration — ./deploy.sh <folder> works again.
+- **The tag**: v2.0.0 by release.sh (the accepted save reset costs a
+  major, per the v1.0.0 ruling).
+
 ## 2026-12-24 — v1.1.0, the gates complete + the source loop (#44)
 
 - **Every gate family is ON.** credits (#13 — the ledger names the Opus

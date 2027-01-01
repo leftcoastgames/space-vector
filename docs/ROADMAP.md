@@ -29,16 +29,17 @@ standardized map) → feature issues (the atoms) → a feature branch
 
 ## Next
 
-- [ ] the coming-soon rule (#70/#71/#72): a deployed game is publicly
+- [x] the coming-soon rule (#70/#71/#72): a deployed game is publicly
       reachable only through its hub-web route — the encabulator route
-      ships back out today (it leaked live), the hub bodies rebuild to
-      the vision (the encabulator station in solar orbit with solar
-      panels; the Schuss and RIG moon pair around Phix), and the
-      sitemap/structured data stop advertising coming-soon titles
-- [ ] the three new cabinets (#60/#61/#59/#63): the encabulator revival
-      (landed, now unrouted), the Schuss first draft (gated green, PR
-      open), the RIG first draft — all coming soon until launch routes
-      ship
+      shipped back out (it leaked live), the hub bodies rebuilt to the
+      vision (the encabulator station in solar orbit with solar panels;
+      the Schuss and RIG moon pair around Phix), and the sitemap and
+      structured data stopped advertising coming-soon titles
+- [x] the three new cabinets (#60/#61/#59/#63): the encabulator revival,
+      the Schuss first draft and the RIG first draft — all landed, all
+      coming soon (staged dark) until their launch routes ship
+- [ ] v2.0.0: the accepted save reset (the origin move) costs a major —
+      tag by release.sh at close-out
 
 ## Later
 
